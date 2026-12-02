@@ -112,7 +112,8 @@
   const onTrail = () => { const id = SV.cur, m = id && SX.M[id], q = m && SV.prog[id]; return q && (q.dist > 0 || q.team) && q.dist < m.dist && !q.fin ? id : null; };
   for (const k in SV.prog) { const q = SV.prog[k]; if (k !== SV.cur && q && q.dist > 0 && !q.fin) SV.prog[k] = newProg(); }
   // 下山：這次的進度歸零，下次從登山口重新出發（路上拿到的寶物、照片都留著）
-  function goDown(id){ gearEnd(); SV.prog[id] = newProg(); if (SV.cur === id) SV.cur = null; save(); }
+  // 隊伍的那一趟按下山＝離開這一趟：之後不會再被放回這趟、也不會再算這趟的登頂；隊伍寶物袋照走到的比例先分給我
+  function goDown(id){ const q = SV.prog[id], m = SX.M[id]; if (q && q.team && m) teamLeave(q.team, q.dist / m.dist); gearEnd(); SV.prog[id] = newProg(); if (SV.cur === id) SV.cur = null; save(); }
 
   // ───────── 畫面切換 ─────────
   let screen = 'map', prevScreen = 'map';
@@ -424,7 +425,7 @@
     if (!g) $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     if (g) $('#rcBack').onclick = e => { e.stopPropagation(); A.pop(); showGroup(g.id); };
     // 下山要按兩次（第一次換成確認字樣），避免誤按
-    const dn = $('#rcDown'); if (dn) dn.onclick = e => { e.stopPropagation(); A.pop(); if (!dn.dataset.arm) { dn.dataset.arm = 1; dn.textContent = '再按一次確定下山（進度歸零）'; return; } goDown(id); hideRoute();
+    const dn = $('#rcDown'); if (dn) dn.onclick = e => { e.stopPropagation(); A.pop(); if (!dn.dataset.arm) { dn.dataset.arm = 1; dn.textContent = '再按一次確定下山（進度歸零）'; return; } goDown(id); unpark(); hideRoute();
       // 下山插圖卡（scene_descend，還沒畫之前只有文字）
       modal(`${SX.art.img('scene_descend', '', 'artImg summitArt')}<h3>下山了</h3><p class="summitBig">今天先走到這裡。山一直都在，下次從登山口再出發。</p><p class="summitBig">路上的寶物和照片，都收在背包和相簿裡。</p><div class="mBtns"><button class="cbtn go" id="dnOk">好</button></div>`);
       $('#dnOk').onclick = () => { closeModal(); showRoute(id); }; };
@@ -433,10 +434,11 @@
     const lk = $('#rcLock') || $('#rcNeed'); if (lk) lk.onclick = e => { e.stopPropagation(); MO.shake(lk); toast(ok ? `${permit.reason}（目前 ${permit.have} 人）` : '這座山還不能爬：' + lockText(m), 3000); };
     if (permit) $('#rcInv').onclick = e => { e.stopPropagation(); A.pop(); hideRoute(); if (SX.social && SX.social.openInvite) SX.social.openInvite(id); };
     if (busy) {
-      $('#rcBackTo').onclick = () => { A.unlock(); A.chime(); startClimb(tr); };
+      $('#rcBackTo').onclick = () => { A.unlock(); A.chime(); switchTo = null; startClimb(tr); };
       const sw = $('#rcSwitch');   // 換山會把另一座的進度歸零：按兩次（第一次換成確認字樣），避免誤按
       // 換山：先登記好入園名額才下山（名額滿了就不會白白把另一座歸零）
-      if (sw) sw.onclick = e => { e.stopPropagation(); A.unlock(); if (!sw.dataset.arm) { A.pop(); sw.dataset.arm = 1; sw.textContent = `再按一次確定（${trN}歸零）`; return; } A.chime(); quotaGate(id, () => { goDown(tr); startClimb(id, false, true); }); };
+      // 換山：跟一般出發走同一套檢查（隊伍、管制、出發前檢查、名額），真的出發那一刻才把另一座歸零；中途被擋或按返回，兩座都還在
+      if (sw) sw.onclick = e => { e.stopPropagation(); A.unlock(); if (!sw.dataset.arm) { A.pop(); sw.dataset.arm = 1; sw.textContent = `再按一次確定（${trN}歸零）`; return; } A.chime(); switchTo = { from:tr, to:id }; startClimb(id); };
     }
     else if (ok) {
       $('#rcPet').onclick = () => openPets(id);
@@ -552,12 +554,13 @@
 
   // ───────── 登山 ─────────
   let M = null, st = null, t = 0, arrived = false, paused = false, ptrHold = false, keyHold = false;
-  let lineT = 8, coldT = 0, lastEnc = null;
+  let lineT = 8, coldT = 0, lastEnc = null, switchTo = null;   // switchTo：「下山，改爬」{ from 正在爬的, to 要改爬的 }
   // quotaOk：入園名額已經登記好了（quotaGate 登記完再叫回來）
   function startClimb(id, force, quotaOk, artOk){
     const m = SX.M[id]; if (!m) return;
     if (!force && !unlocked(m)) { toast('這座山還不能爬'); return; }
-    const tr = onTrail(); if (!force && tr && tr !== id) { toast(`你還在${SX.M[tr].name}上，先登頂或下山`); return; }
+    const tr = onTrail(), sw = switchTo && switchTo.from === tr && switchTo.to === id;   // sw：按了「下山，改爬」這座
+    if (!force && tr && tr !== id && !sw) { toast(`你還在${SX.M[tr].name}上，先登頂或下山`); return; }
     const tb = !force && tr !== id && SX.social && SX.social.teamBlock && SX.social.teamBlock(); if (tb) { toast(tb, 3600); return; }   // 好友跟隨：在隊伍裡就跟著隊長選的山走
     const pb = !force && permitBlock(id); if (pb) { toast(`${pb.reason}（目前 ${pb.have} 人）`, 3200); return; }
     if (SX.gearOn && !force && tr !== id) {   // 裝備系統：雪季管制的山要帶冰爪；出發前先看一眼「出發前檢查」
@@ -566,6 +569,7 @@
     }
     if (!force && !quotaOk && tr !== id) { quotaGate(id, () => startClimb(id, false, true)); return; }   // 熱門山：先登記今天的入園名額
     if (!artOk) { artWait('climb', m, () => startClimb(id, force, quotaOk, true)); return; }   // 登山畫面的圖先解開好（要等的話蓋上這座山的小山讀取畫面）
+    if (switchTo) { const f = switchTo.from; switchTo = null; if (f !== id && onTrail() === f) goDown(f); }   // 換山：檢查都過了，這時才把另一座歸零
     const cont = onTrail() === id;   // 只有「正在爬的那座」接著走、補算離開的時間；其他一律從登山口重新出發（不會帶到舊進度、舊日記）
     M = m; SV.cur = id; st = P(id); etaV = 0; etaT = 0; gearChecked = null;   // 換山：預計時間的平均速度重算
     if (!cont) Object.assign(st, newProg());
@@ -1584,7 +1588,10 @@
   function giveReward(kind){
     const mid = M ? M.id : 'any';
     let tr = giftTreasure(FIRST_GIFTS[kind] ? kind : kind === 'rare' ? null : 'daily', mid);
-    if (!tr && kind === 'rare') { const pool = SX.TREASURES.filter(x => x.rarity !== '普通' && !x.season); tr = pool[Math.floor(Math.random() * pool.length)]; }   // 季節限定只能在當季的山上找到
+    // 連續第 7 天：只從自己解鎖的山找得到的稀有寶物裡抽（不含傳說；季節限定只能在當季的山上找到）
+    if (!tr && kind === 'rare') { const ul = SX.MOUNTAINS.filter(unlocked), gs = ul.map(m => SX.groupOf(m.id)), ids = ul.map(m => m.id);
+      const pool = SX.TREASURES.filter(x => x.rarity === '稀有' && !x.season && (x.drop === 'any' || (Array.isArray(x.drop) && x.drop.some(g => gs.includes(g)))) && (!x.peaks || x.peaks.some(p => ids.includes(p))));
+      tr = pool[Math.floor(Math.random() * pool.length)]; }
     if (!tr && newbie()) tr = rollTreasure(mid, freshFor('普通')) || rollTreasure(null, freshFor('普通'));   // 這座山的挑完了，就從別座山的一般寶物挑
     return tr || rollTreasure(mid);
   }
@@ -1720,7 +1727,10 @@
         <div class="mBtns"><button class="cbtn go" id="aMap">${tq ? '好' : nxt ? '看下一座' : '回地圖'}</button></div>`, true);
       // 好友跟隨：看登頂卡片的時候隊長已經帶大家出發了（SV.cur 換成新的那座），按了就接著走新的那座
       // 好友跟隨：按「好」就留在山頂等隊友（登山畫面上看得到隊友走到哪）；隊長已經選了下一座的話，closeModal 會換過去（followSwitch）
-      $('#aMap').onclick = () => { closeModal(); if (SV.cur === m.id && !tq) SV.cur = null; save(); if (tq || onTrail()) return; go('map', () => { if (nxt) { try { WM.focus(SX.groupOf(nxt.id)); } catch(e){} showRoute(nxt.id); } }); };
+      $('#aMap').onclick = () => { closeModal(); if (SV.cur === m.id && !tq) SV.cur = null; save();
+        const back = !tq && SV.parked && SV.parked.id; unpark();   // 隊伍出發時收著的那座山放回來；自己爬的這趟登頂了就帶去那座的卡片
+        if (back && onTrail() === back) { go('map', () => { try { WM.focus(SX.groupOf(back)); } catch(e){} showRoute(back); }); return; }
+        if (tq || onTrail()) return; go('map', () => { if (nxt) { try { WM.focus(SX.groupOf(nxt.id)); } catch(e){} showRoute(nxt.id); } }); };
       checkQuests();
     }, 1400);
   }
@@ -1747,16 +1757,36 @@
     save();
     return { items, info };
   }
-  // 隊長帶大家出發了：自己爬到一半的別座山先下山，這座從出發的那一刻開始算（打開登山畫面時照離開補算走到現在）
+  // 隊長帶大家出發了：這座從出發的那一刻開始算（打開登山畫面時照離開補算走到現在）
+  // 自己正在爬的山不歸零：進度先收著（SV.parked），這趟結束後放回來接著走（unpark）
   function followStart(id, since, key){
-    const tr = onTrail(); if (tr && tr !== id) goDown(tr);
+    const tr = onTrail(), q = tr && SV.prog[tr], kept = q && !q.team && !SV.parked;
+    if (kept) SV.parked = { id:tr, prog:Object.assign({}, q) };
+    if (tr && tr !== id) SV.prog[tr] = newProg();
     SV.cur = id; SV.prog[id] = Object.assign(newProg(), { last:Math.min(Date.now(), since || Date.now()), team:key });
     save();
-    notice(`隊長帶大家出發去${SX.M[id].name}了，你會照自己的速度跟著走`, 3600);
+    notice(`隊長帶大家出發去${SX.M[id].name}了，你會照自己的速度跟著走${kept ? `；${SX.M[tr].name}的進度先幫你收著，這趟結束後接著走` : ''}`, 4200);
     followSwitch();
   }
-  // 正在登山畫面看著別座山（例如在上一座山頂等）而且沒有視窗開著：換到隊伍現在這座
-  function followSwitch(){ const tr = onTrail(); if (screen === 'climb' && tr && M && M.id !== tr && !$('#modal').classList.contains('on')) startClimb(tr, true, true); }
+  // 隊伍這一趟結束了（登頂、下山、離隊）而且現在沒有在爬：收著的那座山放回來，從原本走到的地方接著走（收著的時間不補算）
+  function unpark(){
+    const k = SV.parked; if (!k || onTrail()) return;
+    SV.parked = null;
+    const m = SX.M[k.id]; if (!m || !k.prog) { save(); return; }
+    SV.prog[k.id] = Object.assign(k.prog, { last:Date.now() }); SV.cur = k.id; save();
+    notice(`${m.name}的進度回來了，從 ${(k.prog.dist / 1000).toFixed(1)} 公里接著走`, 3600);
+  }
+  // 正在登山畫面看著別座山（例如在上一座山頂等）而且沒有視窗開著：換到隊伍現在這座（只換隊伍的那一趟）
+  function followSwitch(){ const tr = onTrail(); if (screen === 'climb' && tr && SV.prog[tr].team && M && M.id !== tr && !$('#modal').classList.contains('on')) startClimb(tr, true, true); }
+  // 離開這一趟（下山、離隊、隊伍解散）：記成算過了（不會再被放回、不會重複入帳），隊伍寶物袋照走到的比例分我那幾件
+  function teamLeave(key, frac){
+    const F = followOf(), info = F.trips[key];
+    if (!info || F.done.includes(key)) return;
+    F.done.push(key); while (F.done.length > 40) F.done.shift();
+    const all = teamShare(info), items = all.slice(0, Math.round(all.length * Math.max(0, Math.min(1, frac || 0))));
+    items.forEach(x => putInBag(x, info.mountain));
+    if (items.length) notice(`隊伍寶物袋照你走的路分到 ${items.length} 件：${items.map(x => `「${x.name}」`).join('')}`, 4200);
+  }
   // 關著遊戲（或這支手機還沒走）時隊長帶著走完的那一趟：在背景算登頂（登頂次數、百岳紀錄、集印、體能照自己爬的規則、照片、寶物）
   function followSummit(tr, m, lead){
     const when = Math.min(Date.now(), tr.summited || Date.now()), day = SX.twDay(when), date = new Date(when).toLocaleDateString('zh-TW');
@@ -1788,9 +1818,11 @@
       if (here) goDown(m.id);
       F.log.push(followSummit(tr, m, lead)); changed = true;
     }
-    const keep = list.map(x => x.key); for (const k in F.trips) if (!keep.includes(k)) delete F.trips[k];   // 只留伺服器還在回的那幾趟
-    // 離開隊伍、隊伍解散了：正在走的這座變成自己爬（路上的寶物又是自己的），走過的距離留著
-    for (const id in SV.prog) { const q = SV.prog[id]; if (q && q.team && !keep.includes(q.team)) { delete q.team; changed = true; } }
+    const keep = list.map(x => x.key);
+    // 離開隊伍、隊伍解散了：正在走的這座變成自己爬（之後路上的寶物又是自己的），走過的距離留著；隊伍寶物袋照走到的比例先分給我
+    for (const id in SV.prog) { const q = SV.prog[id]; if (q && q.team && !keep.includes(q.team)) { if (SX.M[id]) teamLeave(q.team, q.dist / SX.M[id].dist); delete q.team; changed = true; } }
+    for (const k in F.trips) if (!keep.includes(k)) delete F.trips[k];   // 只留伺服器還在回的那幾趟
+    unpark();
     followWalked(walked);
     if (changed) { save(); checkBadges(); pumpNotice(); }
   }
@@ -1814,13 +1846,15 @@
     return true;
   }
   // 我能爬哪幾座山（隊長選山時伺服器取全隊交集）：{ 山 id: 關著遊戲自己從登山口走到山頂要幾分鐘 }（伺服器拿來估關著遊戲的隊員幾點登頂）
-  // 只有登頂次數、體能、解鎖設定變了才重算（每座山照離線補走的方法試算，一分鐘一步）
+  // 雪季管制的山要每個人都帶冰爪（SX.gearNeed）：沒帶的人這幾座不算能爬，伺服器取交集時全隊就選不了
+  // 只有登頂次數、體能、解鎖設定、冰爪擋住的山變了才重算（每座山照離線補走的方法試算，一分鐘一步）
   let ulKey = '', ulVal = null;
   function teamUnlocks(){
-    const k = Object.keys(SV.done).join() + '|' + SX.fitness(SV).toFixed(3) + '|' + SV.unlockAll;
+    const now = testDate || new Date(), noGear = SX.gearOn ? SX.MOUNTAINS.filter(m => SX.gearNeed(m.id, now, SX.gearSave())).map(m => m.id) : [];
+    const k = Object.keys(SV.done).join() + '|' + SX.fitness(SV).toFixed(3) + '|' + SV.unlockAll + '|' + noGear.join();
     if (k === ulKey) return ulVal;
     const out = {};
-    SX.MOUNTAINS.forEach(m => { if (!unlocked(m)) return; const p = newProg(); let s = 0; while (s < OFFLINE_CAP && p.dist < m.dist - 2.5) { simulate(p, m, 60, false, true, true); s += 60; } out[m.id] = Math.ceil(s / 60); });
+    SX.MOUNTAINS.forEach(m => { if (!unlocked(m) || noGear.includes(m.id)) return; const p = newProg(); let s = 0; while (s < OFFLINE_CAP && p.dist < m.dist - 2.5) { simulate(p, m, 60, false, true, true); s += 60; } out[m.id] = Math.ceil(s / 60); });
     ulKey = k; ulVal = out; return out;
   }
 

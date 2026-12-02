@@ -535,7 +535,7 @@
     const T = team, P = T && T.pick; if (!P) return;
     const n = T.members.length, now = new Date();
     const why = m => { const lack = P.lack[m.id], pm = SX.permitNeed(m.id, now);
-      return !P.ok.includes(m.id) ? (lack ? `${lack.join('、')}還沒解鎖` : '大家都還沒解鎖') : pm && n < pm.minParty ? `${pm.reason}（目前 ${n} 人）` : ''; };
+      return !P.ok.includes(m.id) ? (lack ? `${lack.join('、')}還沒解鎖${pm ? '或沒帶冰爪' : ''}` : '大家都還沒解鎖') : pm && n < pm.minParty ? `${pm.reason}（目前 ${n} 人）` : ''; };
     const L = SX.MOUNTAINS.map(m => ({ m, w: why(m) })).sort((a, b) => !!a.w - !!b.w);
     const mc = $('#mCard'); $('#modal').classList.add('on'); mc.scrollTop = 0;
     mc.innerHTML = `<button class="cbtn sm mBack" id="tpX">← 返回</button><h3>選下一座山</h3>
