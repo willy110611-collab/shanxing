@@ -800,8 +800,14 @@
   // 隊伍裡是好友的隊友（含好感等級）：mid 是隊伍這座山才有
   const affMates = mid => party && mid && party.mountain === mid ? party.mates.map(x => affOf(x.id)).filter(Boolean) : [];
   // 好友清單、隊伍變了才重算：一輩子的山友有幾位（體能上限）、這座山的加速（取最高、不疊加）、稱號和徽章
+  const LIFE_KEY = 'shanxing-life-v1';
   function affSync(){
-    affLife = friends.filter(f => f.aff && SX.affHas(f.aff.lv, 'life')).length;
+    // 一輩子的山友記在這支手機（LIFE_KEY）：好友後來刪掉了，體能上限也不收回（已經擁有的不會被拿走）
+    let life = []; try { life = JSON.parse(localStorage.getItem(LIFE_KEY) || '[]'); } catch(e){}
+    if (!Array.isArray(life)) life = [];
+    friends.forEach(f => { if (f.aff && SX.affHas(f.aff.lv, 'life') && !life.includes(f.id)) life.push(f.id); });
+    try { localStorage.setItem(LIFE_KEY, JSON.stringify(life)); } catch(e){}
+    affLife = life.length;
     affBoostNow = { mt: party ? party.mountain : null, v: SX.affBoost(affMates(party && party.mountain).map(f => f.lv)) };
     if (SX.game && SX.game.affSync && friends.length) SX.game.affSync(friends.map(f => (f.aff && f.aff.lv) || 1));
   }
@@ -865,7 +871,7 @@
       <div class="dyBar"><i style="width:${pct}%"></i></div>
       <div class="affStats"><span>一起走了<b>${(a.km || 0).toFixed(1)} km</b></span><span>一起登頂<b>${a.tops || 0} 次</b></span>${R ? `<span>今天<b>+${a.today || 0}</b></span>` : ''}</div>
       <ul class="affList">${SX.AFF_REWARDS.map(r => `<li class="${r.lv <= a.lv ? 'on' : ''}"><i>Lv${r.lv}</i><span>${esc(r.text)}</span>${L[r.lv - 1] != null ? `<small>${L[r.lv - 1]}</small>` : ''}</li>`).join('')}</ul>
-      ${R ? `<p class="tiny">怎麼增加：一起爬時一起走每 ${R.walkM / 1000} km +${R.walkPts}（每天最多 +${R.walkCap}）、一起登頂 +${R.top}（同一座山一天一次）、按對方照片的愛心 +${R.like}（每天最多 +${R.likeCap}）；每天每位好友最多 +${R.day}。刪除好友會歸零。</p>` : ''}`;
+      ${R ? `<p class="tiny">怎麼增加：一起爬時一起走每 ${R.walkM / 1000} km +${R.walkPts}（每天最多 +${R.walkCap}）、一起登頂 +${R.top}（同一座山一天一次）、按對方照片的愛心 +${R.like}（每天最多 +${R.likeCap}）；每天每位好友最多 +${R.day}。刪除好友後好感會留著，再加回來接著算。</p>` : ''}`;
     MO.progress(mc);
     $('#afX').onclick = () => $('#modal').classList.remove('on');
   }

@@ -55,7 +55,7 @@ async function quotaClaim(env, key, players, t){
 // ───────── 好友好感度 ─────────
 // 規則只寫在這裡：等級門檻、每種事件加多少、每天上限、一起走幾公尺算一次。好友清單（GET /api/friends）會把規則（aff）和每位好友的好感一起回給遊戲端，
 // 遊戲端不另外寫這些數字；js/data.js 的 SX.AFF_REWARDS 只寫每一級的獎勵（跟 LV 一樣多級）
-// 一對好友在 affinity 只有一列（lo＝兩人 id 小的、hi＝大的），兩人看到同一個數字；刪除好友就刪掉這列＝歸零
+// 一對好友在 affinity 只有一列（lo＝兩人 id 小的、hi＝大的），兩人看到同一個數字；刪除好友這列留著（好感只增不減），加回來接著算
 const AFF = {
   LV: [0, 10, 30, 60, 100, 160, 240, 340, 470, 640],   // Lv1～Lv10 的累計好感門檻
   WALK_M: 3000, WALK_PTS: 1, WALK_CAP: 8,              // 一起走（同一隊、同一座山、兩人都在走）：每 3 公里 +1，每天每位好友最多 +8
@@ -595,14 +595,11 @@ export default {
       }
       if ((m = path.match(/^\/api\/friends\/([0-9a-f]+)$/)) && M === 'DELETE') {
         // 移除好友：兩個方向一起刪；兩人之間還沒回覆的邀請一併取消。已經接受、正在一起爬的邀請不動（爬到一半隊伍不會散）
-        // 好感度歸零：刪掉這一對的那一列（和今天的一起登頂紀錄），再加回來從 0 開始
-        const [lo, hi] = affPair(me.id, m[1]);
+        // 好感度留著（affinity、aff_tops 不刪）：不是好友時加不了（affAdd 要先有 friends），再加回來接著算
         await env.DB.batch([
           env.DB.prepare('DELETE FROM friends WHERE a = ? AND b = ?').bind(me.id, m[1]),
           env.DB.prepare('DELETE FROM friends WHERE a = ? AND b = ?').bind(m[1], me.id),
-          env.DB.prepare("DELETE FROM invites WHERE status = 'pending' AND ((host = ? AND guest = ?) OR (host = ? AND guest = ?))").bind(me.id, m[1], m[1], me.id),
-          env.DB.prepare('DELETE FROM affinity WHERE lo = ? AND hi = ?').bind(lo, hi),
-          env.DB.prepare('DELETE FROM aff_tops WHERE lo = ? AND hi = ?').bind(lo, hi)
+          env.DB.prepare("DELETE FROM invites WHERE status = 'pending' AND ((host = ? AND guest = ?) OR (host = ? AND guest = ?))").bind(me.id, m[1], m[1], me.id)
         ]);
         return J(env, req, { ok: true });
       }
