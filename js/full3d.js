@@ -1,6 +1,6 @@
 // 全 3D 試作：測試網址 ?g3d=full 才開，只有象山，玩家看不到（沒加這個網址參數時這個檔什麼都不做、不下載 three.js）
 // 全部是 3D 模型：地形、石階貼原本手繪的石頭路、草地圖；樹、石頭的表面貼手繪圖上的葉子、樹皮、石頭筆觸，加描邊和三階色塊明暗；欄杆是貼手繪木頭圖的圓木；
-// 登山客是 3D 模型（描邊＋色塊）；杜鵑、蕨、草叢、小花是幾張手繪圖交叉立著（從哪個角度看都有）。視角可以繞著登山客轉（在畫面上拖）（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
+// 登山客是 3D 模型（描邊＋色塊）；杜鵑、蕨、草叢、小花是幾張手繪圖交叉立著（從哪個角度看都有）。視角固定在登山客後面（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
 // 步態和速度照舊由 trail.js 算（hero.ph、hero.stair、hero.mv），這裡只負責畫：走路和爬階梯的節奏不會變
 // 不掉幀的規則（BUDGET）：每格的三角形數、送顯示卡的次數、貼圖記憶體都有上限；超過或畫太慢就先縮短看得到的距離，縮到最短還是不行就整個退回舊畫法
 (function(){
@@ -15,8 +15,8 @@ const ST = { ready:false, off:false, why:'', level:0, tris:0, calls:0, texMB:0, 
 if (!ON) return;
 
 let T = null, R = null, scene = null, cam = null, cv3 = null, G = null, gid = null, MAT = null, GMAT = null, SMAT = null, GGMAT = null, BMAT = null, ATL = null, PT = null, H3 = null;
-// 視角：在畫面上拖可以繞著登山客轉（yaw 左右、pitch 上下）；轉回正後方附近會吸回原本的視角
-const ORB = { yaw:0, pitch:0, id:-1, x:0, y:0, on:false };
+// 視角：固定在登山客後面（主人 2026-12-06：先把 3D 做好，視角先不要動）。繞著登山客轉的算法留著，只有測試網址加 view=左右,上下 才會轉，玩的時候拖不動
+const ORB = { yaw:0, pitch:0 };
 { const v = /[?&]view=(-?[\d.]+)(?:,(-?[\d.]+))?/.exec(location.search); if (v) { ORB.yaw = +v[1]; ORB.pitch = +(v[2] || 0); } }
 const TX = {}, TEXPX = 512, WIND = { value:0 };   // 手繪貼圖（Gemini 畫的石頭路、草地）縮成 512 再用；WIND：草擺動的時間
 let PX = null, PZ = null, chunks = new Map(), sky = null, far = null, hemi = null, sun = null, camYaw = null, camY = null, lastT = 0, acc = 0, accN = 0;
@@ -378,21 +378,12 @@ function buildAtlas(){
   ATL = { t, c:cells }; BMAT = new T.MeshBasicMaterial({ map:t, vertexColors:true, alphaTest:0.4, side:T.DoubleSide });
   return true;
 }
-// 在畫面上拖：繞著登山客轉。只認按在遊戲畫面（畫布）上的拖動，按鈕和面板不受影響；拖不到 10 格不算（點一下、長按照舊）
-function bindOrbit(stage){
-  const wrap = a => a - TAU * Math.round(a / TAU);
-  stage.addEventListener('pointerdown', function(e){ if (!e.target || e.target.tagName !== 'CANVAS') return; ORB.id = e.pointerId; ORB.x = e.clientX; ORB.y = e.clientY; ORB.on = false; }, true);
-  window.addEventListener('pointermove', function(e){ if (e.pointerId !== ORB.id) return; const dx = e.clientX - ORB.x, dy = e.clientY - ORB.y; if (!ORB.on && Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
-    ORB.on = true; ORB.yaw = wrap(ORB.yaw - dx * 0.009); ORB.pitch = clamp(ORB.pitch + dy * 0.005, -0.12, 0.75); ORB.x = e.clientX; ORB.y = e.clientY; }, true);
-  const end = function(e){ if (e.pointerId !== ORB.id) return; ORB.id = -1; if (ORB.on && Math.abs(ORB.yaw) < 0.2 && ORB.pitch < 0.1) ORB.yaw = ORB.pitch = 0; ORB.on = false; };
-  window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
-}
 function init(cv){
   cv3 = document.createElement('canvas'); cv3.className = 'cv3d'; cv3.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
   const after = cv.parentNode.querySelector('.cvgl') || cv; after.parentNode.insertBefore(cv3, after.nextSibling);
   try { R = new T.WebGLRenderer({ canvas:cv3, antialias:true, powerPreference:'high-performance' }); } catch (e) { quit('nogl'); return false; }
   R.outputEncoding = T.sRGBEncoding; R.info.autoReset = true;
-  cv3.addEventListener('webglcontextlost', function(){ quit('lost'); }); bindOrbit(cv.parentNode);
+  cv3.addEventListener('webglcontextlost', function(){ quit('lost'); });
   scene = new T.Scene(); cam = new T.PerspectiveCamera(60, 1, 0.3, 1200); cam.rotation.order = 'YXZ';
   loadTex('art/ground_stone.jpg', 'stone'); loadTex('art/ground_grass.jpg', 'grass');
   GMAT = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });   // 草：不算光（每一片都一樣亮，葉尖到根部的漸層自己帶）
