@@ -1787,6 +1787,10 @@ function useGL(on){
   if (glc) glc.canvas.style.display = on ? '' : 'none';
   FGRIM = {}; RAYS = null; farReset(); S.resize();
 }
+// 全 3D 試作（js/full3d.js）：測試網址 ?g3d=full 才開，只有象山，玩家看不到。步態、速度照舊在這裡算（updHero），full3d 只負責畫
+// S.geo：這座山的路線資料給 full3d 蓋場景（每段的高度、方向、階梯、路寬、兩側地形），跟舊畫法同一份資料
+const F3D_P = /[?&]g3d=full\b/.test(location.search), F3D_IDS = ['xiangshan'];
+S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh }; };
 S.g3d = id => G3D_P !== '0' && (G3D_P === 'all' || G3D_IDS.indexOf(id) >= 0 || (G3D_P === '1' && G3D_TEST.indexOf(id) >= 0));   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
 S.gl = function(on, trim){ if (on != null) useGL(on); if (trim != null && glc) glc.trim(trim); return { on:!!(ctx && ctx.gpu), ok:!!glc, stats:ctx && ctx.gpu ? ctx.stats() : null }; };   // trim：測試用，馬上卸下這麼多毫秒沒畫到的貼圖（平常 gl2d 自己 30 秒卸一次）   // 測試掛鉤：現在用哪一種畫筆、這一格送了幾批（給 true／false 直接換）
 S.resize = function(){
@@ -4817,6 +4821,7 @@ S.render = function(s){
   curS = s; curT = t;
   if (s.dt > 0) qualTick(s.fps, dt); else qs.last = 0;   // 拍照時重畫那一格（dt = 0）不算，下一格也不拿來比
   updPalette(wx, frac, dt); litUpd(); shdUpd(); sunUpd(s.dt); updHero(s, t, dt, dist, sp); stepMates(dt); talkF++;
+  if (F3D_P && SX.full3d && SX.full3d.draw(s, dist, dt, F3D_IDS.indexOf(M.id) >= 0)) return;   // 全 3D 試作畫了這一格（別座山、畫不了、太慢退回時回 false，照舊往下畫）
   if (ctx.gpu) ctx.begin();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = ctx.lineCap = 'round';
   // 鏡頭：在登山客後上方，x 對準登山客所在深度的路中心
