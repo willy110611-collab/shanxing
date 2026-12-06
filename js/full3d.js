@@ -1,19 +1,23 @@
 // 全 3D 試作：測試網址 ?g3d=full 才開，只有象山，玩家看不到（沒加這個網址參數時這個檔什麼都不做、不下載 three.js）
-// 地形、石階是 3D 模型，貼原本手繪的石頭路、草地圖；樹、灌木、石頭、蕨、欄杆、登山客用原本手繪的圖立在 3D 場景裡（跟舊畫法同一批圖）（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
+// 全部是 3D 模型：地形、石階貼原本手繪的石頭路、草地圖；樹、石頭的表面貼手繪圖上的葉子、樹皮、石頭筆觸，加描邊和三階色塊明暗；欄杆是貼手繪木頭圖的圓木；
+// 登山客是 3D 模型（描邊＋色塊）；杜鵑、蕨、草叢、小花是幾張手繪圖交叉立著（從哪個角度看都有）。視角可以繞著登山客轉（在畫面上拖）（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
 // 步態和速度照舊由 trail.js 算（hero.ph、hero.stair、hero.mv），這裡只負責畫：走路和爬階梯的節奏不會變
 // 不掉幀的規則（BUDGET）：每格的三角形數、送顯示卡的次數、貼圖記憶體都有上限；超過或畫太慢就先縮短看得到的距離，縮到最短還是不行就整個退回舊畫法
 (function(){
 'use strict';
 const SX = window.SX = window.SX || {};
 const ON = /[?&]g3d=full\b/.test(location.search);
-// tris：每格最多幾個三角形；calls：每格最多送顯示卡幾次；texMB：貼圖記憶體上限（石頭路、草地、立牌合圖、登山客）；
+// tris：每格最多幾個三角形；calls：每格最多送顯示卡幾次；texMB：貼圖記憶體上限（石頭路、草地、花草欄杆合圖、筆觸合圖）；
 // ms：連續 FRAMES 格平均每格超過這麼多毫秒算太慢；far：看得到多遠（公尺），太慢時一級一級縮短
 const BUDGET = { tris:120000, calls:40, texMB:8, ms:28, frames:90, far:[120, 85, 60] };
 const F3 = SX.full3d = { on:ON, budget:BUDGET, draw:function(){ return false; }, stats:function(){ return ST; } };
 const ST = { ready:false, off:false, why:'', level:0, tris:0, calls:0, texMB:0, ms:0, chunks:0 };
 if (!ON) return;
 
-let T = null, R = null, scene = null, cam = null, cv3 = null, G = null, gid = null, MAT = null, GMAT = null, SMAT = null, GGMAT = null, BMAT = null, ATL = null, HC = null, HT = null, HM = null, HS = null;
+let T = null, R = null, scene = null, cam = null, cv3 = null, G = null, gid = null, MAT = null, GMAT = null, SMAT = null, GGMAT = null, BMAT = null, ATL = null, PT = null, H3 = null;
+// 視角：在畫面上拖可以繞著登山客轉（yaw 左右、pitch 上下）；轉回正後方附近會吸回原本的視角
+const ORB = { yaw:0, pitch:0, id:-1, x:0, y:0, on:false };
+{ const v = /[?&]view=(-?[\d.]+)(?:,(-?[\d.]+))?/.exec(location.search); if (v) { ORB.yaw = +v[1]; ORB.pitch = +(v[2] || 0); } }
 const TX = {}, TEXPX = 512, WIND = { value:0 };   // 手繪貼圖（Gemini 畫的石頭路、草地）縮成 512 再用；WIND：草擺動的時間
 let PX = null, PZ = null, chunks = new Map(), sky = null, far = null, hemi = null, sun = null, camYaw = null, camY = null, lastT = 0, acc = 0, accN = 0;
 const CH = 16;   // 一塊場景幾段路（約 26 公尺）：一塊合成一個模型，一次送顯示卡
@@ -38,10 +42,12 @@ const UP = [0, 1, 0];
 
 // ───────── 幾何：三角形一個一個加（不共用頂點，每一面一個顏色＝低多邊形的平面色塊）─────────
 // uvS：有給就帶貼圖座標（照世界上的位置鋪，每 uvS 公尺一張）；two：每一面正反各加一次（單面材質也兩面都看得到）
-function Acc(uvS){ this.p = []; this.c = []; this.n = []; this.u = uvS ? [] : null; this.s = uvS || 1; this.uvf = null; this.two = false; this.rv = false; this.hull = null; }   // hull：描邊的外殼加到哪一個（沒給就加在自己身上）
+function Acc(uvS){ this.p = []; this.c = []; this.n = []; this.u = uvS ? [] : null; this.s = uvS || 1; this.uvf = null; this.two = false; this.rv = false; this.hull = null; this.cell = null; }   // cell：這一個形狀的表面貼筆觸合圖的哪一格（沒有貼圖座標算法時，整面取那一格正中間的顏色）   // hull：描邊的外殼加到哪一個（沒給就加在自己身上）
 Acc.prototype.uv = function(a, b, c){
   if (!this.u) return; const s = this.s, f = this.uvf;
-  if (f) { const x = f(a), y = f(b), z = f(c); this.u.push(x[0], x[1], y[0], y[1], z[0], z[1]); } else this.u.push(a[0] / s, a[2] / s, b[0] / s, b[2] / s, c[0] / s, c[2] / s);
+  if (f) { const x = f(a), y = f(b), z = f(c); this.u.push(x[0], x[1], y[0], y[1], z[0], z[1]); }
+  else if (this.cell) { const q = this.cell, mu = (q.u0 + q.u1) / 2, mv = (q.v0 + q.v1) / 2; this.u.push(mu, mv, mu, mv, mu, mv); }
+  else this.u.push(a[0] / s, a[2] / s, b[0] / s, b[2] / s, c[0] / s, c[2] / s);
 };
 Acc.prototype.tri = function(a, b, c, col){
   const p = this.p, q = this.c, ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -65,6 +71,19 @@ Acc.prototype.card = function(a, b, c, d, cell, col, flip){
   this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
   this.u.push(u0, cell.v0, u1, cell.v0, u1, cell.v1, u0, cell.v0, u1, cell.v1, u0, cell.v1);
   for (let k = 0; k < 6; k++) { this.c.push(col[0], col[1], col[2]); this.n.push(0, 1, 0); }
+};
+// 一根圓木（欄杆的柱子、橫木）：a、b 兩端中心，貼手繪的木頭圖（從正面看就是原圖），每一面照朝光多少深淺；post：柱子（圖直著貼、頂端蓋起來）
+Acc.prototype.tube = function(a, b, r, cell, post, n){
+  const ax = b[0] - a[0], ay = b[1] - a[1], az = b[2] - a[2], L = Math.hypot(ax, ay, az) || 1, tx = ax / L, ty = ay / L, tz = az / L;
+  let px = Math.abs(ty) > 0.9 ? 1 : -tz, py = 0, pz = Math.abs(ty) > 0.9 ? 0 : tx; const pl = Math.hypot(px, pz) || 1; px /= pl; pz /= pl;
+  const qx = ty * pz - tz * py, qy = tz * px - tx * pz, qz = tx * py - ty * px, du = cell.u1 - cell.u0, dv = cell.v1 - cell.v0, P = this.p, U = this.u;
+  const pt = (e, an) => { const c = Math.cos(an), s = Math.sin(an); return [e[0] + (c * px + s * qx) * r, e[1] + (c * py + s * qy) * r, e[2] + (c * pz + s * qz) * r]; };
+  const uv = (an, end) => { const w = 0.5 - 0.34 * Math.cos(an); return post ? [cell.u0 + du * w, cell.v0 + dv * (0.06 + 0.88 * end)] : [cell.u0 + du * (0.04 + 0.92 * end), cell.v0 + dv * w]; };
+  const tri = (p0, p1, p2, u0, u1, u2, k) => { P.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]); U.push(u0[0], u0[1], u1[0], u1[1], u2[0], u2[1]); for (let j = 0; j < 3; j++) { this.c.push(k, k, k); this.n.push(0, 1, 0); } };
+  for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 1) / n * TAU, am = (a0 + a1) / 2, nx = Math.cos(am) * px + Math.sin(am) * qx, ny = Math.cos(am) * py + Math.sin(am) * qy, nz = Math.cos(am) * pz + Math.sin(am) * qz;
+    const sh = clamp(0.86 + 0.3 * (nx * 0.5 + ny * 0.75 - nz * 0.3), 0.62, 1.12), A0 = pt(a, a0), A1 = pt(a, a1), B0 = pt(b, a0), B1 = pt(b, a1);
+    tri(A0, A1, B1, uv(a0, 0), uv(a1, 0), uv(a1, 1), sh); tri(A0, B1, B0, uv(a0, 0), uv(a1, 1), uv(a0, 1), sh);
+    if (post) tri(b, B0, B1, uv(Math.PI / 2, 0.95), uv(a0, 0.97), uv(a1, 0.97), 1.08); }
 };
 // 地面的一格：四個角各自的顏色，法線一律朝上（整片柔柔的，不一塊一塊）
 Acc.prototype.quadC = function(a, b, c, d, ca, cb, cc, cd){ this.tri3(a, b, c, ca, cb, cc, UP, UP, UP); this.tri3(a, c, d, ca, cc, cd, UP, UP, UP); };
@@ -107,17 +126,22 @@ const ICO2 = (function(){ const v = ICO.v.slice(), f = [], m = new Map();
 Acc.prototype.sblob = function(cx, cy, cz, rx, ry, rz, col, colL, rnd, jit, hi, ol){
   const I = hi ? ICO2 : ICO, V = [], Q = [];
   for (let k = 0; k < I.v.length; k++) { const p = I.v[k], j = 1 + (rnd(k) - 0.5) * jit; V.push([cx + p[0] * rx * j, cy + p[1] * ry * j, cz + p[2] * rz * j]); Q.push(mix(col, colL, clamp(0.45 + p[1] * 0.65, 0, 1))); }
+  // 筆觸貼圖：繞一圈來回貼（接縫不斷）、上下照高度
+  const q = this.cell, kf = this.uvf; if (this.u && q) this.uvf = p => { const a = Math.atan2((p[2] - cz) / rz, (p[0] - cx) / rx) / Math.PI, tu = Math.abs(((a % 2) + 2) % 2 - 1), tv = clamp(0.5 + 0.45 * (p[1] - cy) / ry, 0, 1); return [lerp(q.u0, q.u1, tu), lerp(q.v0, q.v1, tv)]; };
   for (const t of I.f) this.tri3(V[t[0]], V[t[1]], V[t[2]], Q[t[0]], Q[t[1]], Q[t[2]], I.v[t[0]], I.v[t[1]], I.v[t[2]]);
+  this.uvf = kf;
   if (!ol) return;
   const W = V.map((v, k) => [v[0] + I.v[k][0] * ol, v[1] + I.v[k][1] * ol, v[2] + I.v[k][2] * ol]), N = I.v.map(p => [-p[0], -p[1], -p[2]]);
-  const H = this.hull || this; for (const t of I.f) H.tri3(W[t[0]], W[t[1]], W[t[2]], C.ink, C.ink, C.ink, N[t[0]], N[t[1]], N[t[2]]);
+  const H = this.hull || this, hc = H.cell; H.cell = PT.c.plain; for (const t of I.f) H.tri3(W[t[0]], W[t[1]], W[t[2]], C.ink, C.ink, C.ink, N[t[0]], N[t[1]], N[t[2]]); H.cell = hc;
 };
 // 圓滑的柱子（樹幹、欄杆柱）
 Acc.prototype.scyl = function(cx, y0, cz, r0, r1, h, n, col, colT, ol){
   for (let pass = 0; pass < (ol ? 2 : 1); pass++) { const w = pass ? ol : 0, sg = pass ? -1 : 1, c0c = pass ? C.ink : col, c1c = pass ? C.ink : colT;
     for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 1) / n * TAU, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), n0 = [c0 * sg, 0, s0 * sg], n1 = [c1 * sg, 0, s1 * sg];
       const a = [cx + c0 * (r0 + w), y0, cz + s0 * (r0 + w)], b = [cx + c1 * (r0 + w), y0, cz + s1 * (r0 + w)], c = [cx + c1 * (r1 + w), y0 + h, cz + s1 * (r1 + w)], d = [cx + c0 * (r1 + w), y0 + h, cz + s0 * (r1 + w)];
-      const H = pass ? this.hull || this : this; H.tri3(a, b, c, c0c, c0c, c1c, n0, n1, n1); H.tri3(a, c, d, c0c, c1c, c1c, n0, n1, n0); } }
+      const H = pass ? this.hull || this : this, hc = H.cell, kf = H.uvf, q = pass ? PT.c.plain : this.cell; H.cell = q; H.uvf = null;
+      if (H.u && q && !pass) H.uvf = p => { const an = Math.atan2(p[2] - cz, p[0] - cx) / Math.PI, tu = Math.abs(((an % 2) + 2) % 2 - 1); return [lerp(q.u0, q.u1, tu), lerp(q.v0, q.v1, clamp((p[1] - y0) / h, 0, 1))]; };
+      H.tri3(a, b, c, c0c, c0c, c1c, n0, n1, n1); H.tri3(a, c, d, c0c, c1c, c1c, n0, n1, n0); H.cell = hc; H.uvf = kf; } }
 };
 Acc.prototype.blob = function(cx, cy, cz, rx, ry, rz, col, colL, rnd, jit){
   const V = ICO.v.map((p, k) => { const j = 1 + (rnd(k) - 0.5) * jit; return [cx + p[0] * rx * j, cy + p[1] * ry * j, cz + p[2] * rz * j]; });
@@ -147,9 +171,9 @@ const GRASS = { n:50, far:34, reach:7.5 };   // 草：每段每邊幾叢、離�
 // 草地貼圖上再蓋一層淡淡的深淺（照位置慢慢變），越遠越亮一點
 function gcol(p, k){ const n = clamp(0.5 + 0.28 * Math.sin(p[0] * 0.33 + p[2] * 0.19) + 0.22 * Math.sin(p[2] * 0.47 - p[0] * 0.11 + 1.7), 0, 1); return mix(mix([0.86, 0.95, 0.84], [1.12, 1.14, 0.98], n), [1.12, 1.2, 1.0], clamp((k - 4) / 6, 0, 1) * 0.6); }
 const TINT = { tread:[1.3, 1.24, 1.08], riser:[0.6, 0.54, 0.45], soil:[0.8, 0.62, 0.42] };
-// 一塊場景四個模型：石頭路（貼 ground_stone）、草地（貼 ground_grass）、手繪立牌（樹、灌木、石頭、蕨、欄杆，全部在一張合圖上）、一片一片的草（只有靠近鏡頭的幾塊才畫）
+// 一塊場景六個模型：石頭路（貼 ground_stone）、草地（貼 ground_grass）、樹和石頭（立體，貼筆觸）、它們的描邊、欄杆圓木和交叉立著的手繪花草、一片一片的草。描邊和草只有靠近鏡頭的幾塊才畫
 function buildChunk(ci){
-  const SA = new Acc(2.4), GG = new Acc(4.2), BB = new Acc(1), GA = new Acc(), i0 = ci * CH, AC = ATL.c, W1 = [1, 1, 1], i1 = Math.min(G.N, i0 + CH);
+  const SA = new Acc(2.4), GG = new Acc(4.2), BB = new Acc(1), A = new Acc(1), HA = new Acc(1), GA = new Acc(), i0 = ci * CH, AC = ATL.c, PC = PT.c, i1 = Math.min(G.N, i0 + CH);
   const rnd = (i, k) => G.Hh(i, 2000 + k);
   // 一排點：路中心、路面兩個點、路緣外一圈一圈。彎道內側離路太遠的點收在轉彎的圓心前（不然地面會摺到自己）
   function row(i, f, hr){
@@ -192,32 +216,31 @@ function buildChunk(ci){
     }
     sideBand(row(i, 0, e0), row(i, 1, e0 + rise));
   }
-  // 欄杆：柱子每兩段一根、扶手和中間橫木接到下一根柱子（位置照舊畫法 railOn）。柱子、橫木都是兩張手繪圖交叉立著（從哪邊看都有厚度）
+  A.hull = HA; HA.cell = PC.plain;
+  // 欄杆：柱子每兩段一根、扶手和中間橫木接到下一根柱子（位置照舊畫法 railOn）。柱子、橫木都是真的圓木，貼手繪的木頭圖
   const postAt = (i, side) => { const d = G.rwAt(i) + 0.12, h = hAt(i); return [PX[i] + Math.cos(h) * side * d, eAt(i) + G.terrH(i, side, d), PZ[i] + Math.sin(h) * side * d]; };
-  const post = (a, i) => { const h = hAt(i), ph = 1.25, w = ph * AC.rail_post.asp / 2;
-    for (let k = 0; k < 2; k++) { const dx = (k ? Math.sin(h) : Math.cos(h)) * w, dz = (k ? -Math.cos(h) : Math.sin(h)) * w; BB.card([a[0] - dx, a[1] - 0.08, a[2] - dz], [a[0] + dx, a[1] - 0.08, a[2] + dz], [a[0] + dx, a[1] + ph, a[2] + dz], [a[0] - dx, a[1] + ph, a[2] - dz], AC.rail_post, W1, false); } };
-  const bar = (a, b, y, r, i, side) => { const h = hAt(i), ox = Math.cos(h) * r, oz = Math.sin(h) * r, fl = side < 0;
-    BB.card([a[0], a[1] + y - r, a[2]], [b[0], b[1] + y - r, b[2]], [b[0], b[1] + y + r, b[2]], [a[0], a[1] + y + r, a[2]], AC.rail_bar, W1, fl);
-    BB.card([a[0] - ox, a[1] + y, a[2] - oz], [b[0] - ox, b[1] + y, b[2] - oz], [b[0] + ox, b[1] + y, b[2] + oz], [a[0] + ox, a[1] + y, a[2] + oz], AC.rail_bar, W1, fl); };
+  const post = a => BB.tube([a[0], a[1] - 0.08, a[2]], [a[0], a[1] + 1.22, a[2]], 0.085, AC.rail_post, true, 8);
+  const up = (a, y) => [a[0], a[1] + y, a[2]];
   for (let i = i0; i < i1; i++) {
     if (!G.railOn(i)) continue;
     const half = i & 1, isPost = !G.railOn(i - 1) || !half, sp = !half && G.railOn(i + 1) ? 2 : 1;
     for (let side = -1; side <= 1; side += 2) {
-      if (isPost) { const a = postAt(i, side), b = postAt(i + sp, side); bar(a, b, 1.02, 0.075, i, side); bar(a, b, 0.55, 0.06, i, side); post(a, i); }
-      if (!G.railOn(i + 1)) post(postAt(i + 1, side), i + 1);
+      if (isPost) { const a = postAt(i, side), b = postAt(i + sp, side); BB.tube(up(a, 1.02), up(b, 1.02), 0.055, AC.rail_bar, false, 6); BB.tube(up(a, 0.55), up(b, 0.55), 0.045, AC.rail_bar, false, 6); post(a); }
+      if (!G.railOn(i + 1)) post(postAt(i + 1, side));
     }
   }
-  // 植物、石頭：每段每邊照固定的亂數擺（每次蓋出來都一樣）。彎道內側離圓心太近的不擺。立牌正面朝著路的方向（鏡頭順著路看）
-  const Z0 = [0, 0, 0];
+  // 植物、石頭：每段每邊照固定的亂數擺（每次蓋出來都一樣）。彎道內側離圓心太近的不擺
+  const Z0 = [0, 0, 0], LT = [[1.0, 1.06, 0.84], [1.6, 1.66, 1.25]], BT = [[1.0, 0.95, 0.88], [1.4, 1.32, 1.2]], RT = [[0.78, 0.78, 0.76], [1.2, 1.2, 1.14]];
   for (let i = i0; i < i1; i++) {
     const wl = G.wallAt(i), h = hAt(i), rx = Math.cos(h), rz = Math.sin(h), kq = (hAt(i + 1) - hAt(i)) / G.SEG, rw = G.rwAt(i), end = G.endK(i) > 0.5;
     for (let side = -1; side <= 1; side += 2) {
       const lim = side * kq > 0.01 ? 0.7 / Math.abs(kq) : 1e9, sk = side < 0 ? 0 : 500;
       const pos = (f, d) => [lerp(PX[i], PX[i + 1], f) + rx * side * d, lerp(eAt(i), eAt(i + 1), f) + G.terrH(i, side, d), lerp(PZ[i], PZ[i + 1], f) + rz * side * d];
       const put = (k, d) => d > lim ? null : pos(rnd(i, sk + k), d);
-      // id：哪張圖；hm：多高（公尺）；k：亂數編號（決定深淺、要不要鏡射）
-      const stand = (p, id, hm, k) => { const c = AC[id], w = hm * c.asp / 2, t = 0.9 + 0.16 * rnd(i, sk + k), y = p[1] - 0.06;
-        BB.card([p[0] - rx * w, y, p[2] - rz * w], [p[0] + rx * w, y, p[2] + rz * w], [p[0] + rx * w, y + hm, p[2] + rz * w], [p[0] - rx * w, y + hm, p[2] - rz * w], c, [t, t, t], rnd(i, sk + k + 1) > 0.5); };
+      const rr = k => q => rnd(i * 31 + q, sk + k);
+      // 手繪的花草：n 張同一張圖交叉立著（從哪個角度看都有）。id：哪張圖；hm：多高（公尺）
+      const stand = (p, id, hm, k, n) => { const c = AC[id], w = hm * c.asp / 2, t = 0.92 + 0.14 * rnd(i, sk + k), y = p[1] - 0.06, a0 = rnd(i, sk + k + 1) * 3;
+        for (let j = 0; j < n; j++) { const an = a0 + j * Math.PI / n, dx = Math.cos(an) * w, dz = Math.sin(an) * w; BB.card([p[0] - dx, y, p[2] - dz], [p[0] + dx, y, p[2] + dz], [p[0] + dx, y + hm, p[2] + dz], [p[0] - dx, y + hm, p[2] - dz], c, [t, t, t], j & 1); } };
       // 草：一叢三片，靠路邊最密；葉尖亮、根部暗。葉尖會隨風擺（法線的直向那一格當「擺多少」：根部 0、葉尖 1）
       for (let q = 0; q < GRASS.n; q++) {
         const r1 = rnd(i * 7 + q, sk + 100), r2 = rnd(i * 7 + q, sk + 101), r3 = rnd(i * 7 + q, sk + 102), d = rw + 0.22 + Math.pow(r1, 1.7) * GRASS.reach; if (d > lim) continue;
@@ -227,25 +250,36 @@ function buildChunk(ci){
       }
       if (end) continue;
       for (let q = 0; q < 3; q++) {   // 路邊的草叢、蕨、小花
-        if (rnd(i, sk + 10 + q) > 0.75) continue;
+        if (rnd(i, sk + 10 + q) > 0.7) continue;
         const p = put(12 + q, rw + 0.3 + rnd(i, sk + 14 + q) * 1.8); if (!p) continue; const ty = rnd(i, sk + 16 + q), s = 0.8 + 0.4 * rnd(i, sk + 17 + q);
-        if (ty < 0.45) stand(p, 'grass_tuft', 0.55 * s, 18 + q * 2); else if (ty < 0.78) stand(p, 'fern', 0.75 * s, 18 + q * 2); else stand(p, 'flowers', 0.5 * s, 18 + q * 2);
+        if (ty < 0.45) stand(p, 'grass_tuft', 0.55 * s, 18 + q * 2, 2); else if (ty < 0.78) stand(p, 'fern', 0.75 * s, 18 + q * 2, 2); else stand(p, 'flowers', 0.5 * s, 18 + q * 2, 2);
       }
-      for (let q = 0; q < 2; q++) {   // 杜鵑、長苔的石頭
+      for (let q = 0; q < 2; q++) {   // 杜鵑（三張交叉）、長苔的石頭（立體）
         if (rnd(i, sk + 20 + q) > 0.3 * wl + 0.1) continue;
         const p = put(22 + q, rw + 1.2 + rnd(i, sk + 24 + q) * 6); if (!p) continue; const s = 0.8 + 0.5 * rnd(i, sk + 26 + q);
-        if (rnd(i, sk + 28 + q) < 0.35) stand(p, 'rock_moss', 0.9 * s, 30 + q * 2); else stand(p, 'bush_rhodo', 1.5 * s, 30 + q * 2);
+        if (rnd(i, sk + 28 + q) < 0.35) { A.cell = PC.rock; A.sblob(p[0], p[1] + s * 0.28, p[2], s * 0.62, s * 0.45, s * 0.55, RT[0], RT[1], rr(30 + q), 0.3, true, 0.03); }
+        else stand(p, 'bush_rhodo', 1.5 * s, 30 + q * 2, 3);
       }
-      for (let q = 0; q < 4; q++) {   // 樹：松樹和闊葉樹，越遠越多
-        if (rnd(i, sk + 40 + q) > wl * (q ? 0.42 : 0.3)) continue;
-        const td = q ? 7 + rnd(i, sk + 44 + q) * 26 : 3 + rnd(i, sk + 44) * 4, p = put(50 + q, rw + td); if (!p) continue; const s = 0.82 + 0.4 * rnd(i, sk + 46 + q);
-        if (rnd(i, sk + 48 + q) < 0.4) stand(p, 'tree_pine', 8.2 * s, 60 + q * 2); else stand(p, 'tree_broad', 6.4 * s, 60 + q * 2);
+      for (let q = 0; q < 3; q++) {   // 樹：闊葉樹（樹幹＋幾團樹冠）和松樹（樹幹＋三層），越遠越多。靠路的細一點、有描邊
+        if (rnd(i, sk + 40 + q) > wl * 0.3) continue;
+        const td = q ? 7 + rnd(i, sk + 44 + q) * 26 : 3 + rnd(i, sk + 44) * 4, p = put(50 + q, rw + td); if (!p) continue;
+        const s = 0.8 + 0.5 * rnd(i, sk + 46 + q), ty = rnd(i, sk + 48 + q), hi = q === 0, ol = hi ? 0.05 : 0, R0 = rr(52 + q);
+        if (rnd(i, sk + 49 + q) < 0.38) {
+          A.cell = PC.bark; A.scyl(p[0], p[1] - 0.2, p[2], 0.22 * s, 0.1 * s, 3.4 * s, hi ? 8 : 5, BT[0], BT[1], ol); A.cell = PC.pine;
+          for (let l = 0; l < 4; l++) A.sblob(p[0], p[1] + (2.6 + l * 1.45) * s, p[2], (2.1 - l * 0.5) * s, (1.25 - l * 0.08) * s, (2.1 - l * 0.5) * s, LT[0], LT[1], R0, 0.12, hi || l === 0, ol);
+        } else {
+          const th = (2.6 + ty) * s; A.cell = PC.bark; A.scyl(p[0], p[1] - 0.2, p[2], 0.2 * s, 0.12 * s, th + 0.6 * s, hi ? 8 : 5, BT[0], BT[1], ol); A.cell = PC.leaf;
+          A.sblob(p[0], p[1] + th + 1.1 * s, p[2], 1.75 * s, 1.5 * s, 1.75 * s, LT[0], LT[1], R0, 0.1, true, ol);
+          for (let b = 0; b < (hi ? 3 : 2); b++) { const a = b * (hi ? 2.09 : 3.14) + ty * 6, r2 = (0.95 + 0.35 * R0(60 + b)) * s, dd = 1.25 * s;
+            A.sblob(p[0] + Math.cos(a) * dd, p[1] + th + (0.45 + 0.5 * R0(70 + b)) * s, p[2] + Math.sin(a) * dd, r2 * 1.1, r2 * 0.95, r2 * 1.1, LT[0], LT[1], R0, 0.1, hi, ol); }
+          A.sblob(p[0] + 0.3 * s, p[1] + th + 2.2 * s, p[2], 1.05 * s, 0.9 * s, 1.05 * s, LT[0], LT[1], R0, 0.1, hi, ol);
+        }
       }
     }
   }
   const m = SA.mesh(SMAT); m.updateMatrix();
   const add = (acc, mat) => { if (!acc.p.length) return null; const g = acc.mesh(mat); g.updateMatrix(); m.add(g); return g; };
-  add(GG, GGMAT); add(BB, BMAT); m.userData.near = [add(GA, GMAT)];
+  add(GG, GGMAT); add(BB, BMAT); add(A, MAT); m.userData.near = [add(GA, GMAT), add(HA, MAT)];
   return m;
 }
 
@@ -265,22 +299,52 @@ function buildSky(){
   far = A.mesh(new T.MeshBasicMaterial({ vertexColors:true, fog:false, side:T.DoubleSide, depthWrite:false })); far.renderOrder = -1; far.frustumCulled = false; scene.add(far);
 }
 
-// ───────── 登山客：跟舊畫法同一套手繪圖（trail.js 的 heroArt：走路、爬階梯、轉彎、休息、下雨都是它挑圖），每格畫到一張小畫布，立在 3D 場景裡面向鏡頭 ─────────
-const HERO = { px:384, u:1.7, fy:368 };   // 小畫布邊長、一公分幾格、腳在畫布的哪一排
-function buildHero(){
-  HC = document.createElement('canvas'); HC.width = HC.height = HERO.px;
-  HT = new T.CanvasTexture(HC); HT.encoding = T.sRGBEncoding; HT.minFilter = T.LinearFilter; HT.generateMipmaps = false; ST.texMB += HERO.px * HERO.px * 4 / 1048576;
-  const m = HERO.px / HERO.u / 100, g = new T.PlaneGeometry(m, m); g.translate(0, (HERO.fy - HERO.px / 2) / HERO.u / 100, 0);
-  HM = new T.Mesh(g, new T.MeshBasicMaterial({ map:HT, transparent:true, depthWrite:false })); HM.renderOrder = 5; scene.add(HM);
-  HS = new T.Mesh(new T.CircleGeometry(0.42, 20), new T.MeshBasicMaterial({ color:0x2a3a2a, transparent:true, opacity:0.25, depthWrite:false })); HS.rotation.x = -Math.PI / 2; HS.renderOrder = 4; scene.add(HS);
+// ───────── 登山客：3D 模型（卡其帽、紅襯衫、綠背包、橘色睡墊、兩支登山杖），描邊＋色塊明暗，照 hero.ph 擺動手腳 ─────────
+function buildHiker(){
+  const K = { hat:hex('#ead6a4'), hatD:hex('#b89c64'), skin:hex('#e6b890'), hair:hex('#5a3d28'), shirt:hex('#c2463e'), shirtD:hex('#8f2f2c'), pack:hex('#7f8c4c'), packD:hex('#5f6b3a'), packL:hex('#96a35e'),
+    roll:hex('#ef9440'), rollD:hex('#c8742c'), pant:hex('#c4a572'), pantD:hex('#9c8156'), boot:hex('#7a4a2c'), pole:hex('#8c8c94'), cup:hex('#d8d8dc'), blush:hex('#f0a090') };
+  const part = f => { const A = new Acc(1); A.cell = PT.c.plain; f(A); const m = A.mesh(); m.matrixAutoUpdate = true; return m; };
+  const g = new T.Group(), body = new T.Group(); g.add(body);
+  // 身體（面向 -z：鏡頭看到的是背面＝背包）。全部用圓潤的一團拼：頭大一點、手腳短短圓圓的
+  const o5 = () => 0.5, B = (A, x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl, o5, 0, true, 0.014);
+  body.add(part(A => {
+    B(A, 0, 1.12, 0, 0.21, 0.3, 0.15, K.shirtD, K.shirt);                                  // 上身
+    B(A, 0, 0.9, 0, 0.19, 0.13, 0.14, K.pantD, K.pant);                                    // 腰
+    B(A, 0, 1.14, 0.2, 0.2, 0.29, 0.14, K.packD, K.packL);                                 // 背包
+    B(A, 0, 1.04, 0.32, 0.12, 0.12, 0.05, K.pack, K.packL);                                // 背包前袋
+    B(A, 0, 1.47, 0.2, 0.26, 0.09, 0.09, K.rollD, K.roll);                                 // 睡墊
+    B(A, 0.22, 0.98, 0.26, 0.04, 0.05, 0.04, K.pole, K.cup);                               // 鋼杯
+    B(A, 0, 1.56, -0.01, 0.18, 0.18, 0.18, K.skin, K.skin);                                // 頭
+    B(A, 0, 1.58, 0.04, 0.18, 0.165, 0.165, K.hair, K.hair);                               // 後腦的頭髮
+    B(A, -0.07, 1.57, -0.165, 0.024, 0.034, 0.02, K.hair, K.hair); B(A, 0.07, 1.57, -0.165, 0.024, 0.034, 0.02, K.hair, K.hair);   // 眼睛
+    B(A, -0.11, 1.5, -0.15, 0.035, 0.022, 0.02, K.blush, K.blush); B(A, 0.11, 1.5, -0.15, 0.035, 0.022, 0.02, K.blush, K.blush);     // 臉頰
+    B(A, 0, 1.7, -0.01, 0.34, 0.028, 0.34, K.hatD, K.hat);                                 // 帽簷
+    B(A, 0, 1.74, -0.01, 0.19, 0.13, 0.19, K.hatD, K.hat);                                 // 帽頂
+  }));
+  const limb = (x, y, f) => { const m = part(f); m.position.set(x, y, 0); return m; };
+  const arm = side => limb(side * 0.25, 1.36, A => {
+    B(A, 0, -0.2, 0, 0.065, 0.23, 0.07, K.shirtD, K.shirt); B(A, 0, -0.44, -0.02, 0.055, 0.055, 0.055, K.skin, K.skin);
+    A.two = true; A.beam([side * 0.03, -0.42, -0.04], [side * 0.08, -1.32, -0.3], 0.016, K.pole, K.pole); A.two = false;   // 登山杖（握在手上，杖尖在前面地上）
+  });
+  const thigh = side => limb(side * 0.1, 0.86, A => { B(A, 0, -0.2, 0, 0.085, 0.25, 0.095, K.pantD, K.pant); });
+  const shin = () => limb(0, -0.42, A => { B(A, 0, -0.18, 0, 0.072, 0.23, 0.078, K.pantD, K.pant); B(A, 0, -0.4, -0.04, 0.08, 0.065, 0.13, K.boot, K.boot); });
+  const o = { g, body, aL:arm(-1), aR:arm(1), tL:thigh(-1), tR:thigh(1), sL:shin(), sR:shin() };
+  body.add(o.aL, o.aR); g.add(o.tL, o.tR); o.tL.add(o.sL); o.tR.add(o.sR);
+  o.sh = new T.Mesh(new T.CircleGeometry(0.42, 20), new T.MeshBasicMaterial({ color:0x2a4a2a, transparent:true, opacity:0.22, depthWrite:false })); o.sh.rotation.x = -Math.PI / 2; scene.add(o.sh);
+  scene.add(g); return o;
 }
-function heroCard(s, t, dist){
-  const hr = G.hero, c = HC.getContext('2d'), p = at(dist), y = heroY(dist, s.rest || s.sleep);
-  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, HERO.px, HERO.px); c.globalAlpha = 1;
-  c.translate(HERO.px / 2, HERO.fy); c.scale(HERO.u, HERO.u * (1 - 0.05 * hr.stair * hr.mv));
-  G.heroArt(c, s, t); HT.needsUpdate = true;
-  HM.position.set(p.x, y, p.z); HM.rotation.y = -camYaw; HS.position.set(p.x, y + 0.03, p.z);
+// 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）
+function poseHiker(dist, rest){
+  const hr = G.hero, ph = hr.ph, mv = hr.mv, st = hr.stair, c = Math.cos(ph), s = Math.sin(ph), p = at(dist), y = heroY(dist, rest);
+  H3.g.position.set(p.x, y + Math.abs(s) * 0.03 * mv, p.z); H3.g.rotation.y = -p.h;
+  H3.sh.position.set(p.x, y + 0.03, p.z);
+  H3.body.rotation.x = -(0.05 + 0.12 * st + 0.08 * hr.up) * mv; H3.body.rotation.z = s * 0.025 * mv;
+  const A = 0.42 + 0.12 * st, up = 0.38 * st, K = 0.85 + 0.55 * st;
+  H3.tL.rotation.x = mv * (A * c + up); H3.tR.rotation.x = mv * (-A * c + up);
+  H3.sL.rotation.x = -mv * (0.12 + up + K * Math.max(0, -s)); H3.sR.rotation.x = -mv * (0.12 + up + K * Math.max(0, s));
+  H3.aL.rotation.x = mv * (-0.3 * c + 0.12); H3.aR.rotation.x = mv * (0.3 * c + 0.12);
 }
+
 
 // 手繪貼圖：縮成 TEXPX 見方再給顯示卡（記憶體算進預算）
 function loadTex(src, slot){
@@ -290,9 +354,12 @@ function loadTex(src, slot){
   im.onerror = function(){ quit('notex'); }; im.src = src;
 }
 // 手繪立牌的合圖：樹、灌木、石頭、蕨、草叢、小花、欄杆柱、橫木排在同一張圖上（一塊場景的立牌一次送顯示卡）。[圖, 合圖上多高, 底部埋進土裡的比例]
-const ATLAS = [['tree_pine', 440, 0.07], ['tree_broad', 440, 0.155], ['bush_rhodo', 200, 0.03], ['rock_moss', 150, 0.03], ['fern', 150, 0], ['grass_tuft', 120, 0], ['flowers', 110, 0], ['rail_post', 230, 0], ['rail_bar', 40, 0]];
+const ATLAS = [['bush_rhodo', 300, 0.03], ['fern', 200, 0], ['grass_tuft', 160, 0], ['flowers', 150, 0], ['rail_post', 300, 0], ['rail_bar', 48, 0]];
+// 筆觸合圖：從手繪的樹、石頭圖上裁一小塊（葉子、松針、樹皮、石頭），貼在立體的樹和石頭表面。[名字, 哪張圖, 裁哪裡（左、上、寬、高，佔整張的比例）, 墊底的顏色]
+const PAINT = [['leaf', 'tree_broad', 0.36, 0.1, 0.26, 0.2, '#7fae48'], ['pine', 'tree_pine', 0.38, 0.36, 0.24, 0.16, '#4f8048'], ['bark', 'tree_broad', 0.45, 0.74, 0.1, 0.16, '#6b4a30'], ['rock', 'rock_moss', 0.25, 0.28, 0.5, 0.45, '#8d8d84'], ['plain', null, 0, 0, 0, 0, '#ffffff']];
 function buildAtlas(){
-  const A = SX.art, src = []; if (!A) return false;
+  const A = SX.art, src = [], psrc = []; if (!A) return false;
+  for (const a of PAINT) { const c = a[1] ? A.crop(a[1]) : 1; if (!c) return false; psrc.push(c); }
   for (const a of ATLAS) { const c = A.crop(a[0]); if (!c) return false; src.push(c); }   // 圖還沒讀好：下一格再試
   const W = 1024, pl = []; let x = 2, y = 2, rh = 0;
   src.forEach((c, k) => { const h = ATLAS[k][1], w = Math.min(W - 4, Math.round(h * c.width / c.height)); if (x + w + 2 > W) { x = 2; y += rh + 4; rh = 0; } pl.push([x, y, w, h]); x += w + 4; rh = Math.max(rh, h); });
@@ -300,15 +367,32 @@ function buildAtlas(){
   src.forEach((c, k) => { const q = pl[k], sink = ATLAS[k][2]; g.drawImage(c, 0, 0, c.width, c.height, q[0], q[1], q[2], q[3]);
     cells[ATLAS[k][0]] = { u0:q[0] / W, u1:(q[0] + q[2]) / W, v1:1 - q[1] / Hh, v0:1 - (q[1] + q[3] * (1 - sink)) / Hh, asp:q[2] / (q[3] * (1 - sink)) }; });
   const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4; ST.texMB += W * Hh * 4 * 1.34 / 1048576;
+  // 筆觸合圖：一格 240×248（最後一格純白只要一小條），先塗墊底的顏色（圖上透明的地方不會變黑）再畫裁下來的那一塊
+  const pv = document.createElement('canvas'), pc = {}; pv.width = 1024; pv.height = 256; const pg = pv.getContext('2d');
+  PAINT.forEach((a, k) => { const x = 4 + k * 252, c = psrc[k], w = a[1] ? 240 : 12; pg.fillStyle = a[6]; pg.fillRect(x - 4, 0, w + 8, 256); if (a[1]) pg.drawImage(c, c.width * a[2], c.height * a[3], c.width * a[4], c.height * a[5], x, 4, 240, 248);
+    pc[a[0]] = { u0:(x + 4) / 1024, u1:(x + w - 4) / 1024, v0:1 - 248 / 256, v1:1 - 8 / 256 }; });
+  const pt = new T.CanvasTexture(pv); pt.encoding = T.sRGBEncoding; ST.texMB += 1024 * 256 * 4 * 1.34 / 1048576; PT = { t:pt, c:pc };
+  // 樹、石頭、登山客：明暗分三階（像手繪上色的色塊），只畫正面（描邊靠翻面的外殼）
+  const gm = new T.DataTexture(new Uint8Array([185, 185, 185, 228, 228, 228, 255, 255, 255, 255, 255, 255]), 4, 1, T.RGBFormat); gm.minFilter = gm.magFilter = T.NearestFilter; gm.needsUpdate = true;
+  MAT = new T.MeshToonMaterial({ vertexColors:true, gradientMap:gm, map:pt });
   ATL = { t, c:cells }; BMAT = new T.MeshBasicMaterial({ map:t, vertexColors:true, alphaTest:0.4, side:T.DoubleSide });
   return true;
+}
+// 在畫面上拖：繞著登山客轉。只認按在遊戲畫面（畫布）上的拖動，按鈕和面板不受影響；拖不到 10 格不算（點一下、長按照舊）
+function bindOrbit(stage){
+  const wrap = a => a - TAU * Math.round(a / TAU);
+  stage.addEventListener('pointerdown', function(e){ if (!e.target || e.target.tagName !== 'CANVAS') return; ORB.id = e.pointerId; ORB.x = e.clientX; ORB.y = e.clientY; ORB.on = false; }, true);
+  window.addEventListener('pointermove', function(e){ if (e.pointerId !== ORB.id) return; const dx = e.clientX - ORB.x, dy = e.clientY - ORB.y; if (!ORB.on && Math.abs(dx) < 10 && Math.abs(dy) < 10) return;
+    ORB.on = true; ORB.yaw = wrap(ORB.yaw - dx * 0.009); ORB.pitch = clamp(ORB.pitch + dy * 0.005, -0.12, 0.75); ORB.x = e.clientX; ORB.y = e.clientY; }, true);
+  const end = function(e){ if (e.pointerId !== ORB.id) return; ORB.id = -1; if (ORB.on && Math.abs(ORB.yaw) < 0.2 && ORB.pitch < 0.1) ORB.yaw = ORB.pitch = 0; ORB.on = false; };
+  window.addEventListener('pointerup', end, true); window.addEventListener('pointercancel', end, true);
 }
 function init(cv){
   cv3 = document.createElement('canvas'); cv3.className = 'cv3d'; cv3.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
   const after = cv.parentNode.querySelector('.cvgl') || cv; after.parentNode.insertBefore(cv3, after.nextSibling);
   try { R = new T.WebGLRenderer({ canvas:cv3, antialias:true, powerPreference:'high-performance' }); } catch (e) { quit('nogl'); return false; }
   R.outputEncoding = T.sRGBEncoding; R.info.autoReset = true;
-  cv3.addEventListener('webglcontextlost', function(){ quit('lost'); });
+  cv3.addEventListener('webglcontextlost', function(){ quit('lost'); }); bindOrbit(cv.parentNode);
   scene = new T.Scene(); cam = new T.PerspectiveCamera(60, 1, 0.3, 1200); cam.rotation.order = 'YXZ';
   loadTex('art/ground_stone.jpg', 'stone'); loadTex('art/ground_grass.jpg', 'grass');
   GMAT = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });   // 草：不算光（每一片都一樣亮，葉尖到根部的漸層自己帶）
@@ -320,7 +404,7 @@ function drop(m){ scene.remove(m); m.geometry.dispose(); for (const c of m.child
 function setMountain(){
   for (const m of chunks.values()) drop(m); chunks.clear();
   if (sky) { scene.remove(sky, far); sky.geometry.dispose(); far.geometry.dispose(); }
-  buildPath(); buildSky(); if (!HM) buildHero();
+  buildPath(); buildSky(); if (!H3) H3 = buildHiker();
   const hz = C.haze; scene.fog = new T.Fog(new T.Color(hz[0], hz[1], hz[2]), 20, 100); camYaw = null; camY = null;
 }
 function size(){
@@ -333,7 +417,7 @@ function size(){
 function degrade(why){ acc = accN = 0; if (ST.level < BUDGET.far.length - 1) { ST.level++; return; } quit(why); }
 
 // 每格由 trail.js 叫：ok＝這座山要不要用全 3D。回 true 表示這格畫好了；回 false 表示沒畫，trail.js 照舊畫法畫
-F3.draw = function(s, dist, dt, ok, t){
+F3.draw = function(s, dist, dt, ok){
   if (!ok || ST.off || !T) { if (cv3) cv3.style.display = 'none'; return false; }
   const cv = document.getElementById('cv'); if (!cv) return false;
   if (!R && !init(cv)) return false;
@@ -344,17 +428,24 @@ F3.draw = function(s, dist, dt, ok, t){
   cv3.style.display = 'block'; if (!size()) return false; WIND.value = performance.now() / 1000;
   const t0 = performance.now(), FAR = BUDGET.far[ST.level], SEG = G.SEG;
   // 場景：只留鏡頭後面一點到看得到的最遠那幾塊；一格最多新蓋一塊（第一格全部蓋好）
-  const c0 = Math.max(0, Math.floor((dist - G.HZ - 14) / SEG / CH)), c1 = Math.min(Math.floor(G.N / CH), Math.floor((dist + FAR) / SEG / CH));
+  const orb = ORB.yaw !== 0 || ORB.pitch !== 0, c0 = Math.max(0, Math.floor((dist - (Math.abs(ORB.yaw) > 0.5 ? FAR * 0.6 : G.HZ + 14)) / SEG / CH)), c1 = Math.min(Math.floor(G.N / CH), Math.floor((dist + FAR) / SEG / CH));
   let built = 0; for (let c = c0; c <= c1; c++) if (!chunks.has(c) && (built++ === 0 || chunks.size === 0 || !lastT)) { const m = buildChunk(c); chunks.set(c, m); scene.add(m); }
   const cg = Math.floor((dist + GRASS.far) / SEG / CH);
   for (const [c, m] of chunks) if (c < c0 - 1 || c > c1 + 1) { drop(m); chunks.delete(c); } else { m.visible = c >= c0 && c <= c1; for (const g of m.userData.near) if (g) g.visible = c <= cg; }
   // 鏡頭：在登山客後面 HZ 公尺、比腳下高 CAMH，往下看的角度和視野照舊畫法的地平線位置換算；方向慢慢跟著前面的路轉
   const cp = at(dist - G.HZ), ah = at(dist + 7), yaw = Math.atan2(ah.x - cp.x, -(ah.z - cp.z)), k = lastT ? Math.min(1, dt * 3.5) : 1, hy = heroY(dist, true);
   if (camYaw == null) { camYaw = yaw; camY = hy; } else { let d = yaw - camYaw; d -= TAU * Math.round(d / TAU); camYaw += d * k; camY += (hy - camY) * Math.min(1, dt * 5); }
-  cam.fov = 2 * Math.atan(G.H / 2 / G.F) * 180 / Math.PI; cam.position.set(cp.x, camY + G.CAMH, cp.z); cam.rotation.set(-Math.atan((G.H / 2 - G.HOR) / G.F), -camYaw, 0); cam.updateProjectionMatrix(); heroCard(s, t, dist);
+  cam.fov = 2 * Math.atan(G.H / 2 / G.F) * 180 / Math.PI; { const ph0 = Math.atan((G.H / 2 - G.HOR) / G.F);
+    if (!orb) { cam.position.set(cp.x, camY + G.CAMH, cp.z); cam.rotation.set(-ph0, -camYaw, 0); }
+    else {   // 繞著登山客：離登山客一樣遠，方向多轉 ORB.yaw、高度和俯角照 ORB.pitch；鏡頭不鑽進旁邊的山坡
+      const hp = at(dist), yt = camYaw + ORB.yaw, D = G.HZ, ox = -Math.sin(yt) * D, oz = Math.cos(yt) * D, lat = ox * Math.cos(hp.h) + oz * Math.sin(hp.h), alo = ox * Math.sin(hp.h) - oz * Math.cos(hp.h);
+      const gp = at(dist + alo), gy = lerp(eAt(gp.i), eAt(gp.i + 1), gp.f) + G.terrH(gp.i, lat > 0 ? 1 : -1, Math.max(0, Math.abs(lat) - G.rwAt(gp.i)) + G.rwAt(gp.i));
+      cam.position.set(hp.x + ox, Math.max(camY + G.CAMH + ORB.pitch * D * 1.1, gy + 0.8), hp.z + oz); cam.rotation.set(-(ph0 + ORB.pitch * 0.85), -yt, 0); }
+  }
+  cam.updateProjectionMatrix(); poseHiker(dist, s.rest || s.sleep);
   sky.position.copy(cam.position); far.position.set(cam.position.x, cam.position.y, cam.position.z);
   scene.fog.near = FAR * 0.3; scene.fog.far = FAR;
-  const nt = G.night ? 0.4 : 1; hemi.intensity = 0.62 * nt; sun.intensity = 0.55 * nt; GMAT.color.setScalar(nt); BMAT.color.setScalar(nt); HM.material.color.setScalar(nt); sun.position.set(cam.position.x + 30, cam.position.y + 50, cam.position.z + 10); sun.target.position.copy(cam.position);
+  const nt = G.night ? 0.4 : 1; hemi.intensity = 0.62 * nt; sun.intensity = 0.55 * nt; GMAT.color.setScalar(nt); BMAT.color.setScalar(nt); sun.position.set(cam.position.x + 30, cam.position.y + 50, cam.position.z + 10); sun.target.position.copy(cam.position);
   R.render(scene, cam);
   // 預算：這格實際用了多少（三角形、送幾次、多久）
   const now = performance.now(), gap = now - lastT; lastT = now;
