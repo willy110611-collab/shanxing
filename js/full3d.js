@@ -1,5 +1,5 @@
 // 全 3D 試作：測試網址 ?g3d=full 才開，只有象山，玩家看不到（沒加這個網址參數時這個檔什麼都不做、不下載 three.js）
-// 全部是 3D 模型：地形、石階貼原本手繪的石頭路、草地圖；樹、石頭的表面貼手繪圖上的葉子、樹皮、石頭筆觸，加描邊和三階色塊明暗；欄杆是貼手繪木頭圖的圓木；
+// 全部是 3D 模型：地形、石階貼原本手繪的石頭路、草地圖；樹幹、石頭是立體的，表面貼手繪圖上的樹皮、石頭筆觸，加描邊和三階色塊明暗；樹冠用一叢一叢手繪的葉子在空間裡堆出來；欄杆是貼手繪木頭圖的圓木；
 // 登山客是 3D 模型（描邊＋色塊）；杜鵑、蕨、草叢、小花是幾張手繪圖交叉立著（從哪個角度看都有）。視角固定在登山客後面（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
 // 步態和速度照舊由 trail.js 算（hero.ph、hero.stair、hero.mv），這裡只負責畫：走路和爬階梯的節奏不會變
 // 不掉幀的規則（BUDGET）：每格的三角形數、送顯示卡的次數、貼圖記憶體都有上限；超過或畫太慢就先縮短看得到的距離，縮到最短還是不行就整個退回舊畫法
@@ -37,7 +37,7 @@ const C = { stone:hex('#efe4cc'), stoneD:hex('#c9b797'), soil:hex('#b08a5c'), so
   trunk:hex('#94683f'), trunkL:hex('#b3855a'), leaf:hex('#4fa647'), leafL:hex('#a4dc63'), leaf2:hex('#3f9650'), leaf2L:hex('#8fd070'), leaf3:hex('#7fb83f'), leaf3L:hex('#cfe870'),
   ink:hex('#4a3524'), bush:hex('#57ad4c'), bushL:hex('#b0e06a'), rhodo:hex('#f7b4cc'), rock:hex('#d6d2c4'), rockD:hex('#a9a595'),
   g1:hex('#63b548'), g2:hex('#7cc653'), gFar:hex('#8fce68'), gBase:hex('#58aa44'), gTip:hex('#b6e468'), gTipY:hex('#dcef82'), fl1:hex('#ffffff'), fl2:hex('#ffe46a'),
-  skyTop:hex('#7fc3f1'), skyHor:hex('#fdf2d2'), haze:hex('#f1f3d6'), hill:hex('#9fd49a'), white:hex('#ffffff') };
+  skyTop:hex('#86c4ee'), skyHor:hex('#ffeec4'), haze:hex('#f6ecc4'), hill:hex('#9fd49a'), white:hex('#ffffff') };
 const UP = [0, 1, 0];
 
 // ───────── 幾何：三角形一個一個加（不共用頂點，每一面一個顏色＝低多邊形的平面色塊）─────────
@@ -230,7 +230,7 @@ function buildChunk(ci){
     }
   }
   // 植物、石頭：每段每邊照固定的亂數擺（每次蓋出來都一樣）。彎道內側離圓心太近的不擺
-  const Z0 = [0, 0, 0], LT = [[1.0, 1.06, 0.84], [1.6, 1.66, 1.25]], BT = [[1.0, 0.95, 0.88], [1.4, 1.32, 1.2]], RT = [[0.78, 0.78, 0.76], [1.2, 1.2, 1.14]];
+  const Z0 = [0, 0, 0], BT = [[1.0, 0.95, 0.88], [1.4, 1.32, 1.2]], RT = [[0.78, 0.78, 0.76], [1.2, 1.2, 1.14]];
   for (let i = i0; i < i1; i++) {
     const wl = G.wallAt(i), h = hAt(i), rx = Math.cos(h), rz = Math.sin(h), kq = (hAt(i + 1) - hAt(i)) / G.SEG, rw = G.rwAt(i), end = G.endK(i) > 0.5;
     for (let side = -1; side <= 1; side += 2) {
@@ -260,19 +260,26 @@ function buildChunk(ci){
         if (rnd(i, sk + 28 + q) < 0.35) { A.cell = PC.rock; A.sblob(p[0], p[1] + s * 0.28, p[2], s * 0.62, s * 0.45, s * 0.55, RT[0], RT[1], rr(30 + q), 0.3, true, 0.03); }
         else stand(p, 'bush_rhodo', 1.5 * s, 30 + q * 2, 3);
       }
-      for (let q = 0; q < 3; q++) {   // 樹：闊葉樹（樹幹＋幾團樹冠）和松樹（樹幹＋三層），越遠越多。靠路的細一點、有描邊
-        if (rnd(i, sk + 40 + q) > wl * 0.3) continue;
+      // 樹：樹幹是立體的（貼樹皮筆觸），樹冠用一叢一叢手繪的葉子在空間裡堆出來（每叢兩張交叉，前後左右都有厚度）：
+      // 闊葉樹的葉叢排在一顆橢圓球面上，朝太陽那邊用亮的葉子、背光用暗的；松樹一層一層往外伸的枝葉，越上面越短
+      for (let q = 0; q < 4; q++) {
+        if (rnd(i, sk + 40 + q) > wl * (q ? 0.4 : 0.3)) continue;
         const td = q ? 7 + rnd(i, sk + 44 + q) * 26 : 3 + rnd(i, sk + 44) * 4, p = put(50 + q, rw + td); if (!p) continue;
-        const s = 0.8 + 0.5 * rnd(i, sk + 46 + q), ty = rnd(i, sk + 48 + q), hi = q === 0, ol = hi ? 0.05 : 0, R0 = rr(52 + q);
+        const s = 0.8 + 0.5 * rnd(i, sk + 46 + q), hi = q === 0, ol = hi ? 0.04 : 0, R0 = rr(52 + q), sd = rnd(i, sk + 47 + q) * 6;
+        const tuft = (x, y, z, cs, cell, t) => { for (let j = 0; j < 2; j++) { const an = sd + j * 1.5708 + x, dx = Math.cos(an) * cs / 2, dz = Math.sin(an) * cs / 2; BB.card([x - dx, y - cs / 2, z - dz], [x + dx, y - cs / 2, z + dz], [x + dx, y + cs / 2, z + dz], [x - dx, y + cs / 2, z - dz], cell, [t, t, t], j === 1); } };
         if (rnd(i, sk + 49 + q) < 0.38) {
-          A.cell = PC.bark; A.scyl(p[0], p[1] - 0.2, p[2], 0.22 * s, 0.1 * s, 3.4 * s, hi ? 8 : 5, BT[0], BT[1], ol); A.cell = PC.pine;
-          for (let l = 0; l < 4; l++) A.sblob(p[0], p[1] + (2.6 + l * 1.45) * s, p[2], (2.1 - l * 0.5) * s, (1.25 - l * 0.08) * s, (2.1 - l * 0.5) * s, LT[0], LT[1], R0, 0.12, hi || l === 0, ol);
+          const H = 8.2 * s; A.cell = PC.bark; A.scyl(p[0], p[1] - 0.2, p[2], 0.3 * s, 0.05 * s, H, hi ? 8 : 5, BT[0], BT[1], ol);
+          for (let l = 0; l < 9; l++) { const t = l / 8, y = p[1] + (2.3 + t * 5.5) * s, L = lerp(2.7, 0.75, t) * s, hh = L * 0.42;
+            for (let j = 0; j < 5; j++) { const an = sd + l * 1.3 + j * TAU / 5, dx = Math.cos(an), dz = Math.sin(an), lit = dx * 0.5 + dz * 0.17 > 0, c = lit ? AC.bough : AC.boughD, dr = L * 0.16, k = 0.9 + 0.12 * R0(l * 5 + j);
+              BB.card([p[0], y - hh / 2, p[2]], [p[0] + dx * L, y - hh / 2 - dr, p[2] + dz * L], [p[0] + dx * L, y + hh / 2 - dr, p[2] + dz * L], [p[0], y + hh / 2, p[2]], c, [k, k, k], !lit); } }
+          tuft(p[0], p[1] + H - 0.2 * s, p[2], 1.1 * s, AC.leafD, 0.9);
         } else {
-          const th = (2.6 + ty) * s; A.cell = PC.bark; A.scyl(p[0], p[1] - 0.2, p[2], 0.2 * s, 0.12 * s, th + 0.6 * s, hi ? 8 : 5, BT[0], BT[1], ol); A.cell = PC.leaf;
-          A.sblob(p[0], p[1] + th + 1.1 * s, p[2], 1.75 * s, 1.5 * s, 1.75 * s, LT[0], LT[1], R0, 0.1, true, ol);
-          for (let b = 0; b < (hi ? 3 : 2); b++) { const a = b * (hi ? 2.09 : 3.14) + ty * 6, r2 = (0.95 + 0.35 * R0(60 + b)) * s, dd = 1.25 * s;
-            A.sblob(p[0] + Math.cos(a) * dd, p[1] + th + (0.45 + 0.5 * R0(70 + b)) * s, p[2] + Math.sin(a) * dd, r2 * 1.1, r2 * 0.95, r2 * 1.1, LT[0], LT[1], R0, 0.1, hi, ol); }
-          A.sblob(p[0] + 0.3 * s, p[1] + th + 2.2 * s, p[2], 1.05 * s, 0.9 * s, 1.05 * s, LT[0], LT[1], R0, 0.1, hi, ol);
+          const th = (3 + rnd(i, sk + 48 + q)) * s, cy = p[1] + th + 1.3 * s, Rx = 2.5 * s, Ry = 1.8 * s, n = 20;
+          A.cell = PC.bark; A.scyl(p[0], p[1] - 0.2, p[2], 0.34 * s, 0.16 * s, th + 1.2 * s, hi ? 8 : 5, BT[0], BT[1], ol); A.scyl(p[0], p[1] - 0.25, p[2], 0.55 * s, 0.32 * s, 0.5 * s, hi ? 8 : 5, BT[0], BT[0], ol);
+          A.cell = PC.plain; A.sblob(p[0], cy, p[2], Rx * 0.72, Ry * 0.72, Rx * 0.72, C.leaf, C.leaf3, R0, 0.1, false);   // 樹冠中間墊一團深綠（葉叢之間不會看穿）
+          for (let j = 0; j < n; j++) { const ny = 1 - (j + 0.5) / n * 1.5, r = Math.sqrt(Math.max(0, 1 - ny * ny)), an = sd + j * 2.4, nx = Math.cos(an) * r, nz = Math.sin(an) * r, k = 0.86 + 0.26 * R0(80 + j);
+            const lit = nx * 0.51 + ny * 0.85 + nz * 0.17, cell = lit > 0.3 ? AC.leafL : lit > -0.25 ? AC.leafM : AC.leafD;
+            tuft(p[0] + nx * Rx * k, cy + ny * Ry * k, p[2] + nz * Rx * k, (1.9 + 0.7 * R0(100 + j)) * s, cell, 1.04 + 0.14 * R0(120 + j)); }
         }
       }
     }
@@ -320,6 +327,9 @@ function buildHiker(){
     B(A, -0.11, 1.5, -0.15, 0.035, 0.022, 0.02, K.blush, K.blush); B(A, 0.11, 1.5, -0.15, 0.035, 0.022, 0.02, K.blush, K.blush);     // 臉頰
     B(A, 0, 1.7, -0.01, 0.34, 0.028, 0.34, K.hatD, K.hat);                                 // 帽簷
     B(A, 0, 1.74, -0.01, 0.19, 0.13, 0.19, K.hatD, K.hat);                                 // 帽頂
+    B(A, 0, 1.715, -0.01, 0.2, 0.03, 0.2, K.shirtD, K.shirtD);                               // 帽帶
+    B(A, -0.12, 1.25, -0.11, 0.035, 0.2, 0.05, K.packD, K.pack); B(A, 0.12, 1.25, -0.11, 0.035, 0.2, 0.05, K.packD, K.pack);   // 背包肩帶
+    B(A, 0, 0.98, 0, 0.2, 0.035, 0.15, K.boot, K.boot);                                       // 皮帶
   }));
   const limb = (x, y, f) => { const m = part(f); m.position.set(x, y, 0); return m; };
   const arm = side => limb(side * 0.25, 1.36, A => {
@@ -353,26 +363,37 @@ function loadTex(src, slot){
     const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 4; TX[slot] = t; ST.texMB += TEXPX * TEXPX * 4 * 1.34 / 1048576; };
   im.onerror = function(){ quit('notex'); }; im.src = src;
 }
-// 手繪立牌的合圖：樹、灌木、石頭、蕨、草叢、小花、欄杆柱、橫木排在同一張圖上（一塊場景的立牌一次送顯示卡）。[圖, 合圖上多高, 底部埋進土裡的比例]
-const ATLAS = [['bush_rhodo', 300, 0.03], ['fern', 200, 0], ['grass_tuft', 160, 0], ['flowers', 150, 0], ['rail_post', 300, 0], ['rail_bar', 48, 0]];
-// 筆觸合圖：從手繪的樹、石頭圖上裁一小塊（葉子、松針、樹皮、石頭），貼在立體的樹和石頭表面。[名字, 哪張圖, 裁哪裡（左、上、寬、高，佔整張的比例）, 墊底的顏色]
-const PAINT = [['leaf', 'tree_broad', 0.36, 0.1, 0.26, 0.2, '#7fae48'], ['pine', 'tree_pine', 0.38, 0.36, 0.24, 0.16, '#4f8048'], ['bark', 'tree_broad', 0.45, 0.74, 0.1, 0.16, '#6b4a30'], ['rock', 'rock_moss', 0.25, 0.28, 0.5, 0.45, '#8d8d84'], ['plain', null, 0, 0, 0, 0, '#ffffff']];
+// 手繪合圖：花草、欄杆木頭、一叢一叢的葉子、松樹的枝葉排在同一張圖上（一塊場景裡用到這些圖的東西一次送顯示卡）
+// id：名字；src：哪張手繪圖（沒寫就是 id）；h、w：合圖上多高多寬（沒寫 w 就照原圖比例）；sink：底部埋進土裡的比例；rect：只裁原圖的一塊（左、上、寬、高，佔整張的比例）；
+// clump：裁下來的葉子剪成一叢的形狀（邊緣一瓣一瓣）、外面一圈深咖啡色描邊、底下暗一點，這個值是墊底的顏色
+const ATLAS = [{ id:'bush_rhodo', h:300, sink:0.03 }, { id:'fern', h:200 }, { id:'grass_tuft', h:160 }, { id:'flowers', h:150 }, { id:'rail_post', h:300 }, { id:'rail_bar', h:48 },
+  { id:'leafD', src:'tree_broad', h:200, w:200, rect:[0.13, 0.16, 0.22, 0.18], clump:'#3f7a3a' }, { id:'leafM', src:'tree_broad', h:200, w:200, rect:[0.45, 0.09, 0.22, 0.18], clump:'#6f9a3c' },
+  { id:'leafL', src:'tree_broad', h:200, w:200, rect:[0.68, 0.22, 0.22, 0.18], clump:'#a8b848' },
+  { id:'bough', src:'tree_pine', h:120, w:300, rect:[0.5, 0.62, 0.5, 0.12] }, { id:'boughD', src:'tree_pine', h:120, w:300, rect:[0, 0.71, 0.5, 0.12] }];
+// 筆觸合圖：從手繪的樹、石頭圖上裁一小塊（樹皮、石頭），貼在立體的樹幹和石頭表面。[名字, 哪張圖, 裁哪裡, 墊底的顏色]
+const PAINT = [['bark', 'tree_broad', 0.45, 0.74, 0.1, 0.16, '#6b4a30'], ['rock', 'rock_moss', 0.25, 0.28, 0.5, 0.45, '#8d8d84'], ['plain', null, 0, 0, 0, 0, '#ffffff']];
+function clumpPath(g, r){ g.beginPath(); g.arc(0, 0, r * 0.72, 0, TAU); for (let k = 0; k < 9; k++) { const a = k / 9 * TAU + 0.3, d = r * (0.66 + 0.06 * Math.sin(k * 2.3)); g.moveTo(Math.cos(a) * d + r * 0.3, Math.sin(a) * d); g.arc(Math.cos(a) * d, Math.sin(a) * d, r * (0.28 + 0.05 * Math.cos(k * 1.7)), 0, TAU); } }
 function buildAtlas(){
   const A = SX.art, src = [], psrc = []; if (!A) return false;
   for (const a of PAINT) { const c = a[1] ? A.crop(a[1]) : 1; if (!c) return false; psrc.push(c); }
-  for (const a of ATLAS) { const c = A.crop(a[0]); if (!c) return false; src.push(c); }   // 圖還沒讀好：下一格再試
+  for (const a of ATLAS) { const c = A.crop(a.src || a.id); if (!c) return false; src.push(c); }   // 圖還沒讀好：下一格再試
   const W = 1024, pl = []; let x = 2, y = 2, rh = 0;
-  src.forEach((c, k) => { const h = ATLAS[k][1], w = Math.min(W - 4, Math.round(h * c.width / c.height)); if (x + w + 2 > W) { x = 2; y += rh + 4; rh = 0; } pl.push([x, y, w, h]); x += w + 4; rh = Math.max(rh, h); });
+  src.forEach((c, k) => { const a = ATLAS[k], h = a.h, w = a.w || Math.min(W - 4, Math.round(h * c.width / c.height)); if (x + w + 2 > W) { x = 2; y += rh + 4; rh = 0; } pl.push([x, y, w, h]); x += w + 4; rh = Math.max(rh, h); });
   const Hh = y + rh + 2, cv = document.createElement('canvas'), cells = {}; cv.width = W; cv.height = Hh; const g = cv.getContext('2d');
-  src.forEach((c, k) => { const q = pl[k], sink = ATLAS[k][2]; g.drawImage(c, 0, 0, c.width, c.height, q[0], q[1], q[2], q[3]);
-    cells[ATLAS[k][0]] = { u0:q[0] / W, u1:(q[0] + q[2]) / W, v1:1 - q[1] / Hh, v0:1 - (q[1] + q[3] * (1 - sink)) / Hh, asp:q[2] / (q[3] * (1 - sink)) }; });
+  src.forEach((c, k) => { const q = pl[k], a = ATLAS[k], sink = a.sink || 0, r = a.rect || [0, 0, 1, 1], sx = c.width * r[0], sy = c.height * r[1], sw = c.width * r[2], sh = c.height * r[3];
+    if (a.clump) { const R = q[2] / 2 - 2; g.save(); g.translate(q[0] + q[2] / 2, q[1] + q[3] / 2);
+      g.fillStyle = '#4a3524'; clumpPath(g, R); g.fill();                                              // 描邊：同一個形狀先塗一層深咖啡色
+      g.scale(0.94, 0.94); clumpPath(g, R); g.clip(); g.fillStyle = a.clump; g.fillRect(-R, -R, R * 2, R * 2); g.drawImage(c, sx, sy, sw, sh, -R, -R, R * 2, R * 2);
+      const gr = g.createLinearGradient(0, -R * 0.1, 0, R); gr.addColorStop(0, 'rgba(20,50,25,0)'); gr.addColorStop(1, 'rgba(20,50,25,0.42)'); g.fillStyle = gr; g.fillRect(-R, -R, R * 2, R * 2); g.restore(); }
+    else g.drawImage(c, sx, sy, sw, sh, q[0], q[1], q[2], q[3]);
+    cells[a.id] = { u0:q[0] / W, u1:(q[0] + q[2]) / W, v1:1 - q[1] / Hh, v0:1 - (q[1] + q[3] * (1 - sink)) / Hh, asp:q[2] / (q[3] * (1 - sink)) }; });
   const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.anisotropy = 4; ST.texMB += W * Hh * 4 * 1.34 / 1048576;
   // 筆觸合圖：一格 240×248（最後一格純白只要一小條），先塗墊底的顏色（圖上透明的地方不會變黑）再畫裁下來的那一塊
-  const pv = document.createElement('canvas'), pc = {}; pv.width = 1024; pv.height = 256; const pg = pv.getContext('2d');
-  PAINT.forEach((a, k) => { const x = 4 + k * 252, c = psrc[k], w = a[1] ? 240 : 12; pg.fillStyle = a[6]; pg.fillRect(x - 4, 0, w + 8, 256); if (a[1]) pg.drawImage(c, c.width * a[2], c.height * a[3], c.width * a[4], c.height * a[5], x, 4, 240, 248);
-    pc[a[0]] = { u0:(x + 4) / 1024, u1:(x + w - 4) / 1024, v0:1 - 248 / 256, v1:1 - 8 / 256 }; });
-  const pt = new T.CanvasTexture(pv); pt.encoding = T.sRGBEncoding; ST.texMB += 1024 * 256 * 4 * 1.34 / 1048576; PT = { t:pt, c:pc };
-  // 樹、石頭、登山客：明暗分三階（像手繪上色的色塊），只畫正面（描邊靠翻面的外殼）
+  const pv = document.createElement('canvas'), pc = {}; pv.width = 512; pv.height = 256; const pg = pv.getContext('2d');
+  PAINT.forEach((a, k) => { const px = 4 + k * 248, c = psrc[k], w = a[1] ? 240 : 12; pg.fillStyle = a[6]; pg.fillRect(px - 4, 0, w + 8, 256); if (a[1]) pg.drawImage(c, c.width * a[2], c.height * a[3], c.width * a[4], c.height * a[5], px, 4, 240, 248);
+    pc[a[0]] = { u0:(px + 4) / 512, u1:(px + w - 4) / 512, v0:1 - 248 / 256, v1:1 - 8 / 256 }; });
+  const pt = new T.CanvasTexture(pv); pt.encoding = T.sRGBEncoding; ST.texMB += 512 * 256 * 4 * 1.34 / 1048576; PT = { t:pt, c:pc };
+  // 樹幹、石頭、登山客：明暗分三階（像手繪上色的色塊），只畫正面（描邊靠翻面的外殼）
   const gm = new T.DataTexture(new Uint8Array([185, 185, 185, 228, 228, 228, 255, 255, 255, 255, 255, 255]), 4, 1, T.RGBFormat); gm.minFilter = gm.magFilter = T.NearestFilter; gm.needsUpdate = true;
   MAT = new T.MeshToonMaterial({ vertexColors:true, gradientMap:gm, map:pt });
   ATL = { t, c:cells }; BMAT = new T.MeshBasicMaterial({ map:t, vertexColors:true, alphaTest:0.4, side:T.DoubleSide });
@@ -388,7 +409,7 @@ function init(cv){
   loadTex('art/ground_stone.jpg', 'stone'); loadTex('art/ground_grass.jpg', 'grass');
   GMAT = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });   // 草：不算光（每一片都一樣亮，葉尖到根部的漸層自己帶）
   GMAT.onBeforeCompile = function(sh){ sh.uniforms.uT = WIND; sh.vertexShader = 'uniform float uT;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n float wv = uT * 1.7 + position.x * 0.6 + position.z * 0.45; transformed.x += normal.y * sin(wv) * 0.05; transformed.z += normal.y * cos(wv * 0.8) * 0.035;'); };
-  hemi = new T.HemisphereLight(0xffffff, 0xb4d68c, 0.9); sun = new T.DirectionalLight(0xfff0cc, 0.5); scene.add(hemi, sun, sun.target);
+  hemi = new T.HemisphereLight(0xfff6e4, 0xb9d48a, 0.9); sun = new T.DirectionalLight(0xffdca0, 0.5); scene.add(hemi, sun, sun.target);   // 暖色的光（下午的太陽）
   return true;
 }
 function drop(m){ scene.remove(m); m.geometry.dispose(); for (const c of m.children) c.geometry.dispose(); }
