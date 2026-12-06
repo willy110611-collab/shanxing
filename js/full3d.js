@@ -22,7 +22,7 @@ const TX = {}, TEXPX = 512, WIND = { value:0 };   // 手繪貼圖（Gemini 畫�
 let PX = null, PZ = null, chunks = new Map(), sky = null, far = null, hemi = null, sun = null, camYaw = null, camY = null, lastT = 0, acc = 0, accN = 0;
 const CH = 16;   // 一塊場景幾段路（約 26 公尺）：一塊合成一個模型，一次送顯示卡
 const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = t => t * t * (3 - 2 * t);
-{ const s = document.createElement('script'); s.src = 'vendor/three.min.js'; s.onload = function(){ T = window.THREE; ST.ready = true; }; s.onerror = function(){ quit('nolib'); }; document.head.appendChild(s); }
+{ const s = document.createElement('script'); s.src = 'vendor/three.min.js'; s.onload = function(){ T = window.THREE; ST.ready = true; loadModel(); }; s.onerror = function(){ quit('nolib'); }; document.head.appendChild(s); }
 function quit(why){ ST.off = true; ST.why = why; if (cv3) cv3.style.display = 'none'; }
 
 // ───────── 顏色 ─────────
@@ -331,7 +331,7 @@ Loft.prototype.paint = function(ci, k, col, cell, v){
     const tu = cell ? Math.abs(((j / n * 4) % 2) - 1) : 0.5, tv = cell ? ((v % 1) + 1) % 1 : 0.5; this.uv[i * 2] = lerp(q.u0, q.u1, tu); this.uv[i * 2 + 1] = lerp(q.v0, q.v1, cell ? Math.abs(tv * 2 - 1) : 0.5); }
 };
 // 身體各段的環。軀幹：[離腰多高, 左右半徑, 前後半徑, 顏色, 貼不貼格子]；手腳：[哪一段（1 上段、0 關節、2 下段）, 沿著骨頭多遠, 左右半徑, 前後半徑, 顏色, 貼不貼格子]
-const HK = { py:0.9, hipX:0.1, hipY:0.88, L1:0.43, L2:0.38, shX:0.215, shY:0.5, A1:0.27 };
+const HK = { glb:'art/hiker3d.glb', tall:1.74, inkW:0.009, py:0.9, hipX:0.1, hipY:0.88, L1:0.43, L2:0.38, shX:0.215, shY:0.5, A1:0.27 };
 function buildHiker(){
   // 配色照手繪的登山客：卡其寬邊帽、紅黑格子襯衫、綠背包（扣帶、水壺、鋼杯）、橘色睡墊、卡其工作褲、棕色登山靴
   const K = { hat:hex('#d9c08a'), hatD:hex('#a98f5c'), band:hex('#6b4a30'), skin:hex('#e8b98f'), hair:hex('#4a3122'), shirtD:hex('#7a2420'), W:[1, 1, 1],
@@ -351,9 +351,8 @@ function buildHiker(){
   HK.torso.forEach((r, k) => L.paint(0, k, r[3], r[4] ? pl : null, r[0] * 1.9));
   for (let i = 0; i < 2; i++) { HK.leg.forEach((r, k) => L.paint(1 + i, k, r[4])); HK.foot.forEach((r, k) => L.paint(3 + i, k, r[3])); HK.arm.forEach((r, k) => L.paint(5 + i, k, r[4], r[5] ? pl : null, (r[0] === 2 ? HK.A1 : 0) + r[1] * 1.9)); L.paint(7 + i, 0, K.pole); L.paint(7 + i, 1, K.pole); }
   const g = new T.Group(), body = new T.Group(); body.position.y = HK.py; g.add(body);
-  const lm = new T.Mesh(L.geo, MAT), ink = new T.MeshBasicMaterial({ color:new T.Color(C.ink[0], C.ink[1], C.ink[2]), side:T.BackSide });
-  ink.onBeforeCompile = function(sh){ sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.009;'); };   // 描邊：同一個身體往外推一點、只畫背面
-  const lh = new T.Mesh(L.geo, ink); lm.frustumCulled = lh.frustumCulled = false; g.add(lm, lh);
+  const lm = new T.Mesh(L.geo, MAT);
+  const lh = new T.Mesh(L.geo, inkMat(false)); lm.frustumCulled = lh.frustumCulled = false; g.add(lm, lh);
   // 身上的東西（跟著上半身一起前傾）：頭、帽子、背包、睡墊、水壺、鋼杯。B：大塊；D：小配件
   const A = new Acc(1); A.cell = PT.c.plain;
   const o5 = () => 0.5, B = (x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl || c, o5, 0, true, 0.01), D = (x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl || c, o5, 0, false, 0.006);
@@ -369,29 +368,79 @@ function buildHiker(){
   B(0, 1.59, -0.005, 0.1, 0.118, 0.105, K.skin); B(0, 1.612, 0.026, 0.104, 0.104, 0.097, K.hair);                                    // 頭、頭髮
   B(0, 1.672, -0.005, 0.25, 0.018, 0.25, K.hatD, K.hat); B(0, 1.712, -0.005, 0.125, 0.088, 0.125, K.hatD, K.hat); D(0, 1.686, -0.005, 0.131, 0.022, 0.131, K.band);   // 帽簷、帽頂、帽帶
   const am = A.mesh(); am.geometry.translate(0, -HK.py, 0); am.matrixAutoUpdate = true; body.add(am);
-  const o = { g, body, loft:L };
+  const o = { g, body, loft:L, am };
   o.sh = new T.Mesh(new T.CircleGeometry(0.42, 20), new T.MeshBasicMaterial({ color:0x2a3a2a, transparent:true, opacity:0.25, depthWrite:false })); o.sh.rotation.x = -Math.PI / 2; scene.add(o.sh);
   scene.add(g); return o;
 }
+// 描邊用的材質：同一個身體往外推一點、只畫背面。skin：有骨架的模型
+function inkMat(skin){
+  const m = new T.MeshBasicMaterial({ color:new T.Color(C.ink[0], C.ink[1], C.ink[2]), side:T.BackSide, skinning:skin });
+  m.onBeforeCompile = function(sh){ sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + (skin ? HK.inkW / H3.rig.k : HK.inkW).toFixed(5) + ';'); };
+  m.customProgramCacheKey = function(){ return skin ? 'inkS' : 'ink'; };
+  return m;
+}
+// ───────── 登山客模型（art/hiker3d.glb，帶骨架）：有這個檔就用它，沒有就用上面程式做的身體。走路、爬階梯照同一套角度去轉模型的骨頭，節奏不變
+let GLB = null;
+function loadModel(){
+  const s = document.createElement('script'); s.src = 'vendor/GLTFLoader.js';
+  s.onload = function(){ new T.GLTFLoader().load(HK.glb, function(g){ GLB = g.scene; }, undefined, function(){}); };   // 沒有模型檔：照舊
+  document.head.appendChild(s);
+}
+// 骨頭照名字找（各家生成器的命名不同：UpLeg／thigh、Leg／shin／calf、Arm／upperarm、ForeArm／lowerarm）
+function findBone(all, left, yes, no){
+  for (const b of all) { const n = b.name.toLowerCase(), isL = /left|(^|[^a-z])l([^a-z]|$)/.test(n), isR = /right|(^|[^a-z])r([^a-z]|$)/.test(n);
+    if (left != null && (left ? !isL : !isR)) continue; if (yes.some(k => n.indexOf(k) >= 0) && !no.some(k => n.indexOf(k) >= 0)) return b; }
+  return null;
+}
+function attachModel(){
+  const root = GLB, bx = new T.Box3().setFromObject(root), k = HK.tall / (bx.max.y - bx.min.y), hold = new T.Group(), all = [], Q = new T.Quaternion();
+  root.position.set(-(bx.min.x + bx.max.x) / 2, -bx.min.y, -(bx.min.z + bx.max.z) / 2); hold.add(root); hold.scale.setScalar(k); hold.rotation.y = Math.PI; H3.g.add(hold);   // 模型的正面朝 +z，登山客往 -z 走
+  H3.rig = { k, hold }; const gi = new T.Quaternion(); AQ = { a:new T.Quaternion(), b:new T.Quaternion(), v:new T.Vector3() };
+  root.traverse(o => { if (o.isBone) all.push(o); });
+  const meshes = []; root.traverse(o => { if (o.isMesh) meshes.push(o); });
+  for (const m of meshes) { const old = m.material, sk = !!m.isSkinnedMesh;
+    if (old.map) ST.texMB += old.map.image.width * old.map.image.height * 4 * 1.34 / 1048576;
+    m.material = new T.MeshToonMaterial({ map:old.map || null, vertexColors:!!m.geometry.attributes.color, gradientMap:MAT.gradientMap, skinning:sk }); m.frustumCulled = false;
+    const h = sk ? new T.SkinnedMesh(m.geometry, inkMat(true)) : new T.Mesh(m.geometry, inkMat(true)); if (sk) h.bind(m.skeleton, m.bindMatrix); h.frustumCulled = false; m.parent.add(h); }
+  // 每根要轉的骨頭記下：站好時的方向（指向下一節）和站好時的朝向，都換算到登山客自己的座標
+  H3.g.updateMatrixWorld(true); H3.g.getWorldQuaternion(gi); gi.invert();
+  const mk = b => { if (!b) return null; const kid = b.children.find(c => c.isBone); if (!kid) return null;
+    const a = b.getWorldPosition(new T.Vector3()), d = kid.getWorldPosition(new T.Vector3()).sub(a).applyQuaternion(gi).normalize();
+    return { b, d, q:b.getWorldQuaternion(new T.Quaternion()).premultiply(gi) }; };
+  for (let i = 0; i < 2; i++) { const L = i === 0;
+    H3.rig[i] = { thigh:mk(findBone(all, L, ['upleg', 'thigh', 'upperleg'], [])), shin:mk(findBone(all, L, ['leg', 'shin', 'calf'], ['upleg', 'thigh', 'upperleg'])),
+      arm:mk(findBone(all, L, ['upperarm', 'arm'], ['fore', 'lower'])), fore:mk(findBone(all, L, ['forearm', 'lowerarm'], [])), hand:findBone(all, L, ['hand'], ['tip', 'thumb', 'index', 'middle', 'ring', 'pinky']) }; }
+  H3.rig.spine = mk(findBone(all, null, ['spine'], []));
+  H3.am.visible = false; const Lf = H3.loft; for (let c = 0; c < 7; c++) { const n = [HK.torso, HK.leg, HK.leg, HK.foot, HK.foot, HK.arm, HK.arm][c].length; for (let r = 0; r < n; r++) Lf.ring(c, r, 0, 1, 0, 0, 1, 0, 0, 0); }   // 程式做的身體收起來，只留登山杖
+}
+// 把一根骨頭轉到指著 (x, y, z)（登山客自己的座標）：從站好的方向轉過去，再換成骨頭自己的轉角
+let AQ = null;
+function aim(r, x, y, z){
+  if (!r) return;
+  AQ.a.setFromUnitVectors(r.d, AQ.v.set(x, y, z).normalize()).multiply(r.q);              // 想要的朝向（登山客座標）
+  r.b.parent.getWorldQuaternion(AQ.b); H3.g.getWorldQuaternion(r.b.quaternion).invert().multiply(AQ.b).invert().multiply(AQ.a);   // 上一節現在的朝向（登山客座標）反過來，乘上想要的朝向＝這根骨頭自己的轉角
+}
 // 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）。角度的算法跟之前一樣，只是改成重算每個環
 function poseHiker(dist, rest){
-  const hr = G.hero, ph = hr.ph, mv = hr.mv, st = hr.stair, c = Math.cos(ph), s = Math.sin(ph), p = at(dist), y = heroY(dist, rest), L = H3.loft;
+  if (GLB && !H3.rig) attachModel();
+  const hr = G.hero, ph = hr.ph, mv = hr.mv, st = hr.stair, c = Math.cos(ph), s = Math.sin(ph), p = at(dist), y = heroY(dist, rest), L = H3.loft, RG = H3.rig;
   H3.g.position.set(p.x, y + Math.abs(s) * 0.03 * mv, p.z); H3.g.rotation.y = -p.h; H3.sh.position.set(p.x, y + 0.03, p.z);
   const lean = (0.05 + 0.12 * st + 0.08 * hr.up) * mv, cl = Math.cos(lean), sl = Math.sin(lean); H3.body.rotation.x = -lean;
-  HK.torso.forEach((r, k) => L.ring(0, k, 0, HK.py + r[0] * cl, -r[0] * sl, 0, cl, -sl, r[1], r[2]));
+  if (RG) aim(RG.spine, 0, cl, -sl); else HK.torso.forEach((r, k) => L.ring(0, k, 0, HK.py + r[0] * cl, -r[0] * sl, 0, cl, -sl, r[1], r[2]));
   const A = 0.42 + 0.12 * st, up = 0.38 * st, K = 0.85 + 0.55 * st;
   for (let i = 0; i < 2; i++) {
     const sx = i ? 1 : -1, a = mv * ((i ? -A : A) * c + up), a2 = a - mv * (0.12 + up + K * Math.max(0, i ? s : -s));
     // 腳：大腿、膝蓋、小腿、靴筒是一條；腳掌另一條（從腳跟到腳尖）
     const hx = sx * HK.hipX, d1y = -Math.cos(a), d1z = -Math.sin(a), d2y = -Math.cos(a2), d2z = -Math.sin(a2), ky = HK.hipY + d1y * HK.L1, kz = d1z * HK.L1;
-    HK.leg.forEach((r, k) => { if (r[0] === 1) L.ring(1 + i, k, hx, HK.hipY + d1y * r[1], d1z * r[1], 0, d1y, d1z, r[2], r[3]); else if (r[0] === 0) L.ring(1 + i, k, hx, ky, kz, 0, d1y + d2y, d1z + d2z, r[2], r[3]); else L.ring(1 + i, k, hx, ky + d2y * r[1], kz + d2z * r[1], 0, d2y, d2z, r[2], r[3]); });
+    if (RG) { const B = RG[i]; aim(B.thigh, 0, d1y, d1z); aim(B.shin, 0, d2y, d2z); } else HK.leg.forEach((r, k) => { if (r[0] === 1) L.ring(1 + i, k, hx, HK.hipY + d1y * r[1], d1z * r[1], 0, d1y, d1z, r[2], r[3]); else if (r[0] === 0) L.ring(1 + i, k, hx, ky, kz, 0, d1y + d2y, d1z + d2z, r[2], r[3]); else L.ring(1 + i, k, hx, ky + d2y * r[1], kz + d2z * r[1], 0, d2y, d2z, r[2], r[3]); });
     const ay = ky + d2y * HK.L2 - 0.02, az = kz + d2z * HK.L2, ps = a2 * 0.6, fy = Math.sin(ps), fz = -Math.cos(ps);
-    HK.foot.forEach((r, k) => L.ring(3 + i, k, hx, ay + fy * r[0], az + fz * r[0], 0, fy, fz, r[1], r[2]));
+    if (!RG) HK.foot.forEach((r, k) => L.ring(3 + i, k, hx, ay + fy * r[0], az + fz * r[0], 0, fy, fz, r[1], r[2]));
     // 手：上臂、手肘、前臂、手是一條（手肘微彎握著登山杖）；登山杖從手到前面地上
     const th = mv * ((i ? 0.3 : -0.3) * c + 0.12), t2 = th + 0.45, sX = sx * HK.shX, sY = HK.py + HK.shY * cl, sZ = -HK.shY * sl;
     const u1x = sx * 0.1, u1y = -Math.cos(th), u1z = -Math.sin(th), u2x = sx * 0.04, u2y = -Math.cos(t2), u2z = -Math.sin(t2), ex = sX + u1x * HK.A1, ey = sY + u1y * HK.A1, ez = sZ + u1z * HK.A1;
-    HK.arm.forEach((r, k) => { if (r[0] === 1) L.ring(5 + i, k, sX + u1x * r[1], sY + u1y * r[1], sZ + u1z * r[1], u1x, u1y, u1z, r[2], r[3]); else if (r[0] === 0) L.ring(5 + i, k, ex, ey, ez, u1x + u2x, u1y + u2y, u1z + u2z, r[2], r[3]); else L.ring(5 + i, k, ex + u2x * r[1], ey + u2y * r[1], ez + u2z * r[1], u2x, u2y, u2z, r[2], r[3]); });
-    const hX = ex + u2x * 0.29, hY = ey + u2y * 0.29, hZ = ez + u2z * 0.29, tX = hX + sx * 0.06, tZ = hZ - 0.2;
+    if (RG) { const B = RG[i]; aim(B.arm, u1x, u1y, u1z); aim(B.fore, u2x, u2y, u2z); } else HK.arm.forEach((r, k) => { if (r[0] === 1) L.ring(5 + i, k, sX + u1x * r[1], sY + u1y * r[1], sZ + u1z * r[1], u1x, u1y, u1z, r[2], r[3]); else if (r[0] === 0) L.ring(5 + i, k, ex, ey, ez, u1x + u2x, u1y + u2y, u1z + u2z, r[2], r[3]); else L.ring(5 + i, k, ex + u2x * r[1], ey + u2y * r[1], ez + u2z * r[1], u2x, u2y, u2z, r[2], r[3]); });
+    let hX = ex + u2x * 0.29, hY = ey + u2y * 0.29, hZ = ez + u2z * 0.29; if (RG && RG[i].hand) { const w = RG[i].hand.getWorldPosition(AQ.v); H3.g.worldToLocal(w); hX = w.x; hY = w.y; hZ = w.z; }
+    const tX = hX + sx * 0.06, tZ = hZ - 0.2;
     L.ring(7 + i, 0, hX, hY + 0.06, hZ, tX - hX, 0.02 - hY, tZ - hZ, 0.012, 0.012); L.ring(7 + i, 1, tX, 0.02, tZ, tX - hX, 0.02 - hY, tZ - hZ, 0.012, 0.012);
   }
   L.pa.needsUpdate = true; L.na.needsUpdate = true;
