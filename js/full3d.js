@@ -306,63 +306,96 @@ function buildSky(){
   far = A.mesh(new T.MeshBasicMaterial({ vertexColors:true, fog:false, side:T.DoubleSide, depthWrite:false })); far.renderOrder = -1; far.frustumCulled = false; scene.add(far);
 }
 
-// ───────── 登山客：3D 模型（卡其帽、紅襯衫、綠背包、橘色睡墊、兩支登山杖），描邊＋色塊明暗，照 hero.ph 擺動手腳 ─────────
+// ───────── 登山客：一體成形的身體（照遊戲人物的做法：身體、手、腳各是一條連續的表面，關節彎的時候面跟著彎、不會露出接縫；描邊只描整個人的外輪廓）─────────
+// 一串一串的環：每個環是繞骨頭一圈的點，相鄰的環接成面。每格照骨架的角度重算每個環的位置（走路、爬階梯的擺動照 hero.ph，節奏不變）
+function Loft(n, chains){
+  this.n = n; this.off = []; let tot = 0; for (const c of chains) { this.off.push(tot); tot += c; }
+  const nv = tot * (n + 1), idx = []; this.pos = new Float32Array(nv * 3); this.nor = new Float32Array(nv * 3); this.col = new Float32Array(nv * 3); this.uv = new Float32Array(nv * 2);
+  chains.forEach((c, ci) => { for (let k = 0; k < c - 1; k++) for (let j = 0; j < n; j++) { const a = (this.off[ci] + k) * (n + 1) + j, b = a + 1, d = a + n + 1; idx.push(a, b, d, b, d + 1, d); } });
+  const g = this.geo = new T.BufferGeometry(); g.setIndex(idx);
+  g.setAttribute('position', this.pa = new T.BufferAttribute(this.pos, 3)); g.setAttribute('normal', this.na = new T.BufferAttribute(this.nor, 3)); g.setAttribute('color', new T.BufferAttribute(this.col, 3)); g.setAttribute('uv', new T.BufferAttribute(this.uv, 2));
+}
+// 一個環：中心、骨頭的方向、左右半徑、前後半徑
+Loft.prototype.ring = function(ci, k, cx, cy, cz, tx, ty, tz, rx, rz){
+  const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+  let xx = 1 - tx * tx, xy = -tx * ty, xz = -tx * tz; const xl = Math.hypot(xx, xy, xz) || 1; xx /= xl; xy /= xl; xz /= xl;
+  const zx = ty * xz - tz * xy, zy = tz * xx - tx * xz, zz = tx * xy - ty * xx, n = this.n, P = this.pos, N = this.nor; let i = (this.off[ci] + k) * (n + 1) * 3;
+  for (let j = 0; j <= n; j++, i += 3) { const a = j / n * TAU, c = Math.cos(a), s = Math.sin(a);
+    P[i] = cx + xx * c * rx + zx * s * rz; P[i + 1] = cy + xy * c * rx + zy * s * rz; P[i + 2] = cz + xz * c * rx + zz * s * rz;
+    let nx = xx * c * rz + zx * s * rx, ny = xy * c * rz + zy * s * rx, nz = xz * c * rz + zz * s * rx; const nl = Math.hypot(nx, ny, nz) || 1; N[i] = nx / nl; N[i + 1] = ny / nl; N[i + 2] = nz / nl; }
+};
+// 一個環的顏色；cell：貼筆觸合圖的哪一格（格子布繞一圈來回貼，v：沿著骨頭貼到哪）
+Loft.prototype.paint = function(ci, k, col, cell, v){
+  const n = this.n, q = cell || PT.c.plain; let i = (this.off[ci] + k) * (n + 1);
+  for (let j = 0; j <= n; j++, i++) { this.col[i * 3] = col[0]; this.col[i * 3 + 1] = col[1]; this.col[i * 3 + 2] = col[2];
+    const tu = cell ? Math.abs(((j / n * 4) % 2) - 1) : 0.5, tv = cell ? ((v % 1) + 1) % 1 : 0.5; this.uv[i * 2] = lerp(q.u0, q.u1, tu); this.uv[i * 2 + 1] = lerp(q.v0, q.v1, cell ? Math.abs(tv * 2 - 1) : 0.5); }
+};
+// 身體各段的環。軀幹：[離腰多高, 左右半徑, 前後半徑, 顏色, 貼不貼格子]；手腳：[哪一段（1 上段、0 關節、2 下段）, 沿著骨頭多遠, 左右半徑, 前後半徑, 顏色, 貼不貼格子]
+const HK = { py:0.9, hipX:0.1, hipY:0.88, L1:0.43, L2:0.38, shX:0.215, shY:0.5, A1:0.27 };
 function buildHiker(){
   // 配色照手繪的登山客：卡其寬邊帽、紅黑格子襯衫、綠背包（扣帶、水壺、鋼杯）、橘色睡墊、卡其工作褲、棕色登山靴
-  const K = { hat:hex('#d9c08a'), hatD:hex('#a98f5c'), band:hex('#6b4a30'), skin:hex('#e8b98f'), hair:hex('#4a3122'), shirtD:hex('#7a2420'), W0:[0.78, 0.78, 0.78], W1:[1.12, 1.12, 1.12],
+  const K = { hat:hex('#d9c08a'), hatD:hex('#a98f5c'), band:hex('#6b4a30'), skin:hex('#e8b98f'), hair:hex('#4a3122'), shirtD:hex('#7a2420'), W:[1, 1, 1],
     pack:hex('#6f8048'), packD:hex('#4f5f34'), packL:hex('#8c9a5a'), strap:hex('#3f4a2a'), buckle:hex('#c9b27a'), roll:hex('#ee8a3a'), rollD:hex('#c0652a'), rollL:hex('#f6b070'),
-    bottle:hex('#5f8fc0'), bottleL:hex('#cfe2f2'), cup:hex('#dadde2'), cupD:hex('#8f959c'), pant:hex('#c9ad74'), pantD:hex('#9c8352'), boot:hex('#8a5230'), bootD:hex('#5f3820'), bootL:hex('#a96a40'), sole:hex('#3a2a20'),
-    pole:hex('#9a9aa2'), grip:hex('#2f2f33'), white:hex('#f4f4f0') };
-  const part = f => { const A = new Acc(1); A.cell = PT.c.plain; f(A); const m = A.mesh(); m.matrixAutoUpdate = true; return m; };
-  const g = new T.Group(), body = new T.Group(); g.add(body);
-  // B：大塊（細的球＋描邊）；D：小配件（粗的球＋細描邊）；PL：這一段貼格子布
-  const o5 = () => 0.5, B = (A, x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl || c, o5, 0, true, 0.012), D = (A, x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl || c, o5, 0, false, 0.007);
-  const PL = (A, fn) => { A.cell = PT.c.plaid; fn(); A.cell = PT.c.plain; };
-  // 身體（面向 -z：鏡頭看到的是背面＝背包）
-  body.add(part(A => {
-    PL(A, () => B(A, 0, 1.14, 0, 0.2, 0.3, 0.14, K.W0, K.W1));                                      // 上身（格子襯衫）
-    D(A, 0, 1.4, -0.01, 0.1, 0.04, 0.1, K.shirtD); B(A, 0, 1.45, 0, 0.06, 0.07, 0.06, K.skin);      // 領子、脖子
-    B(A, 0, 0.9, 0, 0.19, 0.13, 0.14, K.pantD, K.pant); D(A, 0, 0.98, 0, 0.2, 0.03, 0.15, K.bootD); // 腰、皮帶
-    B(A, 0, 1.12, 0.22, 0.2, 0.3, 0.15, K.packD, K.pack); B(A, 0, 1.3, 0.24, 0.19, 0.14, 0.14, K.pack, K.packL); B(A, 0, 1.0, 0.35, 0.13, 0.12, 0.06, K.packD, K.packL);   // 背包、上蓋、前袋
-    for (let sd = -1; sd <= 1; sd += 2) {
-      D(A, sd * 0.09, 1.2, 0.375, 0.018, 0.2, 0.02, K.strap); D(A, sd * 0.09, 1.12, 0.39, 0.026, 0.02, 0.012, K.buckle);        // 背包扣帶、扣環
-      D(A, sd * 0.12, 1.27, -0.12, 0.035, 0.2, 0.04, K.packD);                                                              // 肩帶
-      D(A, sd * 0.265, 1.5, 0.2, 0.02, 0.085, 0.085, K.rollL); D(A, sd * 0.285, 1.5, 0.2, 0.012, 0.035, 0.035, K.rollD);      // 睡墊兩頭的捲紋
-      D(A, sd * 0.1, 1.5, 0.2, 0.02, 0.105, 0.105, K.strap);                                                                // 綁睡墊的帶子
-      D(A, sd * 0.125, 1.57, 0, 0.02, 0.035, 0.025, K.skin); D(A, sd * 0.05, 1.585, -0.118, 0.016, 0.024, 0.012, K.hair);    // 耳朵、眼睛
-    }
-    B(A, 0, 1.5, 0.2, 0.27, 0.095, 0.095, K.rollD, K.roll);                                         // 睡墊
-    D(A, -0.21, 1.08, 0.2, 0.04, 0.1, 0.04, K.bottle, K.bottleL); D(A, -0.21, 1.2, 0.2, 0.02, 0.02, 0.02, K.white);           // 水壺
-    D(A, 0.2, 0.92, 0.3, 0.045, 0.045, 0.04, K.cupD, K.cup);                                        // 鋼杯
-    B(A, 0, 1.58, -0.01, 0.125, 0.135, 0.125, K.skin); B(A, 0, 1.6, 0.03, 0.125, 0.12, 0.115, K.hair);                      // 頭、頭髮
-    B(A, 0, 1.675, -0.01, 0.28, 0.022, 0.28, K.hatD, K.hat); B(A, 0, 1.72, -0.01, 0.15, 0.1, 0.15, K.hatD, K.hat); D(A, 0, 1.69, -0.01, 0.156, 0.026, 0.156, K.band);   // 帽簷、帽頂、帽帶
-  }));
-  const limb = (x, y, f) => { const m = part(f); m.position.set(x, y, 0); return m; };
-  const arm = side => limb(side * 0.24, 1.36, A => {
-    PL(A, () => B(A, 0, -0.2, 0, 0.062, 0.22, 0.066, K.W0, K.W1)); D(A, 0, -0.39, -0.01, 0.058, 0.03, 0.06, K.shirtD); B(A, 0, -0.45, -0.02, 0.05, 0.05, 0.05, K.skin);   // 袖子、袖口、手
-    A.two = true; A.beam([side * 0.03, -0.42, -0.04], [side * 0.08, -1.3, -0.3], 0.014, K.pole, K.pole); A.two = false;      // 登山杖（握在手上，杖尖在前面地上）
-    D(A, side * 0.03, -0.41, -0.04, 0.022, 0.065, 0.022, K.grip); D(A, side * 0.078, -1.26, -0.29, 0.04, 0.012, 0.04, K.grip);   // 握把、杖尖的擋泥圈
-  });
-  const thigh = side => limb(side * 0.1, 0.86, A => { B(A, 0, -0.2, 0, 0.085, 0.25, 0.095, K.pantD, K.pant); D(A, side * 0.075, -0.24, 0, 0.03, 0.085, 0.07, K.pantD, K.pant); });   // 大腿、工作褲的口袋
-  const shin = () => limb(0, -0.42, A => { B(A, 0, -0.18, 0, 0.07, 0.22, 0.076, K.pantD, K.pant); B(A, 0, -0.38, -0.04, 0.08, 0.07, 0.135, K.bootD, K.boot); D(A, 0, -0.31, 0, 0.076, 0.035, 0.082, K.bootL); D(A, 0, -0.44, -0.04, 0.086, 0.02, 0.14, K.sole); });   // 小腿、靴子、靴口、鞋底
-  const o = { g, body, aL:arm(-1), aR:arm(1), tL:thigh(-1), tR:thigh(1), sL:shin(), sR:shin() };
-  body.add(o.aL, o.aR); g.add(o.tL, o.tR); o.tL.add(o.sL); o.tR.add(o.sR);
+    bottle:hex('#5f8fc0'), bottleL:hex('#cfe2f2'), cup:hex('#dadde2'), cupD:hex('#8f959c'), pant:hex('#c9ad74'), pantD:hex('#a88c58'), belt:hex('#5f3820'), boot:hex('#8a5230'), bootL:hex('#a96a40'),
+    pole:hex('#9a9aa2'), white:hex('#f4f4f0') };
+  const P = 1;
+  HK.torso = [[-0.1, 0.02, 0.02, K.pantD], [-0.08, 0.12, 0.1, K.pantD], [0, 0.19, 0.135, K.pant], [0.07, 0.176, 0.128, K.pant], [0.072, 0.18, 0.132, K.belt], [0.1, 0.18, 0.132, K.belt],
+    [0.102, 0.174, 0.126, K.W, P], [0.22, 0.18, 0.13, K.W, P], [0.4, 0.2, 0.138, K.W, P], [0.5, 0.212, 0.124, K.W, P], [0.545, 0.11, 0.09, K.W, P], [0.547, 0.1, 0.085, K.shirtD], [0.575, 0.062, 0.062, K.shirtD], [0.577, 0.055, 0.055, K.skin], [0.66, 0.05, 0.05, K.skin]];
+  HK.leg = [[1, -0.05, 0.03, 0.03, K.pantD], [1, -0.02, 0.098, 0.112, K.pant], [1, 0.15, 0.094, 0.106, K.pant], [1, 0.33, 0.08, 0.088, K.pant], [0, 0, 0.074, 0.082, K.pant], [2, 0.11, 0.074, 0.082, K.pant], [2, 0.24, 0.066, 0.072, K.pantD],
+    [2, 0.242, 0.075, 0.08, K.bootL], [2, 0.3, 0.07, 0.076, K.boot], [2, 0.4, 0.066, 0.074, K.boot]];
+  HK.foot = [[-0.1, 0.015, 0.015, K.boot], [-0.07, 0.064, 0.055, K.boot], [0.04, 0.072, 0.06, K.boot], [0.13, 0.068, 0.048, K.boot], [0.2, 0.025, 0.02, K.boot]];
+  HK.arm = [[1, -0.03, 0.02, 0.02, K.W, P], [1, 0, 0.07, 0.074, K.W, P], [1, 0.14, 0.064, 0.066, K.W, P], [0, 0, 0.058, 0.06, K.W, P], [2, 0.12, 0.054, 0.055, K.W, P], [2, 0.2, 0.048, 0.05, K.W, P],
+    [2, 0.202, 0.053, 0.055, K.shirtD], [2, 0.235, 0.044, 0.042, K.skin], [2, 0.29, 0.05, 0.038, K.skin], [2, 0.34, 0.018, 0.015, K.skin]];
+  // 一個模型九條：軀幹、左腳、右腳、左腳掌、右腳掌、左手、右手、左登山杖、右登山杖
+  const L = new Loft(12, [HK.torso.length, HK.leg.length, HK.leg.length, HK.foot.length, HK.foot.length, HK.arm.length, HK.arm.length, 2, 2]), pl = PT.c.plaid;
+  HK.torso.forEach((r, k) => L.paint(0, k, r[3], r[4] ? pl : null, r[0] * 1.9));
+  for (let i = 0; i < 2; i++) { HK.leg.forEach((r, k) => L.paint(1 + i, k, r[4])); HK.foot.forEach((r, k) => L.paint(3 + i, k, r[3])); HK.arm.forEach((r, k) => L.paint(5 + i, k, r[4], r[5] ? pl : null, (r[0] === 2 ? HK.A1 : 0) + r[1] * 1.9)); L.paint(7 + i, 0, K.pole); L.paint(7 + i, 1, K.pole); }
+  const g = new T.Group(), body = new T.Group(); body.position.y = HK.py; g.add(body);
+  const lm = new T.Mesh(L.geo, MAT), ink = new T.MeshBasicMaterial({ color:new T.Color(C.ink[0], C.ink[1], C.ink[2]), side:T.BackSide });
+  ink.onBeforeCompile = function(sh){ sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.009;'); };   // 描邊：同一個身體往外推一點、只畫背面
+  const lh = new T.Mesh(L.geo, ink); lm.frustumCulled = lh.frustumCulled = false; g.add(lm, lh);
+  // 身上的東西（跟著上半身一起前傾）：頭、帽子、背包、睡墊、水壺、鋼杯。B：大塊；D：小配件
+  const A = new Acc(1); A.cell = PT.c.plain;
+  const o5 = () => 0.5, B = (x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl || c, o5, 0, true, 0.01), D = (x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl || c, o5, 0, false, 0.006);
+  B(0, 1.13, 0.24, 0.19, 0.29, 0.13, K.packD, K.pack); B(0, 1.3, 0.25, 0.18, 0.13, 0.125, K.pack, K.packL); B(0, 1.0, 0.35, 0.125, 0.115, 0.05, K.packD, K.packL);   // 背包、上蓋、前袋
+  for (let sd = -1; sd <= 1; sd += 2) {
+    D(sd * 0.09, 1.2, 0.372, 0.016, 0.19, 0.016, K.strap); D(sd * 0.09, 1.12, 0.385, 0.024, 0.018, 0.01, K.buckle);                  // 背包扣帶、扣環
+    D(sd * 0.115, 1.28, -0.105, 0.03, 0.17, 0.03, K.packD);                                                                       // 肩帶
+    D(sd * 0.26, 1.5, 0.22, 0.02, 0.08, 0.08, K.rollL); D(sd * 0.278, 1.5, 0.22, 0.012, 0.032, 0.032, K.rollD); D(sd * 0.1, 1.5, 0.22, 0.018, 0.098, 0.098, K.strap);   // 睡墊兩頭的捲紋、綁帶
+    D(sd * 0.118, 1.59, 0, 0.018, 0.032, 0.022, K.skin); D(sd * 0.045, 1.6, -0.112, 0.014, 0.02, 0.01, K.hair);                     // 耳朵、眼睛
+  }
+  B(0, 1.5, 0.22, 0.265, 0.09, 0.09, K.rollD, K.roll);                                                                            // 睡墊
+  D(-0.2, 1.08, 0.22, 0.038, 0.095, 0.038, K.bottle, K.bottleL); D(-0.2, 1.19, 0.22, 0.018, 0.018, 0.018, K.white); D(0.19, 0.93, 0.31, 0.042, 0.042, 0.038, K.cupD, K.cup);   // 水壺、鋼杯
+  B(0, 1.6, -0.005, 0.115, 0.13, 0.118, K.skin); B(0, 1.625, 0.03, 0.118, 0.115, 0.108, K.hair);                                    // 頭、頭髮
+  B(0, 1.69, -0.005, 0.27, 0.02, 0.27, K.hatD, K.hat); B(0, 1.735, -0.005, 0.14, 0.095, 0.14, K.hatD, K.hat); D(0, 1.705, -0.005, 0.146, 0.024, 0.146, K.band);   // 帽簷、帽頂、帽帶
+  const am = A.mesh(); am.geometry.translate(0, -HK.py, 0); am.matrixAutoUpdate = true; body.add(am);
+  const o = { g, body, loft:L };
   o.sh = new T.Mesh(new T.CircleGeometry(0.42, 20), new T.MeshBasicMaterial({ color:0x2a3a2a, transparent:true, opacity:0.25, depthWrite:false })); o.sh.rotation.x = -Math.PI / 2; scene.add(o.sh);
   scene.add(g); return o;
 }
-// 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）
+// 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）。角度的算法跟之前一樣，只是改成重算每個環
 function poseHiker(dist, rest){
-  const hr = G.hero, ph = hr.ph, mv = hr.mv, st = hr.stair, c = Math.cos(ph), s = Math.sin(ph), p = at(dist), y = heroY(dist, rest);
-  H3.g.position.set(p.x, y + Math.abs(s) * 0.03 * mv, p.z); H3.g.rotation.y = -p.h;
-  H3.sh.position.set(p.x, y + 0.03, p.z);
-  H3.body.rotation.x = -(0.05 + 0.12 * st + 0.08 * hr.up) * mv; H3.body.rotation.z = s * 0.025 * mv;
+  const hr = G.hero, ph = hr.ph, mv = hr.mv, st = hr.stair, c = Math.cos(ph), s = Math.sin(ph), p = at(dist), y = heroY(dist, rest), L = H3.loft;
+  H3.g.position.set(p.x, y + Math.abs(s) * 0.03 * mv, p.z); H3.g.rotation.y = -p.h; H3.sh.position.set(p.x, y + 0.03, p.z);
+  const lean = (0.05 + 0.12 * st + 0.08 * hr.up) * mv, cl = Math.cos(lean), sl = Math.sin(lean); H3.body.rotation.x = -lean;
+  HK.torso.forEach((r, k) => L.ring(0, k, 0, HK.py + r[0] * cl, -r[0] * sl, 0, cl, -sl, r[1], r[2]));
   const A = 0.42 + 0.12 * st, up = 0.38 * st, K = 0.85 + 0.55 * st;
-  H3.tL.rotation.x = mv * (A * c + up); H3.tR.rotation.x = mv * (-A * c + up);
-  H3.sL.rotation.x = -mv * (0.12 + up + K * Math.max(0, -s)); H3.sR.rotation.x = -mv * (0.12 + up + K * Math.max(0, s));
-  H3.aL.rotation.x = mv * (-0.3 * c + 0.12); H3.aR.rotation.x = mv * (0.3 * c + 0.12);
+  for (let i = 0; i < 2; i++) {
+    const sx = i ? 1 : -1, a = mv * ((i ? -A : A) * c + up), a2 = a - mv * (0.12 + up + K * Math.max(0, i ? s : -s));
+    // 腳：大腿、膝蓋、小腿、靴筒是一條；腳掌另一條（從腳跟到腳尖）
+    const hx = sx * HK.hipX, d1y = -Math.cos(a), d1z = -Math.sin(a), d2y = -Math.cos(a2), d2z = -Math.sin(a2), ky = HK.hipY + d1y * HK.L1, kz = d1z * HK.L1;
+    HK.leg.forEach((r, k) => { if (r[0] === 1) L.ring(1 + i, k, hx, HK.hipY + d1y * r[1], d1z * r[1], 0, d1y, d1z, r[2], r[3]); else if (r[0] === 0) L.ring(1 + i, k, hx, ky, kz, 0, d1y + d2y, d1z + d2z, r[2], r[3]); else L.ring(1 + i, k, hx, ky + d2y * r[1], kz + d2z * r[1], 0, d2y, d2z, r[2], r[3]); });
+    const ay = ky + d2y * HK.L2 - 0.02, az = kz + d2z * HK.L2, ps = a2 * 0.6, fy = Math.sin(ps), fz = -Math.cos(ps);
+    HK.foot.forEach((r, k) => L.ring(3 + i, k, hx, ay + fy * r[0], az + fz * r[0], 0, fy, fz, r[1], r[2]));
+    // 手：上臂、手肘、前臂、手是一條（手肘微彎握著登山杖）；登山杖從手到前面地上
+    const th = mv * ((i ? 0.3 : -0.3) * c + 0.12), t2 = th + 0.45, sX = sx * HK.shX, sY = HK.py + HK.shY * cl, sZ = -HK.shY * sl;
+    const u1x = sx * 0.1, u1y = -Math.cos(th), u1z = -Math.sin(th), u2x = sx * 0.04, u2y = -Math.cos(t2), u2z = -Math.sin(t2), ex = sX + u1x * HK.A1, ey = sY + u1y * HK.A1, ez = sZ + u1z * HK.A1;
+    HK.arm.forEach((r, k) => { if (r[0] === 1) L.ring(5 + i, k, sX + u1x * r[1], sY + u1y * r[1], sZ + u1z * r[1], u1x, u1y, u1z, r[2], r[3]); else if (r[0] === 0) L.ring(5 + i, k, ex, ey, ez, u1x + u2x, u1y + u2y, u1z + u2z, r[2], r[3]); else L.ring(5 + i, k, ex + u2x * r[1], ey + u2y * r[1], ez + u2z * r[1], u2x, u2y, u2z, r[2], r[3]); });
+    const hX = ex + u2x * 0.29, hY = ey + u2y * 0.29, hZ = ez + u2z * 0.29, tX = hX + sx * 0.06, tZ = hZ - 0.2;
+    L.ring(7 + i, 0, hX, hY + 0.06, hZ, tX - hX, 0.02 - hY, tZ - hZ, 0.012, 0.012); L.ring(7 + i, 1, tX, 0.02, tZ, tX - hX, 0.02 - hY, tZ - hZ, 0.012, 0.012);
+  }
+  L.pa.needsUpdate = true; L.na.needsUpdate = true;
 }
-
-
 // 手繪貼圖：縮成 TEXPX 見方再給顯示卡（記憶體算進預算）
 function loadTex(src, slot){
   const im = new Image();
