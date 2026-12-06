@@ -1,5 +1,5 @@
 // 全 3D 試作：測試網址 ?g3d=full 才開，只有象山，玩家看不到（沒加這個網址參數時這個檔什麼都不做、不下載 three.js）
-// 地形、石階、欄杆、樹、石頭、登山客全部是低多邊形 3D 模型（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
+// 地形、石階、欄杆、樹、草、石頭、登山客全部是 3D 模型，畫風柔和圓潤（Three.js，vendor/three.min.js）。路線資料跟舊畫法同一份（SX.scene.geo），
 // 步態和速度照舊由 trail.js 算（hero.ph、hero.stair、hero.mv），這裡只負責畫：走路和爬階梯的節奏不會變
 // 不掉幀的規則（BUDGET）：每格的三角形數、送顯示卡的次數、貼圖記憶體都有上限；超過或畫太慢就先縮短看得到的距離，縮到最短還是不行就整個退回舊畫法
 (function(){
@@ -13,7 +13,7 @@ const F3 = SX.full3d = { on:ON, budget:BUDGET, draw:function(){ return false; },
 const ST = { ready:false, off:false, why:'', level:0, tris:0, calls:0, texMB:0, ms:0, chunks:0 };
 if (!ON) return;
 
-let T = null, R = null, scene = null, cam = null, cv3 = null, G = null, gid = null, MAT = null;
+let T = null, R = null, scene = null, cam = null, cv3 = null, G = null, gid = null, MAT = null, GMAT = null;
 let PX = null, PZ = null, chunks = new Map(), sky = null, far = null, hemi = null, sun = null, H3 = null, camYaw = null, camY = null, lastT = 0, acc = 0, accN = 0;
 const CH = 12;   // 一塊場景幾段路（約 19 公尺）：一塊合成一個模型，一次送顯示卡
 const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t, sm = t => t * t * (3 - 2 * t);
@@ -27,9 +27,13 @@ function hex(c){ const n = parseInt(c.slice(1), 16); return [lin((n >> 16 & 255)
 function rgb(a){ return [lin(a[0] / 255), lin(a[1] / 255), lin(a[2] / 255)]; }
 function mix(a, b, t){ return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
 function shade(c, k){ return [clamp(c[0] * k, 0, 1), clamp(c[1] * k, 0, 1), clamp(c[2] * k, 0, 1)]; }
-const C = { stone:hex('#ddd3bd'), stoneD:hex('#a59a86'), moss:hex('#8fa063'), soil:hex('#8a6744'), soilD:hex('#6b4e34'), dirt:hex('#cfa878'), wood:hex('#8f6540'), woodD:hex('#6e4c30'),
-  trunk:hex('#7a5638'), pine:hex('#3f7a52'), pineL:hex('#5b9a5c'), leaf:hex('#6fae58'), leafL:hex('#9ccb62'), leafY:hex('#c9d266'), bush:hex('#6aa85a'), fern:hex('#8ccb62'),
-  rhodo:hex('#f0a8c0'), rock:hex('#a9a69c'), rockD:hex('#8a8a84'), grass:hex('#86c06a'), grassD:hex('#5a9a5f'), white:hex('#ffffff') };
+// 畫風：柔和圓潤（圓圓的樹冠、一整片草、暖色的光、遠處融進淡淡的霧）
+const C = { stone:hex('#efe4cc'), stoneD:hex('#c9b797'), soil:hex('#b08a5c'), soilD:hex('#96744c'), dirt:hex('#d9b98c'), dirtL:hex('#e8cfa6'), wood:hex('#b98552'), woodD:hex('#946a40'),
+  trunk:hex('#94683f'), trunkL:hex('#b3855a'), leaf:hex('#4fa647'), leafL:hex('#a4dc63'), leaf2:hex('#3f9650'), leaf2L:hex('#8fd070'), leaf3:hex('#7fb83f'), leaf3L:hex('#cfe870'),
+  bush:hex('#57ad4c'), bushL:hex('#b0e06a'), rhodo:hex('#f7b4cc'), rock:hex('#d6d2c4'), rockD:hex('#a9a595'),
+  g1:hex('#63b548'), g2:hex('#7cc653'), gFar:hex('#8fce68'), gBase:hex('#58aa44'), gTip:hex('#b6e468'), gTipY:hex('#dcef82'), fl1:hex('#ffffff'), fl2:hex('#ffe46a'),
+  skyTop:hex('#7fc3f1'), skyHor:hex('#fdf2d2'), haze:hex('#f1f3d6'), hill:hex('#9fd49a'), white:hex('#ffffff') };
+const UP = [0, 1, 0];
 
 // ───────── 幾何：三角形一個一個加（不共用頂點，每一面一個顏色＝低多邊形的平面色塊）─────────
 function Acc(){ this.p = []; this.c = []; this.n = []; }
@@ -39,6 +43,15 @@ Acc.prototype.tri = function(a, b, c, col){
   nx /= l; ny /= l; nz /= l;
   p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); for (let k = 0; k < 3; k++) { q.push(col[0], col[1], col[2]); this.n.push(nx, ny, nz); }
 };
+// 平滑的面：三個頂點各自的顏色和法線（圓潤的明暗）。三個點的順序排成跟法線同一面（顯示卡照順序分正反面，反面會照到地面的光、變暗）
+Acc.prototype.tri3 = function(a, b, c, ca, cb, cc, na, nb, nc){
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+  const gx = uy * vz - uz * vy, gy = uz * vx - ux * vz, gz = ux * vy - uy * vx; if (Math.hypot(gx, gy, gz) < 1e-9) return;
+  if (gx * (na[0] + nb[0] + nc[0]) + gy * (na[1] + nb[1] + nc[1]) + gz * (na[2] + nb[2] + nc[2]) < 0) { let t = b; b = c; c = t; t = cb; cb = cc; cc = t; t = nb; nb = nc; nc = t; }
+  this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); this.c.push(ca[0], ca[1], ca[2], cb[0], cb[1], cb[2], cc[0], cc[1], cc[2]); this.n.push(na[0], na[1], na[2], nb[0], nb[1], nb[2], nc[0], nc[1], nc[2]);
+};
+// 地面的一格：四個角各自的顏色，法線一律朝上（整片柔柔的，不一塊一塊）
+Acc.prototype.quadC = function(a, b, c, d, ca, cb, cc, cd){ this.tri3(a, b, c, ca, cb, cc, UP, UP, UP); this.tri3(a, c, d, ca, cc, cd, UP, UP, UP); };
 Acc.prototype.quad = function(a, b, c, d, col){ this.tri(a, b, c, col); this.tri(a, c, d, col); };
 Acc.prototype.mesh = function(mat){
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(this.c, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(this.n, 3));
@@ -70,6 +83,22 @@ Acc.prototype.cyl = function(cx, y0, cz, r0, r1, h, n, col, colD, cap){
 // 一團（樹冠、灌木、石頭）：二十面體，每個頂點隨機推一點，每一面照朝上多少調亮暗
 const ICO = (function(){ const t = (1 + Math.sqrt(5)) / 2, v = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(p => { const l = Math.hypot(p[0], p[1], p[2]); return [p[0] / l, p[1] / l, p[2] / l]; });
   return { v, f:[[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]] }; })();
+// 圓潤的一團（樹冠、灌木、登山客的身體）：球面法線，上面亮下面暗。hi：近的用細一點的球（80 面），遠的 20 面
+const ICO2 = (function(){ const v = ICO.v.slice(), f = [], m = new Map();
+  const mid = (a, b) => { const k = a < b ? a + '_' + b : b + '_' + a; if (m.has(k)) return m.get(k); const p = [v[a][0] + v[b][0], v[a][1] + v[b][1], v[a][2] + v[b][2]], l = Math.hypot(p[0], p[1], p[2]); v.push([p[0] / l, p[1] / l, p[2] / l]); m.set(k, v.length - 1); return v.length - 1; };
+  for (const t of ICO.f) { const ab = mid(t[0], t[1]), bc = mid(t[1], t[2]), ca = mid(t[2], t[0]); f.push([t[0], ab, ca], [t[1], bc, ab], [t[2], ca, bc], [ab, bc, ca]); }
+  return { v, f }; })();
+Acc.prototype.sblob = function(cx, cy, cz, rx, ry, rz, col, colL, rnd, jit, hi){
+  const I = hi ? ICO2 : ICO, V = [], Q = [];
+  for (let k = 0; k < I.v.length; k++) { const p = I.v[k], j = 1 + (rnd(k) - 0.5) * jit; V.push([cx + p[0] * rx * j, cy + p[1] * ry * j, cz + p[2] * rz * j]); Q.push(mix(col, colL, clamp(0.45 + p[1] * 0.65, 0, 1))); }
+  for (const t of I.f) this.tri3(V[t[0]], V[t[1]], V[t[2]], Q[t[0]], Q[t[1]], Q[t[2]], I.v[t[0]], I.v[t[1]], I.v[t[2]]);
+};
+// 圓滑的柱子（樹幹）
+Acc.prototype.scyl = function(cx, y0, cz, r0, r1, h, n, col, colT){
+  for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 1) / n * TAU, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1), n0 = [c0, 0, s0], n1 = [c1, 0, s1];
+    const a = [cx + c0 * r0, y0, cz + s0 * r0], b = [cx + c1 * r0, y0, cz + s1 * r0], c = [cx + c1 * r1, y0 + h, cz + s1 * r1], d = [cx + c0 * r1, y0 + h, cz + s0 * r1];
+    this.tri3(a, b, c, col, col, colT, n0, n1, n1); this.tri3(a, c, d, col, colT, colT, n0, n1, n0); }
+};
 Acc.prototype.blob = function(cx, cy, cz, rx, ry, rz, col, colL, rnd, jit){
   const V = ICO.v.map((p, k) => { const j = 1 + (rnd(k) - 0.5) * jit; return [cx + p[0] * rx * j, cy + p[1] * ry * j, cz + p[2] * rz * j]; });
   for (let k = 0; k < 20; k++) { const f = ICO.f[k], up = (ICO.v[f[0]][1] + ICO.v[f[1]][1] + ICO.v[f[2]][1]) / 3; this.tri(V[f[0]], V[f[1]], V[f[2]], mix(col, colL, clamp(0.5 + up * 0.9 + (rnd(k + 20) - 0.5) * 0.3, 0, 1))); }
@@ -94,9 +123,11 @@ function heroY(d, rest){
 
 // ───────── 一塊場景：地形、路、石階、欄杆、樹、灌木、石頭合成一個模型 ─────────
 const SIDE = [0.18, 0.7, 1.6, 3, 5, 8, 12, 18, 26, 38];   // 路緣外每一圈離路緣多遠（公尺）
+const GRASS = { n:120, far:42, reach:7.5 };   // 草：每段每邊幾叢、離鏡頭多遠以內才畫、離路緣多遠以內才長
+// 草地的顏色：照位置慢慢變（深一點淺一點的一片一片），越遠越淡
+function gcol(p, k){ const n = 0.5 + 0.28 * Math.sin(p[0] * 0.33 + p[2] * 0.19) + 0.22 * Math.sin(p[2] * 0.47 - p[0] * 0.11 + 1.7); return mix(mix(C.g1, C.g2, clamp(n, 0, 1)), C.gFar, clamp((k - 4) / 6, 0, 1) * 0.7); }
 function buildChunk(ci){
-  const A = new Acc(), i0 = ci * CH, i1 = Math.min(G.N, i0 + CH), TH = G.TH, stairs = TH.trail === 'stairs';
-  const gN = hex(TH.near || '#86c06a'), gM = hex(TH.mid || '#5a8a5f'), road = stairs ? C.stone : C.dirt;
+  const A = new Acc(), GA = new Acc(), i0 = ci * CH, i1 = Math.min(G.N, i0 + CH), TH = G.TH, stairs = TH.trail === 'stairs';
   const rnd = (i, k) => G.Hh(i, 2000 + k);
   // 一排點：路中心、路面兩個點、路緣外一圈一圈。彎道內側離路太遠的點收在轉彎的圓心前（不然地面會摺到自己）
   function row(i, f, hr){
@@ -110,91 +141,107 @@ function buildChunk(ci){
     }
     return { c:[x, hr, z], L:out[0], Rr:out[1], i, f };
   }
-  function band(a, b, riser){
+  // 路面的顏色：石階一階一個深淺（很淡）；土路中間亮、兩邊慢慢變成草色
+  const dcol = p => mix(C.dirt, C.dirtL, clamp(0.5 + 0.5 * Math.sin(p[0] * 0.9 + p[2] * 0.7), 0, 1));
+  // noSide：石階一階一階只畫路面和土坎，兩旁的草坡整段畫一次（sideBand），不用每一階重複一次
+  function band(a, b, riser, noSide){
     const i = a.i;
     for (let s = 0; s < 2; s++) {
       const P = s ? a.Rr : a.L, Q = s ? b.Rr : b.L, c0 = a.c, c1 = b.c;
-      // 路面：中心到路緣兩格；石階每一階深淺不一樣，立面暗
-      // 路面橫向三格、每格深淺不一樣（一塊一塊的石板／土色塊），偶爾一塊長苔；立面暗
-      const u = Math.round((a.f || 0) * 8) + (a.q || 0) * 3, slab = k => riser ? shade(C.stoneD, 0.8 + 0.25 * rnd(i * 11 + k, 60 + s + u)) : shade(mix(road, C.moss, stairs && rnd(i * 7 + k, 70 + s + u) > 0.78 ? 0.55 : 0), 0.86 + 0.26 * rnd(i * 3 + k, 80 + s + u));
-      A.quad(c0, P[0], Q[0], c1, slab(0)); A.quad(P[0], P[1], Q[1], Q[0], slab(1)); A.quad(P[1], P[2], Q[2], Q[1], slab(2));
-      if (riser) { A.tri(P[2], Q[2], P[3], shade(C.soilD, 0.9)); continue; }   // 立面兩端跟土坎之間補一片（不露出後面的天空）
-      A.quad(P[2], P[3], Q[3], Q[2], shade(C.soil, 0.85 + 0.25 * rnd(i, 5 + s)));   // 路緣土坎
-      for (let k = 3; k < P.length - 1; k++) { const g = mix(gN, gM, clamp(k / 9 + (rnd(i * 13 + k, 7 + s) - 0.5) * 0.5, 0, 1)); A.quad(P[k], P[k + 1], Q[k + 1], Q[k], shade(g, 0.9 + 0.2 * rnd(i * 5 + k, 9 + s))); }
+      if (riser) {   // 立面：比踏面暗一點；兩端跟土坎之間補一片（不露出後面的天空）
+        const rc = shade(C.stoneD, 0.95 + 0.08 * rnd(i * 11 + (a.q || 0), 60));
+        A.quad(c0, P[0], Q[0], c1, rc); A.quad(P[0], P[1], Q[1], Q[0], rc); A.quad(P[1], P[2], Q[2], Q[1], rc); A.tri(P[2], Q[2], P[3], C.soilD); continue;
+      }
+      if (stairs) { const rc = shade(C.stone, 0.95 + 0.07 * rnd(i * 3 + (a.q || 0), 80)), re = shade(rc, 0.93);
+        A.quadC(c0, P[0], Q[0], c1, rc, rc, rc, rc); A.quadC(P[0], P[1], Q[1], Q[0], rc, rc, rc, rc); A.quadC(P[1], P[2], Q[2], Q[1], rc, re, re, rc);
+        A.quadC(P[2], P[3], Q[3], Q[2], C.soil, gcol(P[3], 3), gcol(Q[3], 3), C.soil);
+      } else { const e0 = mix(dcol(P[2]), gcol(P[3], 3), 0.35), e1 = mix(dcol(Q[2]), gcol(Q[3], 3), 0.35);
+        A.quadC(c0, P[0], Q[0], c1, dcol(c0), dcol(P[0]), dcol(Q[0]), dcol(c1)); A.quadC(P[0], P[1], Q[1], Q[0], dcol(P[0]), dcol(P[1]), dcol(Q[1]), dcol(Q[0])); A.quadC(P[1], P[2], Q[2], Q[1], dcol(P[1]), e0, e1, dcol(Q[1]));
+        A.quadC(P[2], P[3], Q[3], Q[2], e0, gcol(P[3], 3), gcol(Q[3], 3), e1);
+      }
+      if (!noSide) for (let k = 3; k < P.length - 1; k++) A.quadC(P[k], P[k + 1], Q[k + 1], Q[k], gcol(P[k], k), gcol(P[k + 1], k + 1), gcol(Q[k + 1], k + 1), gcol(Q[k], k));
     }
   }
+  function sideBand(a, b){ for (let s = 0; s < 2; s++) { const P = s ? a.Rr : a.L, Q = s ? b.Rr : b.L; for (let k = 3; k < P.length - 1; k++) A.quadC(P[k], P[k + 1], Q[k + 1], Q[k], gcol(P[k], k), gcol(P[k + 1], k + 1), gcol(Q[k + 1], k + 1), gcol(Q[k], k)); } }
   let prev = null;
   for (let i = i0; i <= i1; i++) {
     if (i === i1 || !stair(i)) { const r = row(i, 0, eAt(i)); if (prev) band(prev, r); prev = r; if (i === i1) break; const m = row(i, 0.5, (eAt(i) + eAt(i + 1)) / 2); band(r, m); prev = m; continue; }
     const e0 = eAt(i), rise = eAt(i + 1) - e0, n = G.stepsOf(rise);
     for (let q = 0; q < n; q++) {
-      const h = e0 + rise * q / n, h2 = e0 + rise * (q + 1) / n, r0 = row(i, q / n, h), r1 = row(i, (q + 1) / n, h), r2 = row(i, (q + 1) / n, h2); r0.q = q;
-      if (prev) band(prev, r0); band(r0, r1); band(r1, r2, true); prev = r2;
+      const h = e0 + rise * q / n, h2 = e0 + rise * (q + 1) / n, r0 = row(i, q / n, h), r1 = row(i, (q + 1) / n, h), r2 = row(i, (q + 1) / n, h2); r0.q = q; r1.q = q;
+      if (prev) band(prev, r0, false, q > 0); band(r0, r1, false, true); band(r1, r2, true); prev = r2;
     }
+    sideBand(row(i, 0, e0), row(i, 1, e0 + rise));
   }
   // 欄杆：柱子每兩段一根、扶手和中間橫木接到下一根柱子（位置照舊畫法 railOn）
   const postAt = (i, side) => { const d = G.rwAt(i) + 0.12, h = hAt(i); return [PX[i] + Math.cos(h) * side * d, eAt(i) + G.terrH(i, side, d), PZ[i] + Math.sin(h) * side * d]; };
+  const post = a => { A.scyl(a[0], a[1] - 0.05, a[2], 0.075, 0.07, 1.2, 8, C.woodD, C.wood); A.sblob(a[0], a[1] + 1.15, a[2], 0.085, 0.06, 0.085, C.wood, C.wood, () => 0.5, 0, false); };
   for (let i = i0; i < i1; i++) {
     if (!G.railOn(i)) continue;
-    const half = i & 1, post = !G.railOn(i - 1) || !half, sp = !half && G.railOn(i + 1) ? 2 : 1;
+    const half = i & 1, isPost = !G.railOn(i - 1) || !half, sp = !half && G.railOn(i + 1) ? 2 : 1;
     for (let side = -1; side <= 1; side += 2) {
-      if (post) {
-        const a = postAt(i, side), b = postAt(i + sp, side);
-        A.box(a[0], a[1] + 0.55, a[2], 0.07, 0.6, 0.07, -hAt(i), C.wood, C.wood, C.woodD);
-        A.beam([a[0], a[1] + 1.05, a[2]], [b[0], b[1] + 1.05, b[2]], 0.045, C.wood, C.woodD); A.beam([a[0], a[1] + 0.55, a[2]], [b[0], b[1] + 0.55, b[2]], 0.035, C.woodD, C.woodD);
+      if (isPost) {
+        const a = postAt(i, side), b = postAt(i + sp, side); post(a);
+        A.beam([a[0], a[1] + 1.02, a[2]], [b[0], b[1] + 1.02, b[2]], 0.045, C.wood, C.woodD); A.beam([a[0], a[1] + 0.55, a[2]], [b[0], b[1] + 0.55, b[2]], 0.035, C.wood, C.woodD);
       }
-      if (!G.railOn(i + 1)) { const a = postAt(i + 1, side); A.box(a[0], a[1] + 0.55, a[2], 0.07, 0.6, 0.07, -hAt(i + 1), C.wood, C.wood, C.woodD); }
+      if (!G.railOn(i + 1)) post(postAt(i + 1, side));
     }
   }
-  // 植物、石頭：每段每邊照固定的亂數擺（每次蓋出來都一樣）。越靠近路越矮；彎道內側離圓心太近的不擺
+  // 植物、石頭：每段每邊照固定的亂數擺（每次蓋出來都一樣）。彎道內側離圓心太近的不擺
+  const LEAF = [[C.leaf, C.leafL], [C.leaf2, C.leaf2L], [C.leaf3, C.leaf3L]];
   for (let i = i0; i < i1; i++) {
-    if (G.endK(i) > 0.5) continue;
-    const wl = G.wallAt(i), h = hAt(i), rx = Math.cos(h), rz = Math.sin(h), fx = Math.sin(h), fz = -Math.cos(h), kq = (hAt(i + 1) - hAt(i)) / G.SEG, rw = G.rwAt(i);
+    const wl = G.wallAt(i), h = hAt(i), rx = Math.cos(h), rz = Math.sin(h), kq = (hAt(i + 1) - hAt(i)) / G.SEG, rw = G.rwAt(i), end = G.endK(i) > 0.5;
     for (let side = -1; side <= 1; side += 2) {
       const lim = side * kq > 0.01 ? 0.7 / Math.abs(kq) : 1e9, sk = side < 0 ? 0 : 500;
-      const put = (k, d) => { if (d > lim) return null; const f = rnd(i, sk + k), x = lerp(PX[i], PX[i + 1], f) + rx * side * d, z = lerp(PZ[i], PZ[i + 1], f) + rz * side * d; return [x, lerp(eAt(i), eAt(i + 1), f) + G.terrH(i, side, d), z]; };
+      const pos = (f, d) => [lerp(PX[i], PX[i + 1], f) + rx * side * d, lerp(eAt(i), eAt(i + 1), f) + G.terrH(i, side, d), lerp(PZ[i], PZ[i + 1], f) + rz * side * d];
+      const put = (k, d) => d > lim ? null : pos(rnd(i, sk + k), d);
       const rr = k => q => rnd(i * 31 + q, sk + k);
-      for (let q = 0; q < 2; q++) {   // 路緣的小草叢、蕨
-        if (rnd(i, sk + 10 + q) > 0.7) continue;
-        const p = put(12 + q, rw + 0.35 + rnd(i, sk + 14 + q) * 1.1); if (!p) continue; const s = 0.22 + 0.2 * rnd(i, sk + 16 + q);
-        A.blob(p[0], p[1] + s * 0.5, p[2], s * 1.3, s, s * 1.3, shade(C.fern, 0.8), C.leafL, rr(18 + q), 0.5);
+      // 草：一叢三片，靠路邊最密；葉尖亮、根部跟地面同色。偶爾一朵小白花、小黃花
+      for (let q = 0; q < GRASS.n; q++) {
+        const r1 = rnd(i * 7 + q, sk + 100), r2 = rnd(i * 7 + q, sk + 101), r3 = rnd(i * 7 + q, sk + 102), d = rw + 0.22 + Math.pow(r1, 1.7) * GRASS.reach; if (d > lim) continue;
+        const p = pos(r2, d), hh = 0.2 + 0.3 * r3, tip = mix(C.gTip, C.gTipY, rnd(i * 7 + q, sk + 103)), base = mix(C.gBase, gcol(p, 4), 0.5), an = r3 * 40;
+        for (let b = 0; b < 3; b++) { const a = an + b * 2.1, w = 0.045, lx = Math.cos(a) * hh * 0.45, lz = Math.sin(a) * hh * 0.45, bx = Math.cos(a + 1.57) * w, bz = Math.sin(a + 1.57) * w, ox = Math.cos(a) * 0.05, oz = Math.sin(a) * 0.05;
+          GA.tri3([p[0] + ox - bx, p[1] - 0.02, p[2] + oz - bz], [p[0] + ox + bx, p[1] - 0.02, p[2] + oz + bz], [p[0] + ox + lx, p[1] + hh * (0.8 + 0.2 * b), p[2] + oz + lz], base, base, tip, UP, UP, UP); }
+        if (r3 > 0.955) { const fc = r2 > 0.5 ? C.fl1 : C.fl2, y = p[1] + hh + 0.12, s = 0.045;
+          GA.tri3([p[0] - s, y, p[2]], [p[0] + s, y, p[2]], [p[0], y + s * 1.6, p[2]], fc, fc, fc, UP, UP, UP); GA.tri3([p[0] - s, y, p[2]], [p[0] + s, y, p[2]], [p[0], y - s * 1.6, p[2]], fc, fc, fc, UP, UP, UP); GA.tri3([p[0], y - s, p[2] - s], [p[0], y - s, p[2] + s], [p[0], y + s, p[2]], fc, fc, fc, UP, UP, UP); }
       }
+      if (end) continue;
       for (let q = 0; q < 2; q++) {   // 灌木（有的開粉紅花）、石頭
-        const r = rnd(i, sk + 20 + q); if (r > 0.4 * wl + 0.12) continue;
-        const p = put(22 + q, rw + 1.4 + rnd(i, sk + 24 + q) * 5.5); if (!p) continue; const s = 0.3 + 0.4 * rnd(i, sk + 26 + q);
-        if (rnd(i, sk + 28 + q) < 0.22) A.blob(p[0], p[1] + s * 0.35, p[2], s * 1.1, s * 0.75, s, C.rockD, C.rock, rr(30 + q), 0.45);
-        else { const fl = rnd(i, sk + 32 + q) < 0.2; A.blob(p[0], p[1] + s * 0.7, p[2], s * 1.25, s, s * 1.25, C.bush, fl ? C.rhodo : C.leafL, rr(34 + q), 0.4); }
+        const r = rnd(i, sk + 20 + q); if (r > 0.3 * wl + 0.1) continue;
+        const p = put(22 + q, rw + 1.2 + rnd(i, sk + 24 + q) * 6); if (!p) continue; const s = 0.3 + 0.4 * rnd(i, sk + 26 + q);
+        if (rnd(i, sk + 28 + q) < 0.22) A.sblob(p[0], p[1] + s * 0.3, p[2], s * 1.1, s * 0.7, s, C.rockD, C.rock, rr(30 + q), 0.25, false);
+        else { const fl = rnd(i, sk + 32 + q) < 0.2; A.sblob(p[0], p[1] + s * 0.6, p[2], s * 1.3, s, s * 1.3, C.bush, C.bushL, rr(34 + q), 0.12, true); if (fl) for (let b = 0; b < 5; b++) A.sblob(p[0] + (rnd(i * 9 + b, sk + 37) - 0.5) * s * 1.8, p[1] + s * (1.1 + 0.35 * rnd(i * 9 + b, sk + 38)), p[2] + (rnd(i * 9 + b, sk + 39) - 0.5) * s * 1.8, s * 0.2, s * 0.17, s * 0.2, C.rhodo, C.white, rr(35), 0, false); A.sblob(p[0] + s * 0.8, p[1] + s * 0.4, p[2] + s * 0.3, s * 0.9, s * 0.7, s * 0.9, C.bush, C.bushL, rr(36 + q), 0.12, false); }
       }
-      for (let q = 0; q < 3; q++) {   // 樹：松樹（三層圓錐）和闊葉樹（樹幹＋兩三團樹冠），越遠越多
-        if (rnd(i, sk + 40 + q) > wl * (q ? 0.6 : 0.35)) continue;
-        const p = put(42 + q, rw + (q ? 7 + rnd(i, sk + 44 + q) * 26 : 3 + rnd(i, sk + 44) * 4)); if (!p) continue;
-        const s = 0.8 + 0.6 * rnd(i, sk + 46 + q), ty = rnd(i, sk + 48 + q);
-        if (ty < 0.45) { A.cyl(p[0], p[1] - 0.2, p[2], 0.2 * s, 0.14 * s, 2 * s, 5, C.trunk, shade(C.trunk, 0.75)); for (let l = 0; l < 3; l++) A.cone(p[0], p[1] + (1.4 + l * 1.5) * s, p[2], (2 - l * 0.5) * s, 2.6 * s, 6, mix(C.pineL, C.pine, 0.3 + l * 0.1), C.pine, ty * 9 + l); }
-        else {
-          const lc = ty > 0.88 ? C.leafY : C.leaf; A.cyl(p[0], p[1] - 0.2, p[2], 0.24 * s, 0.16 * s, 3 * s, 5, C.trunk, shade(C.trunk, 0.75));
-          A.blob(p[0], p[1] + 4.3 * s, p[2], 2.2 * s, 1.7 * s, 2.2 * s, shade(lc, 0.72), C.leafL, rr(50 + q), 0.35);
-          A.blob(p[0] + 1.2 * s * (ty - 0.7) * 3, p[1] + 3.4 * s, p[2] + 0.8 * s, 1.5 * s, 1.2 * s, 1.5 * s, shade(lc, 0.68), lc, rr(52 + q), 0.35);
-        }
+      for (let q = 0; q < 3; q++) {   // 樹：細細的樹幹上面幾團圓圓的樹冠，越遠越多
+        if (rnd(i, sk + 40 + q) > wl * (q ? 0.5 : 0.3)) continue;
+        const td = q ? 7 + rnd(i, sk + 44 + q) * 26 : 3 + rnd(i, sk + 44) * 4, p = put(42 + q, rw + td); if (!p) continue;
+        const s = 0.8 + 0.6 * rnd(i, sk + 46 + q), ty = rnd(i, sk + 48 + q), L = LEAF[(ty * 3) | 0], hi = td < 14, R0 = rr(50 + q), th = (2.6 + ty) * s;
+        A.scyl(p[0], p[1] - 0.2, p[2], 0.2 * s, 0.12 * s, th + 0.6 * s, hi ? 8 : 5, C.trunk, C.trunkL);
+        A.sblob(p[0], p[1] + th + 1.1 * s, p[2], 1.75 * s, 1.5 * s, 1.75 * s, L[0], L[1], R0, 0.1, hi);
+        for (let b = 0; b < 3; b++) { const a = b * 2.09 + ty * 6, rr2 = (0.95 + 0.35 * R0(60 + b)) * s, dd = 1.25 * s;
+          A.sblob(p[0] + Math.cos(a) * dd, p[1] + th + (0.45 + 0.5 * R0(70 + b)) * s, p[2] + Math.sin(a) * dd, rr2 * 1.1, rr2 * 0.95, rr2 * 1.1, L[0], L[1], R0, 0.1, hi); }
+        A.sblob(p[0] + 0.3 * s, p[1] + th + 2.2 * s, p[2], 1.05 * s, 0.9 * s, 1.05 * s, L[0], L[1], R0, 0.1, hi);
       }
     }
   }
-  const m = A.mesh(); m.updateMatrix(); return m;
+  const m = A.mesh(); m.updateMatrix();
+  if (GA.p.length) { const g = GA.mesh(GMAT); g.updateMatrix(); m.add(g); m.userData.grass = g; }
+  return m;
 }
 
 // ───────── 天空、遠山、雲：跟著鏡頭走，不吃霧 ─────────
 function buildSky(){
-  const TH = G.TH, top = hex((TH.sky && TH.sky[0]) || '#9fd3ee'), hor = hex((TH.sky && TH.sky[1]) || '#fbe7c6'), hz = rgb(G.haze);
-  const g = new T.SphereGeometry(900, 20, 10), p = g.attributes.position, col = [];
-  for (let k = 0; k < p.count; k++) { const u = clamp(p.getY(k) / 900, 0, 1), c = mix(hz, mix(hor, top, sm(clamp(u * 2.2, 0, 1))), sm(clamp(u * 6, 0, 1))); col.push(c[0], c[1], c[2]); }
+  const top = C.skyTop, hor = C.skyHor, hz = C.haze;
+  const g = new T.SphereGeometry(900, 24, 14), p = g.attributes.position, col = [];
+  for (let k = 0; k < p.count; k++) { const u = clamp(p.getY(k) / 900, 0, 1), c = mix(hz, mix(hor, top, sm(clamp(u * 1.9, 0, 1))), sm(clamp(u * 7, 0, 1))); col.push(c[0], c[1], c[2]); }
   g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
   sky = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors:true, side:T.BackSide, fog:false, depthWrite:false })); sky.renderOrder = -2; sky.frustumCulled = false; scene.add(sky);
-  const A = new Acc(), fc = hex(TH.far || '#8fb3a8'), rnd = k => G.Hh(k, 3000);
-  for (let l = 0; l < 2; l++) { const Rr = 620 - l * 170, n = 40, c = mix(fc, hz, 0.62 - l * 0.22); let ph = rnd(l) * 9;
-    for (let k = 0; k < n; k++) { const a0 = k / n * TAU, a1 = (k + 1) / n * TAU, am = (a0 + a1) / 2, hh = (40 + 90 * rnd(k + l * 50)) * (1 - l * 0.25) + 30 * Math.sin(k * 0.7 + ph);
-      const b0 = [Math.cos(a0) * Rr, -60, Math.sin(a0) * Rr], b1 = [Math.cos(a1) * Rr, -60, Math.sin(a1) * Rr], pk = [Math.cos(am) * Rr, hh, Math.sin(am) * Rr], sh = [Math.cos(a1) * Rr, hh * 0.45, Math.sin(a1) * Rr];
-      A.tri(b0, b1, pk, shade(c, 1.04)); A.tri(b1, sh, pk, shade(c, 0.96)); A.tri(b1, [Math.cos(a1 + TAU / n / 2) * Rr, -60, Math.sin(a1 + TAU / n / 2) * Rr], sh, c); } }
-  for (let k = 0; k < 9; k++) { const a = rnd(k + 200) * TAU, d = 380 + 120 * rnd(k + 210), y = 150 + 110 * rnd(k + 220), s = 26 + 30 * rnd(k + 230), r = q => rnd(k * 17 + q + 300);
-    A.blob(Math.cos(a) * d, y, Math.sin(a) * d, s * 2.2, s * 0.55, s * 1.3, mix(C.white, hz, 0.35), C.white, r, 0.35); A.blob(Math.cos(a) * d + s, y + s * 0.2, Math.sin(a) * d + s * 0.6, s * 1.3, s * 0.5, s, mix(C.white, hz, 0.3), C.white, r, 0.35); }
+  // 遠山：兩圈圓圓的山丘，山頂有顏色、山腳融進霧裡
+  const A = new Acc(), rnd = k => G.Hh(k, 3000);
+  for (let l = 0; l < 2; l++) { const Rr = 640 - l * 180, n = 72, ct = mix(C.hill, hz, 0.55 - l * 0.25), ph = rnd(l) * 9, hh = k => (55 + 38 * Math.sin(k * 0.31 + ph) + 26 * Math.sin(k * 0.83 + ph * 2) + 14 * Math.sin(k * 1.9 + ph)) * (1 - l * 0.3) + 20, pt = (k, y) => [Math.cos(k / n * TAU) * Rr, y, Math.sin(k / n * TAU) * Rr];
+    for (let k = 0; k < n; k++) { const a = pt(k, -40), b = pt(k + 1, -40), c = pt(k + 1, hh(k + 1)), d = pt(k, hh(k)); A.tri3(a, b, c, hz, hz, ct, UP, UP, UP); A.tri3(a, c, d, hz, ct, ct, UP, UP, UP); } }
+  for (let k = 0; k < 8; k++) { const a = rnd(k + 200) * TAU, d = 380 + 120 * rnd(k + 210), y = 170 + 110 * rnd(k + 220), s = 26 + 30 * rnd(k + 230), r = q => rnd(k * 17 + q + 300), cw = mix(C.white, hor, 0.5);
+    A.sblob(Math.cos(a) * d, y, Math.sin(a) * d, s * 2.2, s * 0.6, s * 1.3, cw, C.white, r, 0.15, true); A.sblob(Math.cos(a) * d + s, y + s * 0.25, Math.sin(a) * d + s * 0.6, s * 1.3, s * 0.55, s, cw, C.white, r, 0.15, true); A.sblob(Math.cos(a) * d - s * 1.1, y + s * 0.1, Math.sin(a) * d - s * 0.4, s * 1.1, s * 0.45, s * 0.9, cw, C.white, r, 0.15, true); }
   far = A.mesh(new T.MeshBasicMaterial({ vertexColors:true, fog:false, side:T.DoubleSide, depthWrite:false })); far.renderOrder = -1; far.frustumCulled = false; scene.add(far);
 }
 
@@ -204,30 +251,30 @@ function buildHiker(){
     roll:hex('#ef9440'), rollD:hex('#c8742c'), pant:hex('#cdb486'), pantD:hex('#a89268'), boot:hex('#7a4a2c'), pole:hex('#8c8c94'), cup:hex('#d8d8dc') };
   const part = f => { const A = new Acc(); f(A); const m = A.mesh(); m.matrixAutoUpdate = true; return m; };
   const g = new T.Group(), body = new T.Group(); g.add(body);
-  // 身體（面向 -z：鏡頭看到的是背面＝背包）
+  // 身體（面向 -z：鏡頭看到的是背面＝背包）。全部用圓潤的一團拼：頭大一點、手腳短短圓圓的
+  const o5 = () => 0.5, B = (A, x, y, z, rx, ry, rz, c, cl) => A.sblob(x, y, z, rx, ry, rz, c, cl, o5, 0, true);
   body.add(part(A => {
-    A.box(0, 1.14, 0, 0.19, 0.27, 0.12, 0, K.shirt, K.shirt, K.shirtD);                    // 上身
-    A.box(0, 0.9, 0, 0.18, 0.07, 0.115, 0, K.pant, K.pant, K.pantD);                       // 腰
-    A.box(0, 1.15, 0.2, 0.17, 0.25, 0.1, 0, K.packL, K.pack, K.packD);                     // 背包
-    A.box(0, 1.06, 0.31, 0.12, 0.11, 0.03, 0, K.packL, K.packL, K.pack);                   // 背包前袋
-    A.beam([-0.22, 1.46, 0.2], [0.22, 1.46, 0.2], 0.085, K.roll, K.rollD);                 // 睡墊
-    A.box(0.2, 0.98, 0.26, 0.035, 0.05, 0.035, 0, K.cup, K.cup, K.pole);                   // 鋼杯
-    A.box(0, 1.5, -0.01, 0.1, 0.1, 0.1, 0, K.hair, K.skin, K.skin);                        // 頭
-    A.box(0, 1.5, 0.07, 0.1, 0.1, 0.035, 0, K.hair, K.hair, K.hair);                       // 後腦的頭髮
-    A.cyl(0, 1.6, -0.01, 0.27, 0.25, 0.025, 8, K.hat, K.hatD, K.hat);                      // 帽簷
-    A.cyl(0, 1.62, -0.01, 0.135, 0.11, 0.035, 8, K.hatD, K.hatD);                          // 帽帶
-    A.cyl(0, 1.655, -0.01, 0.13, 0.1, 0.1, 8, K.hat, K.hatD, K.hat);                       // 帽頂
+    B(A, 0, 1.12, 0, 0.21, 0.3, 0.15, K.shirtD, K.shirt);                                  // 上身
+    B(A, 0, 0.9, 0, 0.19, 0.13, 0.14, K.pantD, K.pant);                                    // 腰
+    B(A, 0, 1.14, 0.2, 0.19, 0.28, 0.13, K.packD, K.packL);                                // 背包
+    B(A, 0, 1.04, 0.31, 0.12, 0.12, 0.05, K.pack, K.packL);                                // 背包前袋
+    B(A, 0, 1.46, 0.2, 0.25, 0.09, 0.09, K.rollD, K.roll);                                 // 睡墊
+    B(A, 0.21, 0.98, 0.26, 0.04, 0.05, 0.04, K.pole, K.cup);                               // 鋼杯
+    B(A, 0, 1.53, -0.01, 0.15, 0.15, 0.15, K.skin, K.skin);                                // 頭
+    B(A, 0, 1.55, 0.035, 0.15, 0.14, 0.14, K.hair, K.hair);                                // 後腦的頭髮
+    A.scyl(0, 1.63, -0.01, 0.3, 0.29, 0.025, 14, K.hatD, K.hat); A.cyl(0, 1.655, -0.01, 0.29, 0.29, 0.001, 14, K.hat, K.hat, K.hat);   // 帽簷
+    B(A, 0, 1.68, -0.01, 0.16, 0.11, 0.16, K.hatD, K.hat);                                 // 帽頂
   }));
   const limb = (x, y, f) => { const m = part(f); m.position.set(x, y, 0); return m; };
-  const arm = side => limb(side * 0.24, 1.36, A => {
-    A.box(0, -0.2, 0, 0.055, 0.21, 0.06, 0, K.shirt, K.shirt, K.shirtD); A.box(0, -0.45, -0.02, 0.045, 0.05, 0.05, 0, K.skin, K.skin, K.skin);
+  const arm = side => limb(side * 0.25, 1.36, A => {
+    B(A, 0, -0.2, 0, 0.065, 0.23, 0.07, K.shirtD, K.shirt); B(A, 0, -0.44, -0.02, 0.055, 0.055, 0.055, K.skin, K.skin);
     A.beam([side * 0.03, -0.42, -0.04], [side * 0.08, -1.32, -0.3], 0.014, K.pole, K.pole);   // 登山杖（握在手上，杖尖在前面地上）
   });
-  const thigh = side => limb(side * 0.1, 0.86, A => { A.box(0, -0.2, 0, 0.075, 0.22, 0.085, 0, K.pant, K.pant, K.pantD); });
-  const shin = () => limb(0, -0.42, A => { A.box(0, -0.18, 0, 0.065, 0.2, 0.07, 0, K.pant, K.pant, K.pantD); A.box(0, -0.4, -0.035, 0.075, 0.055, 0.12, 0, K.boot, K.boot, K.boot); });
+  const thigh = side => limb(side * 0.1, 0.86, A => { B(A, 0, -0.2, 0, 0.085, 0.25, 0.095, K.pantD, K.pant); });
+  const shin = () => limb(0, -0.42, A => { B(A, 0, -0.18, 0, 0.072, 0.23, 0.078, K.pantD, K.pant); B(A, 0, -0.4, -0.04, 0.08, 0.065, 0.13, K.boot, K.boot); });
   const o = { g, body, aL:arm(-1), aR:arm(1), tL:thigh(-1), tR:thigh(1), sL:shin(), sR:shin() };
   body.add(o.aL, o.aR); g.add(o.tL, o.tR); o.tL.add(o.sL); o.tR.add(o.sR);
-  o.sh = new T.Mesh(new T.CircleGeometry(0.42, 14), new T.MeshBasicMaterial({ color:0x1d2a2a, transparent:true, opacity:0.3, depthWrite:false })); o.sh.rotation.x = -Math.PI / 2; scene.add(o.sh);
+  o.sh = new T.Mesh(new T.CircleGeometry(0.42, 20), new T.MeshBasicMaterial({ color:0x2a4a2a, transparent:true, opacity:0.22, depthWrite:false })); o.sh.rotation.x = -Math.PI / 2; scene.add(o.sh);
   scene.add(g); return o;
 }
 // 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）
@@ -250,14 +297,16 @@ function init(cv){
   cv3.addEventListener('webglcontextlost', function(){ quit('lost'); });
   scene = new T.Scene(); cam = new T.PerspectiveCamera(60, 1, 0.3, 1200); cam.rotation.order = 'YXZ';
   MAT = new T.MeshLambertMaterial({ vertexColors:true, side:T.DoubleSide });   // 每一面自己的法線（Acc.tri 算的）：一面一個明暗
-  hemi = new T.HemisphereLight(0xfff3d6, 0x6f8f55, 1.0); sun = new T.DirectionalLight(0xffe2b0, 0.85); scene.add(hemi, sun, sun.target);
+  GMAT = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });   // 草：不算光（每一片都一樣亮，葉尖到根部的漸層自己帶）
+  hemi = new T.HemisphereLight(0xffffff, 0xb4d68c, 0.9); sun = new T.DirectionalLight(0xfff0cc, 0.5); scene.add(hemi, sun, sun.target);
   return true;
 }
+function drop(m){ scene.remove(m); m.geometry.dispose(); if (m.userData.grass) m.userData.grass.geometry.dispose(); }
 function setMountain(){
-  for (const m of chunks.values()) { scene.remove(m); m.geometry.dispose(); } chunks.clear();
+  for (const m of chunks.values()) drop(m); chunks.clear();
   if (sky) { scene.remove(sky, far); sky.geometry.dispose(); far.geometry.dispose(); }
   buildPath(); buildSky(); if (!H3) H3 = buildHiker();
-  const hz = rgb(G.haze); scene.fog = new T.Fog(new T.Color(hz[0], hz[1], hz[2]), 20, 100); camYaw = null; camY = null;
+  const hz = C.haze; scene.fog = new T.Fog(new T.Color(hz[0], hz[1], hz[2]), 20, 100); camYaw = null; camY = null;
 }
 function size(){
   const w = cv3.clientWidth, h = cv3.clientHeight, pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -280,15 +329,16 @@ F3.draw = function(s, dist, dt, ok){
   // 場景：只留鏡頭後面一點到看得到的最遠那幾塊；一格最多新蓋一塊（第一格全部蓋好）
   const c0 = Math.max(0, Math.floor((dist - G.HZ - 14) / SEG / CH)), c1 = Math.min(Math.floor(G.N / CH), Math.floor((dist + FAR) / SEG / CH));
   let built = 0; for (let c = c0; c <= c1; c++) if (!chunks.has(c) && (built++ === 0 || chunks.size === 0 || !lastT)) { const m = buildChunk(c); chunks.set(c, m); scene.add(m); }
-  for (const [c, m] of chunks) if (c < c0 - 1 || c > c1 + 1) { scene.remove(m); m.geometry.dispose(); chunks.delete(c); } else m.visible = c >= c0 && c <= c1;
+  const cg = Math.floor((dist + GRASS.far) / SEG / CH);
+  for (const [c, m] of chunks) if (c < c0 - 1 || c > c1 + 1) { drop(m); chunks.delete(c); } else { m.visible = c >= c0 && c <= c1; if (m.userData.grass) m.userData.grass.visible = c <= cg; }
   poseHiker(dist, s.rest || s.sleep);
   // 鏡頭：在登山客後面 HZ 公尺、比腳下高 CAMH，往下看的角度和視野照舊畫法的地平線位置換算；方向慢慢跟著前面的路轉
   const cp = at(dist - G.HZ), ah = at(dist + 7), yaw = Math.atan2(ah.x - cp.x, -(ah.z - cp.z)), k = lastT ? Math.min(1, dt * 3.5) : 1, hy = heroY(dist, true);
   if (camYaw == null) { camYaw = yaw; camY = hy; } else { let d = yaw - camYaw; d -= TAU * Math.round(d / TAU); camYaw += d * k; camY += (hy - camY) * Math.min(1, dt * 5); }
   cam.fov = 2 * Math.atan(G.H / 2 / G.F) * 180 / Math.PI; cam.position.set(cp.x, camY + G.CAMH, cp.z); cam.rotation.set(-Math.atan((G.H / 2 - G.HOR) / G.F), -camYaw, 0); cam.updateProjectionMatrix();
   sky.position.copy(cam.position); far.position.set(cam.position.x, cam.position.y, cam.position.z);
-  scene.fog.near = FAR * 0.28; scene.fog.far = FAR;
-  const nt = G.night ? 0.4 : 1; hemi.intensity = 1.0 * nt; sun.intensity = 0.85 * nt; sun.position.set(cam.position.x + 30, cam.position.y + 50, cam.position.z + 10); sun.target.position.copy(cam.position);
+  scene.fog.near = FAR * 0.3; scene.fog.far = FAR;
+  const nt = G.night ? 0.4 : 1; hemi.intensity = 0.8 * nt; sun.intensity = 0.38 * nt; GMAT.color.setScalar(nt); sun.position.set(cam.position.x + 30, cam.position.y + 50, cam.position.z + 10); sun.target.position.copy(cam.position);
   R.render(scene, cam);
   // 預算：這格實際用了多少（三角形、送幾次、多久）
   const now = performance.now(), gap = now - lastT; lastT = now;
