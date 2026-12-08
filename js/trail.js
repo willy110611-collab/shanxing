@@ -2662,8 +2662,8 @@ const NOSE_W = { h:0.035, a:0.6, col:'#5c3d27', lit:'rgba(214,170,118,0.35)', sh
 const STEP_SH = { len:0.32, col:'rgba(30,20,14,0.42)' };
 const CHEEK = { j:40, out:0.07 };
 const STAIR_BANK = 0.2, STAIR_LIP = 0.55;
-// 用立體地面的山：路邊的土坎、階梯兩旁的土坎只留一點點（原本高度的 BANK_G3 倍），路面和草地幾乎一樣高，交界在著色器裡融掉（gl2d.js EDGE_*）。
-// 2026-12-08 主人看過示意後決定：邊界要看不出來。山腰步道上坡那邊切進山坡的那一截（shelfU）是真的地形，不壓
+// 用立體地面的山：一般路面路邊的土坎只留一點點（原本高度的 BANK_G3 倍），路面和草地幾乎一樣高，交界在著色器裡融掉（gl2d.js EDGE_*）。
+// 2026-12-08 主人看過示意後決定：邊界要看不出來。山腰步道上坡那邊切進山坡的那一截（shelfU）是真的地形，不壓；階梯兩旁多切的那一截（STAIR_BANK）也不壓：草坡要高過踏面、蓋住階梯兩端，不然兩側會露出一階一階的鋸齒（壓平過，轉彎巡檢在雪山東峰抓到）
 const BANK_G3 = 0.12;
 const STAIR_TUCK = 0.07;   // 階梯（立面、踏面底下的土、土切面）兩端往外多伸幾公尺，塞進土坎底下
 const NQ_V = 11, NQ = { a:new Float32Array(NQ_V * 8), n:0 };   // 這段木頭階梯每一階：近端 x、y、半寬、右端往下、比例、兩端接觸陰影伸到哪，遠端 x、y、半寬、右端往下、接觸陰影伸到哪（像素）
@@ -3525,7 +3525,7 @@ function buildSoft(){
   stairB = new Float32Array(N + 2);
   for (let i = 0; i <= N + 1; i++) { let k = 0; if (TH.trail !== 'wood') for (let d = -2; d <= 2; d++) k += sAt(i + d) === 1 ? 0.2 : 0; stairB[i] = k * (1 - endK(i)); }   // 階梯段（前後兩段慢慢變）
   buildShelf();
-  for (let i = 0; i <= N + 1; i++) { const bk = g3Mt() ? BANK_G3 : 1; bankA[i * 2] = (bankH0(i, -1) + STAIR_BANK * stairB[i]) * bk + shelfU[i * 2]; bankA[i * 2 + 1] = (bankH0(i, 1) + STAIR_BANK * stairB[i]) * bk + shelfU[i * 2 + 1]; }
+  for (let i = 0; i <= N + 1; i++) { const bk = g3Mt() ? BANK_G3 : 1; bankA[i * 2] = bankH0(i, -1) * bk + STAIR_BANK * stairB[i] + shelfU[i * 2]; bankA[i * 2 + 1] = bankH0(i, 1) * bk + STAIR_BANK * stairB[i] + shelfU[i * 2 + 1]; }
   const n = (N + 2) * SOFT_K + 1, V = SOFT_V; softE = new Float32Array(n * 2 * V); const kcN = new Float32Array(n * 2);   // kcN：每個節點、每邊多像山腰台階的高土坎（0～1）
   for (let g = 0; g < n; g++) for (let s = 0; s < 2; s++) {
     const o = (g * 2 + s) * V, hc = Hh(g, 813 + s);
