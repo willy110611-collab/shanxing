@@ -16,6 +16,9 @@ const WALK16 = [0, 5, 1, 2, 4, 6, 7, 3, ~0, ~5, ~1, ~2, ~4, ~6, ~7, ~3];
 // hiker_stairs16：原圖後半（右腳那步）第 11、13 格抬的其實是左腳，播起來像小碎步。只用前半「左腳上一階」8 格，右腳那步整組鏡射；
 // 第 8 格（站齊）挪到最前面，第 7 格（左腳踩穩）落在第 8、16 拍，對齊爬階梯節奏（八格圖是第 4、8 格踩上去）
 const STAIRS16 = [7, 0, 1, 2, 3, 4, 5, 6, ~7, ~0, ~1, ~2, ~3, ~4, ~5, ~6];
+// hiker_stairs12（還沒畫，有這張圖才用）：一階 12 格「左腳上一階」：1 站齊、2～6 抬腳往前伸、7 踩上上一階、8～10 撐上去、11～12 另一腳收上來；右腳那一階整組鏡射。
+// 12 格由現有 7 格加 hk_stairs_1～5 五張新圖拼成（docs/GEMINI繪圖清單.md 第 30 批）。每格播多久不是平均的，看 trail.js 的 stairs12Frame
+const STAIRS12 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, ~0, ~1, ~2, ~3, ~4, ~5, ~6, ~7, ~8, ~9, ~10, ~11];
 // hiker_step8：Gemini 只畫「右腳跨一步」8 格，後半步（左腳）整組左右鏡射：兩步一模一樣，換腳有兩腳並排那一格，不會小碎步
 const STEP8 = [0, 1, 2, 3, 4, 5, 6, 7, ~0, ~1, ~2, ~3, ~4, ~5, ~6, ~7];
 // hiker_tired_step8：第 8 格幾乎就是第 1 格左右對調，照 STEP8 接會有兩格一樣（頓一下），所以每半步只用前 7 格、共 14 格
@@ -44,6 +47,7 @@ const SHEETS = [
   [/^pet_leopardcat(_rain)?_step8$/, 8, 1, { order:PET_ORDER.leopardcat, air:true, wide:true }],
   [/^pet_magpie(_rain)?_fly12$/, 6, 2, { order:PET_ORDER.magpie, air:true, wide:true }],
   [/_step8$/, 8, 1, { order:STEP8 }],    // hiker_step8、hiker_rain_step8
+  [/_stairs12$/, 12, 1, { order:STAIRS12 }], // hiker_stairs12、hiker_rain_stairs12
   [/_stairs16$/, 8, 2, { order:STAIRS16 }], // hiker_stairs16、hiker_rain_stairs16（兩張姿勢相同）
   [/_turn16$/, 8, 2]   // hiker_turn16、hiker_rain_turn16：斜後方往右前方走，16 格就是完整的左右兩步，照原順序播（左彎整張鏡射）
 ];
