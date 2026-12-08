@@ -711,3 +711,12 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `gearme_hat_old` `gearme_hat_wool` `gearme_hat_wind` | 帽子那一塊：原本的寬邊帽／毛帽／防風保暖帽 |
 | `gearme_pack_old` `gearme_pack_light` `gearme_pack_frame` | 背包那一塊：原本的背包／輕量背包／透氣背架背包 |
 | `gearme_pole_old` `gearme_pole_alu` `gearme_pole_carbon` | 登山杖那一塊：原本的／鋁合金／碳纖維 |
+
+## 第 28 批：登山畫面底部「每日」按鈕（放進 `06.介面`，1:1、洋紅底）
+
+2026-12-08 登山畫面底部選單加了「每日」。主人說程式畫的圖示跟其他按鈕風格不符；這張到了自動換上，還沒到之前先用 `badge_quest`（任務獎章）代替。
+做法：一張一個對話，附上 `icon_bag` 原圖，貼下面這句英文。
+
+| 檔名 | 比例 | 內容 |
+|---|---|---|
+| `icon_daily` | 1:1 | 洋紅底。附 icon_bag 原圖。Keep the exact same round copper badge, lighting, ink outline and painting style as the attached icon. Replace only the backpack with a small paper daily checklist pinned to a wooden clipboard, three short lines with a green check mark on the top one, and a tiny mountain doodle in the corner. Solid magenta (#FF00FF) background outside the badge. |

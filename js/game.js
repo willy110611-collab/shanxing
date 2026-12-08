@@ -1011,7 +1011,8 @@
   // 介面美術圖：圖到了就用樣式表蓋過程式畫的圖示（之後才開的視窗也會套用）
   SX.art.onLoad(() => {
     const u = id => SX.art.url(id), css = [];
-    const icons = { icon_map:'.i-map', icon_bag:'.i-bag', icon_album:'.i-photo', icon_settings:'.i-gear', icon_rest:'.i-tent', icon_friend:'.i-friend' };
+    const icons = { icon_map:'.i-map', icon_bag:'.i-bag', icon_album:'.i-photo', icon_settings:'.i-gear', icon_rest:'.i-tent', icon_friend:'.i-friend', icon_daily:'.i-daily' };
+    if (!u('icon_daily') && u('badge_quest')) css.push(`.i-daily{background-image:url("${u('badge_quest')}")!important;filter:none!important}`);   // 「每日」的手繪圖示還沒畫（Gemini 清單第 28 批）：先用手繪的任務獎章，不用程式畫的
     for (const id in icons) if (u(id)) css.push(`${icons[id]}{background-image:url("${u(id)}")!important;filter:none!important}`);
     // 地圖左下「我的位置」：圖本身就是圓形木牌＋準星，拿掉程式畫的木框和準星
     if (u('icon_locate')) css.push(`.locBtn{background:url("${u('icon_locate')}") center/contain no-repeat!important;border:0!important;box-shadow:none!important}.locBtn svg{display:none}`);
