@@ -644,7 +644,7 @@ P.mesh = function(m){
   gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
   this.st.frameBatches++; this.st.frameVerts += m.ni;
   gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
-  this.slots.length = 0; this.bound[0] = this.bound[1] = null;
+  this.slots.length = 0; this.bound.fill(null);   // 立體地面用掉前面好幾個貼圖位置：全部當成沒綁過，下一批重綁（以前只清前兩個，後面位置剛好排到同一張圖時會貼到地面的圖或白圖，變成一塊一塊白色方塊）
 };
 
 // ───────── 文字：畫在一張小 2D 畫布上（內容一樣就重複用），再當圖貼上 ─────────
