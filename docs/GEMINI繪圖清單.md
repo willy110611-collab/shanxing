@@ -727,7 +727,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 
 | 檔名 | 放哪裡 | 內容 |
 |---|---|---|
-| `hk_stairs_1` `hk_stairs_2` `hk_stairs_3` `hk_stairs_4` `hk_stairs_5` | `11.動作拆解` | 爬階梯「腳踩上去 → 腿撐上去」五個姿勢，只畫登山客，洋紅底（第 1、2 張附 `附圖_階梯_抬膝最高.png`） |
+| `hk_stairs_1` `hk_stairs_2` `hk_stairs_3` `hk_stairs_4` `hk_stairs_5` | `_src_stairs12`（畫好後由 `node art/stairs12.js` 跟原本的爬階梯圖拼成 `hiker_stairs12`，放 `01.風格`） | 爬階梯「腳踩上去 → 腿撐上去」五個姿勢，只畫登山客，洋紅底（第 1、2 張附 `附圖_階梯_抬膝最高.png`） |
 | `bush_taro` `tree_cyathea` | `02.素材` | 郊山：姑婆芋、筆筒樹 |
 | `grass_mound` `rock_sulfur` | `02.素材` | 火山草原：草丘、硫磺黃色岩石 |
 | `log_moss` `stump_moss` | `02.素材` | 霧林：長苔的倒木、樹樁 |

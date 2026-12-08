@@ -46,6 +46,8 @@ const SCALE = {
   pine:8.2, broad:6.4, bigtree:12.5, sakura:5.6, wishtree:4.4,
   rhodo:1.5, bamboo:1.3, fern:0.75, grass:0.55,   // 2026-11-24 回報石頭、蕨類比例跟登山客對不上：路旁的長苔石頭 1.1 → 0.9 公尺（check 規定 0.9～1.3）、蕨類 0.9 → 0.75 公尺
   flower:0.5, silver:1.9,
+  taro:1.2, cyathea:5.5, mound:0.8, sulfur:1.0, mosslog:0.7, stump:1.3, juniper:3.2, snag:6.5,   // 照海拔帶的招牌植物（公尺高）：姑婆芋、筆筒樹／草丘、硫磺岩／長苔倒木、樹樁／玉山圓柏、白木林
+  chainPost:1.15,                           // 鐵鍊的鐵柱（chain_post：含底下的石頭座）
   railPost:1.16, railBar:0.09,              // 欄杆柱子比扶手高一點點；扶手是一根約 9 公分粗的圓木
   clump:0.32, postGrass:0.26,               // 石階邊緣、欄杆柱腳的小草叢（grass_clumps 切開的一小叢）
   edgeStone:0.14,                           // 石階邊上卡著的石頭（rock_moss 縮小；每顆再乘 0.6～1.4 倍）
@@ -308,6 +310,7 @@ function artSprM(id, hm){
 // 程式畫的樹沒有樹根，只埋一點點（SINK_DEF），樹幹底才不會像切齊的紙片
 // 2026-11-24 玩家回報樹根整片露在地上：重新量每張圖底部每一列的寬度（裁掉透明邊後，從最下面往上每 2% 一列），
 // 樹根往外張開的那段到「寬度回到樹幹寬」為止：松樹約 7%、闊葉樹約 17%、大樹約 26%、櫻花約 9%、祈福樹約 5%；埋到只剩最上面一小截（約四分之一）
+const HILL_ALT = 1000;   // 山頂海拔低於這個算郊山（象山、觀音山）
 const SINK = { tree_pine:0.07, tree_pine_snow:0.07, tree_broad:0.155, tree_big:0.215, tree_sakura:0.085, wish_tree:0.045, bush_rhodo:0.03, rock_moss:0.03, trunk_close:0.01 };
 const SINK_DEF = 0.03;
 const SINK_SOFT = 0.04;   // 切口往上這麼高（佔留下來的高度）慢慢變透明，像被土和草蓋住，不會有一條切齊的線
@@ -1123,6 +1126,7 @@ function buildSprites(){
   const bl = artSprM('bench_back', SCALE.benchBack); SPR.benchL = bl ? [bl] : null;
   SPR.view = artOr('deck_view', SCALE.view, [sprite(SCALE.view * 2.1, SCALE.view, 70, pView)]);
   SPR.fall = artOr('waterfall', SCALE.fall, []);      // 只有美術圖：路旁小瀑布
+  SPR.chainPost = artOr('chain_post', SCALE.chainPost, null);   // 鐵鍊的鐵柱：有美術圖用圖，沒有就程式畫
   SPR.railPost = artOr('rail_post', SCALE.railPost, null); SPR.railBar = artOr('rail_bar', SCALE.railBar, null);   // 兩張都有才用美術圖欄杆，不然照舊程式畫
   SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null);   // 路旁地標（只有美術圖）
   SPR.hedgeFern = artOr('hedge_fern', SCALE.hedgeFern, null); SPR.bambooT = artOr('bamboo_tall', SCALE.bambooTall, null);   // 植物牆：森林的蕨類叢、高山的高箭竹（只有美術圖）
@@ -1131,17 +1135,30 @@ function buildSprites(){
   SPR.summit = [artSummitSpr((M && M.name) || '山頂') || sprite(SCALE.summit * 0.76, SCALE.summit, 80, function(g){ pSummit(g, (M && M.name) || '山頂'); })];
   // 依山的主題決定路旁植物比例
   const al = th.alpine;
-  smallTab = mkTab([[SPR.rhodo, al ? 3 : 1.4], [SPR.rock, (al || th.rocks || th.trail === 'scree') ? 3 : 1], [SPR.bamboo, al ? 3 : 0.5], [SPR.fern, al ? 0.3 : 2.5], [SPR.grass, 3], [SPR.flower, 1.5], [SPR.silver, th.grass ? 3 : 0.3]]);
+  const smallL = [[SPR.rhodo, al ? 3 : 1.4], [SPR.rock, (al || th.rocks || th.trail === 'scree') ? 3 : 1], [SPR.bamboo, al ? 3 : 0.5], [SPR.fern, al ? 0.3 : 2.5], [SPR.grass, 3], [SPR.flower, 1.5], [SPR.silver, th.grass ? 3 : 0.3]];
+  smallTab = mkTab(smallL);
   const cl = clumps(); SPR.clump = cl ? cl.slice(0, CLUMP_V).map(function(c){ return clumpSpr(c, SCALE.clump); }) : null;   // 美術圖切開的小草叢（石階邊緣、欄杆柱腳），染上這座山的草色
   stairTab = mkTab([[SPR.clump, 4], [SPR.grass, 2], [SPR.fern, al ? 0.5 : 2]].filter(e => e[0]));   // 從石階兩側長進石頭上的苔草、蕨類
   edgeTab = mkTab([[SPR.grass, 3], [SPR.fern, al ? 0.6 : 2], [SPR.flower, 1]]);   // 蓋過路緣的矮草（不放灌木、石頭，才不會擋路）
   // 路旁植物牆：森林是蕨類＋灌木＋箭竹擠成一道綠牆；高山是玉山箭竹＋杜鵑貼著步道
-  hedgeTab = mkTab((al ? [[SPR.bamboo, 5], [SPR.bambooT, 2.5], [SPR.rhodo, 2], [SPR.rock, th.trail === 'scree' ? 1.5 : 0.6], [SPR.grass, 1], [SPR.silver, th.grass ? 1.5 : 0]]
-    : [[SPR.fern, 4], [SPR.hedgeFern, 3.5], [SPR.bamboo, 1.6], [SPR.rhodo, 1.1], [SPR.silver, th.grass ? 2 : 0.4], [SPR.grass, 1], [SPR.rock, th.rocks ? 0.8 : 0.3]]).filter(e => e[0]));   // 沒有美術圖的那幾種拿掉
+  const hedgeL = (al ? [[SPR.bamboo, 5], [SPR.bambooT, 2.5], [SPR.rhodo, 2], [SPR.rock, th.trail === 'scree' ? 1.5 : 0.6], [SPR.grass, 1], [SPR.silver, th.grass ? 1.5 : 0]]
+    : [[SPR.fern, 4], [SPR.hedgeFern, 3.5], [SPR.bamboo, 1.6], [SPR.rhodo, 1.1], [SPR.silver, th.grass ? 2 : 0.4], [SPR.grass, 1], [SPR.rock, th.rocks ? 0.8 : 0.3]]).filter(e => e[0]);   // 沒有美術圖的那幾種拿掉
+  // 照海拔帶的招牌植物（2026-12-08 主人同意；只有美術圖，沒有圖就不放）：
+  //   郊山（HILL_ALT 公尺以下、不是下面三種）：姑婆芋、筆筒樹；火山草原（theme.grass，不是高山）：草丘，會冒煙的山（theme.steam）再加硫磺岩；
+  //   霧林（theme.bigtree）：長苔倒木、樹樁；高山（theme.alpine）：玉山圓柏、白木林
+  const zone = al ? 'alpine' : th.bigtree ? 'cloud' : th.grass ? 'meadow' : ((M && M.alt) || 0) < HILL_ALT ? 'hill' : '';
+  const zs = [], zw = [], zt = [], zAdd = (list, id, h, w) => { const sp = artOr(id, h, null); if (sp) list.push([sp, w]); };
+  if (zone === 'hill') { zAdd(zs, 'bush_taro', SCALE.taro, 2.2); zAdd(zt, 'tree_cyathea', SCALE.cyathea, 1.6); }
+  if (zone === 'meadow') { zAdd(zs, 'grass_mound', SCALE.mound, 2.5); if (th.steam) zAdd(zs, 'rock_sulfur', SCALE.sulfur, 1.2); }
+  if (zone === 'cloud') { zAdd(zw, 'log_moss', SCALE.mosslog, 1.1); zAdd(zs, 'stump_moss', SCALE.stump, 1.1); }
+  if (zone === 'alpine') { zAdd(zt, 'tree_juniper', SCALE.juniper, 1.2); zAdd(zt, 'tree_snag', SCALE.snag, 0.7); }
+  if (zs.length || zw.length) smallTab = mkTab(smallL.concat(zs, zw));   // zw：橫著很寬的（倒木），不排進貼著步道的植物牆，才不會壓到路
+  hedgeTab = mkTab(hedgeL.concat(zs));   // 招牌的矮植物也排進貼著步道的那道植物牆，走過去才看得到
   const paintedPine =!!ART.get('tree_pine') && !ART.get('tree_broad');   // 手繪松樹旁邊放太多卡通圓樹會很不搭
   a.push([SPR.conifer, al ? 3 : (paintedPine ? 3 : 1.6)], [SPR.broad, al ? 0.01 : (paintedPine ? 0.5 : 2.4)]);
   if (SPR.bigtree) a.push([SPR.bigtree, 0.5]);
   if (SPR.sakura) a.push([SPR.sakura, 1.3]);
+  zt.forEach(e => a.push(e));
   treeTab = mkTab(a);
 }
 
@@ -1228,12 +1245,12 @@ const LANDMARK = {
 // 鐵鍊（只是看得到，走法照舊；2026-12-08 主人同意）：只放在真實路線有鐵鍊的路段，從那個地標一路到山頂。查證（2026-12-08）：
 //   玉山主峰：風口（主北叉路）到山頂沿路有鐵鍊和柱子（玉山國家公園管理處維護紀錄）；玉山東峰：最後的岩溝、碎石坡扶著鐵鍊登頂（山友紀錄）。
 //   合歡西峰：稜線上查不到固定繩索（拉繩在往華岡下切的路，不在遊戲路線上），不放
-// 美術圖（chain_post、rope_post、rope_bar）還沒畫：先用程式畫鐵柱和兩柱之間垂下來的鍊子，圖到了再換
+// 鐵柱用美術圖 chain_post（沒有圖時程式畫）；兩柱之間垂下來的鍊子是程式畫的。rope_post、rope_bar（拉繩的木樁和繩子）已經轉檔放著：遊戲路線上還沒有查證過的拉繩路段，沒用到
 const CHAIN = { yushan:{ from:'風口', side:1 }, yushan_east:{ from:'東峰岩溝', side:-1 } };
 const CHAIN_LOOK = { h:1, sag:0.22, gap:2, j:40, w:0.05, pw:0.055, post:'#4a4d54', lit:'#b4b8c0', link:'#4f5259', hi:'#c3c7cf' };   // 柱高、鍊子中間垂多少（公尺）、每幾段一根柱子、幾段以內畫
 let chainFrom = null, chainSide = 1;
 function chainOn(i){ return chainFrom != null && i * SEG >= chainFrom && endK(i) <= 0; }
-function drawChain(i, j, fade){
+function drawChain(i, j, fade, fq){
   const L = CHAIN_LOOK; if (i % L.gap) return;
   const A = fade * farA(j, L.j, 8), side = chainSide; if (A < 0.01) return;
   const pt = (t, up) => { const x = t * L.gap, k = Math.min(Math.floor(x), L.gap - 1), f = x - k, ii = i + k; proj(j + k, f, false); return [gx + side * lerp(railD(ii), railD(ii + 1), f) * gs, gy - (lerp(terrH(ii, side, railD(ii)), terrH(ii + 1, side, railD(ii + 1)), f) + up) * gs, gs]; };
@@ -1246,6 +1263,7 @@ function drawChain(i, j, fade){
     }
   }
   const a = pt(0, 0), pw = Math.max(1, L.pw * a[2]), top = a[1] - (L.h + 0.06) * a[2];
+  if (SPR.chainPost) { drawSpr(SPR.chainPost[0], a[0], a[1], a[2], fq, 0.5 * farA(j, 24, 6), A); ctx.globalAlpha = fade; return; }
   ctx.globalAlpha = A; ctx.fillStyle = L.post; ctx.fillRect(a[0] - pw, top, pw * 2, a[1] - top);
   ctx.fillStyle = L.lit; ctx.fillRect(a[0], top, pw * 0.8, a[1] - top);   // 光從右上：柱子朝右那半邊受光
   ctx.globalAlpha = fade;
@@ -4475,7 +4493,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const m = 0.9 + 0.25 * Hh(i, 234), P = seatAt(i, side, xo, sp.w * m * 0.5), ta = clamp((sp.hm * m * gs - P.y) / (90 * U), 0, 1);
       if (ta > 0.01) drawSpr(sp, P.x, P.y, gs * m, fq, farA(j, 50, 8), hA * ta);
     }
-    if (chainOn(i)) drawChain(i, j, fade);
+    if (chainOn(i)) drawChain(i, j, fade, fq);
     if (farA(j, RAIL_J, 10) > 0 && railOn(i)) drawRail(i, j, fi, fade, fq, G3 && g3RailOk());   // 欄杆有一公尺多高：這段地面在畫面下面時欄杆可能還看得到，照畫（畫面外判斷在 drawRail 裡）
     // 路緣的草叢／蕨類：故意往路面內側蓋過路緣 15～25% 的寬度，路邊才不會是一條筆直的線
     const eA = cleared(i, 0) && z0 > total ? 0 : fade * farA(j, EDGE_J, 8);   // 路緣草叢：最遠 8 段慢慢淡入；山頂再過去沒有
