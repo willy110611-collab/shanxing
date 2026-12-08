@@ -711,3 +711,41 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `gearme_hat_old` `gearme_hat_wool` `gearme_hat_wind` | 帽子那一塊：原本的寬邊帽／毛帽／防風保暖帽 |
 | `gearme_pack_old` `gearme_pack_light` `gearme_pack_frame` | 背包那一塊：原本的背包／輕量背包／透氣背架背包 |
 | `gearme_pole_old` `gearme_pole_alu` `gearme_pole_carbon` | 登山杖那一塊：原本的／鋁合金／碳纖維 |
+
+## 第 29 批：登山畫面底部「每日」按鈕（放進 `06.介面`，1:1、洋紅底）
+
+2026-12-08 登山畫面底部選單加了「每日」。主人說程式畫的圖示跟其他按鈕風格不符；這張到了自動換上，還沒到之前先用 `badge_quest`（任務獎章）代替。
+做法：一張一個對話，附上 `icon_bag` 原圖，貼下面這句英文。
+
+| 檔名 | 比例 | 內容 |
+|---|---|---|
+| `icon_daily` | 1:1 | 洋紅底。附 icon_bag 原圖。Keep the exact same round copper badge, lighting, ink outline and painting style as the attached icon. Replace only the backpack with a small paper daily checklist pinned to a wooden clipboard, three short lines with a green check mark on the top one, and a tiny mountain doodle in the corner. Solid magenta (#FF00FF) background outside the badge. |
+
+## 第 30 批：第二輪改善（2026-12-08 主人同意；詳細提示詞在 `_交付/第二輪改善_2026-12-08/Gemini繪圖包.md`）
+
+一張一個對話，附圖照繪圖包寫的。檔名在這裡登記，art/process.ps1 才認得。
+
+| 檔名 | 放哪裡 | 內容 |
+|---|---|---|
+| `hk_stairs_1` `hk_stairs_2` `hk_stairs_3` `hk_stairs_4` `hk_stairs_5` | `_src_stairs10`（由 `node art/stairs10.js` 十張拼成 `hiker_stairs10`，放 `01.風格`） | 爬階梯左腳上一階五個姿勢：腳往前伸 → 踩上上一階 → 身體前傾 → 撐到一半 → 快撐直。只畫登山客，洋紅底 |
+| `hk_stairs_6` `hk_stairs_7` `hk_stairs_8` `hk_stairs_9` `hk_stairs_10` | `_src_stairs10`（同上） | 第 1～5 張的右腳版，一張對一張（主人 2026-12-08 決定請 Gemini 畫右腳，不用左右翻轉）。十張要先對齊成一樣大（同一個畫布、頭頂和中心線一致）再放進來 |
+| `bush_taro` `tree_cyathea` | `02.素材` | 郊山：姑婆芋、筆筒樹 |
+| `grass_mound` `rock_sulfur` | `02.素材` | 火山草原：草丘、硫磺黃色岩石 |
+| `log_moss` `stump_moss` | `02.素材` | 霧林：長苔的倒木、樹樁 |
+| `tree_juniper` `tree_snag` | `02.素材` | 高山：玉山圓柏、白木林 |
+| `rope_post` `chain_post` `rope_bar` | `02.素材` | 拉繩、鐵鍊路段的木樁和繩子（rope_bar 可做可不做） |
+
+## 第 31 批：新的地形跨越（2026-12-08 主人同意九種分三批做；放進 `02.素材`，一張一個對話）
+
+查證和主人的決定：只放在真實路線查得到的路段；倒木橫路放寬成「這種森林真的常見就可以放」；石瀑做成一塊一塊踩上去的溫和版；太平山吊橋照完整的見晴懷古步道放。
+
+| 檔名 | 比例 | 用在哪 |
+|---|---|---|
+| `ground_rail` | 1:1 | 舊鐵道枕木路（太平山見晴懷古步道）：俯視的枕木鐵軌路面，鐵軌由下往上 |
+| `rail_axle` `rail_broken` | 1:1／16:9，洋紅底 | 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道 |
+| `ridge_rock` | 1:1，洋紅底 | 稜線步道：稜線上的岩石 |
+| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 是從旁邊看的角度，遊戲是從背後往前看，還沒用到（原圖留在 art/raw，沒轉進遊戲） |
+| `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭。`stream_bridge` 是整座橋的圖，放在路上跟路的透視對不起來，橋面改用 `ground_bridge`，還沒用到（原圖留在 art/raw，沒轉進遊戲） |
+| `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
+| `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
+| `ground_susp` `susp_tower` | 1:1／9:16 洋紅底 | 吊橋（太平山）：橋面、橋頭柱 |

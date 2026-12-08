@@ -121,6 +121,9 @@
     gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(g, t + 0.005); gn.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     o.connect(gn); gn.connect(master); o.start(t); o.stop(t + dur + 0.05);
   }
+  // 小實驗（只有測試網址 ?lab=1 才用，玩家平常聽不到）：腳步聲對準每一步（合成音：石階硬、木棧道悶、雪地沙沙、土路軟）、偶爾幾聲鳥叫
+  A.labStep = mat => { if (!A.on) return; if (mat === 'stairs') noiseBurst(0.06, 1800, 1.2, 0.16); else if (mat === 'wood') noiseBurst(0.09, 420, 2, 0.22); else if (mat === 'snow') noiseBurst(0.12, 900, 0.6, 0.12); else noiseBurst(0.08, 700, 0.8, 0.14); };
+  A.labBird = () => { if (!A.on) return; const f = 2600 + Math.random() * 1400, n = 2 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) tone(f * (1 + 0.12 * (i % 2)), 0.09, 0.035, i * 0.13); };
   A.pop     = () => play('sfx_pop', { g:0.5 }) || tone(700, 0.12, 0.08, 0, 'triangle');
   A.sparkle = () => play('sfx_sparkle', { g:0.6 }) || [1318,1568,2093].forEach((f,i) => tone(f, 0.25, 0.05, i*0.06));
   A.chime   = () => play('sfx_chime', { g:0.55, dur:3 }) || [784,988,1175,1568].forEach((f,i) => tone(f, 0.9, 0.06, i*0.12));

@@ -59,7 +59,7 @@ Get-ChildItem $raw -File -Recurse | Where-Object { $_.Extension -match '^\.(png|
     # 透明圖存 WebP（同畫質比 png 小十倍左右）
     $out = Join-Path $here "$name.webp"; $tmp = Join-Path $tmpDir "$name.webp"
     # 寵物（含第一批 shiba_walk）的舊四格走路圖只剩世界地圖和備用：寵物在畫面上不到 60 像素高，800 寬（每格 200）就夠
-    $max = if ($name -match '^hiker_.*walk$') { 1600 } elseif ($name -match '_walk$') { 800 } elseif ($name -match '^frame_') { 1080 } else { 720 }
+    $max = if ($name -match '^hiker_.*walk$') { 1600 } elseif ($name -match '_walk$') { 800 } elseif ($name -match '^frame_') { 1080 } elseif ($name -match '^(boulder_[abc]|stream_rocks|rail_axle|rail_broken|ridge_rock)$') { 400 } elseif ($name -match '^(log_cross2?|susp_tower)$') { 480 } else { 720 }   # 路旁一公尺上下的石頭、輪軸在畫面上最多三百像素：400 就夠；倒木、吊橋橋塔 480（登山畫面的圖全部一起解開，記憶體快到上限）
     # 去洋紅底：art\despill.js 在原圖尺寸把邊緣的洋紅混色解開（變透明＋換回圖的顏色）、透明處填圖的顏色，再縮圖存 webp
     # 遊戲載入時不再處理，所以洋紅一定要在這裡清乾淨（tools\artscan.js 會檢查）
     if ($name -like 'gearme_*') {
