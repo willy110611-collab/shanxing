@@ -377,6 +377,26 @@ function trunkSpr(hm){
 // 路面／草地貼圖（俯視、可無縫拼接）：m 是一張圖代表幾公尺
 const TRAIL_TEX = { dirt:'ground_dirt', stairs:'ground_stone', scree:'ground_scree' };
 let TEX = {};
+// 木棧道的木板路面（給立體地面用）：一張可以直向無縫重複的圖，PLANK_N 片木板，每片深淺不一、幾條木紋、板縫一條暗線加一條受光的板邊（顏色跟舊畫法一樣）
+const PLANK_N = 16, PLANK_PX = 256, PLANK_COL = '#c2925e';
+function plankTex(){
+  if (!ctx) return null;
+  const T = keep('texp:plank', function(){
+    if (!patOK()) return null;
+    const m = RW * 2, w = PLANK_PX, ph = w * SEG / PLANKS / m, h = Math.round(ph * PLANK_N), c = mk(w, h), g = c.getContext('2d'), lw = Math.max(1, ph * 0.05);
+    g.fillStyle = PLANK_COL; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < PLANK_N; k++) {
+      const y0 = k * h / PLANK_N, y1 = (k + 1) * h / PLANK_N, v = Hh(k, 162) - 0.5, a = Math.abs(v) * WOOD_VAR * (v > 0 ? 0.55 : 1);
+      g.fillStyle = v > 0 ? 'rgba(255,226,170,' + a + ')' : 'rgba(60,36,22,' + a + ')'; g.fillRect(0, y0, w, y1 - y0);
+      g.strokeStyle = 'rgba(70,44,28,0.16)'; g.lineWidth = 1; g.beginPath();
+      for (let q = 0; q < 4; q++) { const x = Hh(k, 170 + q) * w, y = lerp(y0, y1, 0.2 + 0.6 * Hh(k, 174 + q)), L = (0.25 + 0.3 * Hh(k, 178 + q)) * w * 0.4; g.moveTo(x, y); g.lineTo(x + L, y); g.moveTo(x - w, y); g.lineTo(x + L - w, y); }
+      g.stroke();
+      g.fillStyle = 'rgba(52,34,24,0.55)'; g.fillRect(0, y0, w, lw); g.fillStyle = 'rgba(255,236,196,0.35)'; g.fillRect(0, y0 + lw, w, lw * 0.6);
+    }
+    return { w:w, c:c, lv:{} };
+  });
+  return T ? { T:T, w:T.w, m:RW * 2, c:T.c, lv:T.lv } : null;
+}
 function mkTex(id, m){
   if (!ctx) return null;
   const T = keep('tex:' + id, function(){ const c = ART.crop(id); if (!c) return null; return patOK() ? { w:c.width, c:c, lv:{} } : null; });
@@ -561,6 +581,7 @@ function buildTex(){
     grass:varyTex('grass', grassTex(), false), snow:TH.snow ? varyTex('snow', mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512), true) : mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512),   // 會下雪的山雪地也打散（只有那幾座做，省記憶體）   // 雪地那張上下左右接不起來（每 2.6 公尺一條明暗分界），鏡射拼成無縫的一組
     steps:tr === 'stairs' ? null : mkTex('ground_steps', RW * 2),   // 土路、碎石路偶爾一小段很陡的階梯：木頭階梯（石階步道照舊用石板）
     moss:tr === 'stairs' && !TH.alpine ? mirTex('ground_stone_moss', RW * 4.4, [0, 0, 1, 1], true, true, 512) : null,   // 鏡射拼成的一組 5.7 公尺寬：一半就比路寬，鏡射的對稱軸不會落在踏面中間   // 森林裡的石階：踏面一階石板、一階苔蘚石塊，才不會每階都同一種鋪面
+    plank:tr === 'wood' ? plankTex() : null,   // 木棧道沒有路面圖（舊畫法是程式一片一片畫木板）：立體地面用的木板路面，程式畫成一張
     riser:rs ? (rs.r ? mirTex(rs.id, rs.m, rs.r, true, false, 640) : mkTex(rs.id, rs.m)) : null };
   if (TEX.riser) { TEX.riser.rows = rs.rows; TEX.riser.hx = rs.hx || 1; }   // hx：橫向拉長幾倍（木頭橫木左右鏡射拼成的圖，拉長後一階只露出其中一半，看不出左右對稱）
   RSH = roadShade();
@@ -1821,7 +1842,7 @@ function drawFG(t){
 // 立體地面（方案 B）：地面（路、階梯、兩側山坡）改成一整片真正的 3D 網格，植物、人物、天空照舊。要顯示卡（WebGL）：退回 Canvas 2D 的手機照舊畫
 // 每座山都用立體地面（2026-12-08 主人決定：其他 13 座也換過來）。G3D_OFF：先退回舊畫法的山（換過去有問題、還沒修好的才放，平常是空的）。舊畫法留著給沒有 WebGL 的裝置
 // 測試用網址（玩家看不到）：?g3d=0 全部用舊的地面
-const G3D_OFF = ['matcha', 'alishan', 'taiping'];   // 木棧道的山：立體地面還不會畫木棧道（沒有木板路面），換過去地面會整個不見，先留在舊畫法
+const G3D_OFF = [];
 const G3D_P = /[?&]g3d=0(&|$)/.test(location.search) ? '0' : '', g3Id = id => G3D_P !== '0' && G3D_OFF.indexOf(id) < 0;
 function g3Mt(){ return !!M && g3Id(M.id); }   // 這座山是不是排定用立體地面（不管這台裝置畫不畫得出來）
 function g3On(){ return ctx && ctx.gpu && ctx.hasDepth && g3Mt(); }
@@ -3324,11 +3345,11 @@ function g3Seg(i){
 function g3Col(A, side, d){ let p = G3_NS, pd = 0, ph = 0; for (let q = 0; q < G3_NS; q++) { const c = G3_NS + side * (q + 1), cd = A[c * 2], ch = A[c * 2 + 1]; if (cd >= d) return cd > pd ? lerp(ph, ch, (d - pd) / (cd - pd)) : ch; pd = cd; ph = ch; p = c; } return ph; }
 function g3Ht(i, f, side, d){ return lerp(g3Col(g3Seg(i), side, d), g3Col(g3Seg(i + 1), side, d), f); }
 function meshGround(b){
-  const RT = snowAmt > 0.5 && TEX.snow ? TEX.snow : TEX.road, GT = TEX.grass;
+  const RD = TEX.road || TEX.plank, RT = snowAmt > 0.5 && TEX.snow ? TEX.snow : RD, GT = TEX.grass;   // 木棧道的山：路面是程式畫的木板
   if (!RT || !GT || !RT.c || !GT.c) return;
   if (G3C.id !== M.id) { G3C.id = M.id; G3C.m.clear(); }
   const V = G3M.v, I = G3M.idx, nSide = G3_NS, nc = G3_NC, off = offG, RZ = g3Riser();
-  const CR = RT === TEX.road && TEX.ct && TEX.ct.road[0] && TEX.ct.road[1] && TEX.ct.road[0].c && TEX.ct.road[1].c ? TEX.ct.road : null;   // 山腰步道的兩種路面（落葉土路、碎石路）；下雪蓋成雪地時不用
+  const CR = RT === RD && TEX.ct && TEX.ct.road[0] && TEX.ct.road[1] && TEX.ct.road[0].c && TEX.ct.road[1].c ? TEX.ct.road : null;   // 山腰步道的兩種路面（落葉土路、碎石路）；下雪蓋成雪地時不用
   let nv = 0, ni = 0, prev = -1;
   // rs：階梯立面那兩排（同一個遠近、上下兩個高度）：路面那幾點標成立面（整面暗），不用猜
   // 兩側地面的點不再跟著遠近收窄（以前照 gwAt 切）：gwAt 以外由 gl2d 著色器慢慢淡掉
