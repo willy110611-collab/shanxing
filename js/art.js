@@ -385,6 +385,8 @@ function load(){
   Promise.all([man, mp]).then(([list]) => {
     if (!Array.isArray(list) || !list.length) { finish(); return; }
     list.forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); items[id] = it; urls[id] = 'art/' + it.file + '?v=' + it.v; });   // v 是檔案內容指紋：圖換了網址才變，沒換的圖手機不用重新下載
+    // 讀取畫面的標題換成封面上的同一個標誌（title_logo），跟地圖左上角一致；沒有這張圖就照舊用字
+    if (urls.title_logo) { const t = document.querySelector('.ldTitle'); if (t) t.innerHTML = `<img src="${urls.title_logo}" alt="森呼吸">`; }
     // lazy：只在卡片上顯示的大插圖（奇遇、登頂），開遊戲時不下載，<img> 顯示時瀏覽器才去拿
     list.filter(it => it.lazy).forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); lib[id] = { img:null, w:0, h:0, frames:[], opaque:true, lazy:true }; });
     all = list.filter(it => !it.lazy).map(it => it.file.replace(/\.[a-z]+$/i, ''));

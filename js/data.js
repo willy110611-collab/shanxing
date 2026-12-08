@@ -867,9 +867,9 @@ SX.REGIONS = [
 // 三個原則：預設裝備（base:true）不會壞；裝備壞了只會變慢或等天亮；修理便宜。
 SX.gearOn = true;   // 總開關：關掉（false）遊戲就完全照沒有裝備系統時走
 SX.COIN = { NAME:'山幣', PER_KM:10, SUMMIT_PER_DIFF:30, DAILY:20, SIGNIN:20 };   // 怎麼賺山幣：每公里、登頂 × 難度、每日任務每個、簽到
-// RAIN_SLOW 雨天沒雨衣慢多少；REPAIR_RATE 修滿＝原價的幾成；HUT_MUL 在山屋修理打幾折（2026-12-03 主人決定：隨時能修、山屋八折）；FIRST_REPAIR 每天第一次修理打幾折；SELL_RATE 賣回幾成；
+// RAIN_SLOW 雨天沒雨衣慢多少；REPAIR_RATE 修滿＝原價的幾成；HUT_MUL 在山屋修理打幾折（2026-12-03 主人決定：隨時能修、山屋八折）；FIRST_REPAIR 每天第一次修理打幾折；SELL_RATE 賣回幾成；BUY_CONFIRM 多少山幣以上的裝備，買要按兩次確認；
 // LOW 耐久剩多少算「快壞了」；LAST 用到剩這麼多就不再掉（撐到這趟結束）；CAMP_MAX_M 頭燈沒電後最多再走多遠找地方紮營；HUT_NEAR_M 離山屋多近算在山屋；GIFT 送的那件雨衣
-SX.GEAR_RULE = { FULL:100, LAST:1, LOW:20, RAIN_SLOW:0.15, REPAIR_RATE:0.1, HUT_MUL:0.8, FIRST_REPAIR:0.5, SELL_RATE:0.5, CAMP_MAX_M:500, HUT_NEAR_M:150, GIFT:'rain_light' };
+SX.GEAR_RULE = { FULL:100, LAST:1, LOW:20, RAIN_SLOW:0.15, REPAIR_RATE:0.1, HUT_MUL:0.8, FIRST_REPAIR:0.5, SELL_RATE:0.5, BUY_CONFIRM:500, CAMP_MAX_M:500, HUT_NEAR_M:150, GIFT:'rain_light' };
 SX.GEAR_SLOTS = [ { id:'hat', name:'帽子' }, { id:'lamp', name:'頭燈' }, { id:'pack', name:'背包' }, { id:'rain', name:'雨衣' }, { id:'pole', name:'登山杖' }, { id:'extra', name:'冰爪' },
   { id:'tent', name:'帳篷', team:true }, { id:'stove', name:'爐具', team:true } ];   // team：隊伍裝備，一個人帶、同一趟的隊友都有效（各走各的，不用走在一起）
 // wear：耐久照什麼掉（km 走的公里、rainKm 雨中公里、snowKm 雪地公里、nightH 夜路小時）；life：從全新用到 0 可以撐多少（單位跟 wear 一樣）

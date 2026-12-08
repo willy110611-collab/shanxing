@@ -591,6 +591,7 @@ function drawPin(c, m, idx, x, y, ps, t, ox = 0, oy = 0){
   }
   c.restore();
   S.hits.push({ id, x0:x + Math.min(-12, ox + G.x0 - 4) * ps, x1:x + Math.max(cur ? 26 : 12, ox + G.x1) * ps, y0:y + (oy + G.y0) * ps, y1:y + 8 * ps, y });
+  if (cur) { const W = WALKER_BOX; S.hits.push({ id, x0:x + W.x0 * ps, x1:x + W.x1 * ps, y0:y + W.y0 * ps, y1:y + W.y1 * ps, y }); }   // 點「登山中」的小人也等於點這塊木牌
 }
 
 // ───────── 顯示層級：山脈牌／旗子／小圓點 ─────────

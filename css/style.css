@@ -59,8 +59,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .logo{padding:5px 16px 7px;display:flex;align-items:baseline;gap:6px}
 .logo span{font-size:26px;color:#fff7e4;letter-spacing:2px}
 .logo small{font-size:14px;color:#ffe3a8}
-.logo.artLogo{padding:0;background:none;border:0;box-shadow:none}
-.logo.artLogo img{height:54px;width:auto;display:block;filter:drop-shadow(0 2px 2px rgba(58,42,32,.35))}   /* 頂部只剩標題：比以前（46）大一點 */
+.logo.artLogo{padding:4px}
+.logo.artLogo img{height:50px;width:auto;display:block;border-radius:8px}   /* 標誌從封面裁下來（帶天空底），放在木框裡，跟封面、讀取畫面同一個 */
 /* 操作提示放在地圖最下面（海面上，不會蓋到山的木牌）；第一次摸地圖之後就收起來 */
 .mapHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:4;font-size:13px;color:#fff7e4;text-shadow:var(--txo);pointer-events:none;white-space:nowrap;transition:opacity .4s}
 .mapHint.off{opacity:0}
@@ -204,7 +204,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .gpsTag{position:absolute;right:12px;top:calc(124px + env(safe-area-inset-top));z-index:3;background:#fff1c0;color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:2px 10px;font-size:12px;display:none;box-shadow:0 2px 0 var(--ink)}
 .gpsTag.on{display:block}
 
-.dock{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;padding:7px}
+.dock{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:7px}
 .dbtn{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12.5px;padding:5px 0;border-radius:12px 14px 11px 15px/14px 11px 15px 12px;transition:transform .08s;color:#fff7e4;text-shadow:var(--txo)}
 .dbtn:active{transform:scale(.92);background:rgba(58,42,32,.25)}
 .dbtn.on{background:rgba(255,231,168,.35);box-shadow:inset 0 0 0 2px var(--ink)}
@@ -215,6 +215,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* 好友（登山畫面下方選單）：兩個登山客的頭（程式畫） */
 .i-friend{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 26'%3E%3Cpath d='M2.5 25c0-6 4-9 8.5-9s8.5 3 8.5 9z' fill='%239ac46a' stroke='%233a2a20' stroke-width='1.8' stroke-linejoin='round'/%3E%3Ccircle cx='11' cy='10.5' r='5' fill='%23f6cba6' stroke='%233a2a20' stroke-width='1.8'/%3E%3Cpath d='M5.5 9q5.5-6.5 11 0z' fill='%23f2c94c' stroke='%233a2a20' stroke-width='1.6' stroke-linejoin='round'/%3E%3Cpath d='M10.5 25c0-6.5 4.2-10 9-10s9 3.5 9 10z' fill='%235f9fd6' stroke='%233a2a20' stroke-width='1.8' stroke-linejoin='round'/%3E%3Ccircle cx='19.5' cy='9.5' r='5.5' fill='%23f6cba6' stroke='%233a2a20' stroke-width='1.8'/%3E%3Cpath d='M13.5 8q6-7.5 12 0z' fill='%23e88f6a' stroke='%233a2a20' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E")}
 .i-gear{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 26'%3E%3Cg stroke='%233a2a20' stroke-width='3.2' stroke-linecap='round'%3E%3Cpath d='M15 2v3M15 21v3M4 13h3M23 13h3M7 5l2 2M21 19l2 2M7 21l2-2M21 7l2-2'/%3E%3C/g%3E%3Ccircle cx='15' cy='13' r='8' fill='%23d8c3a0' stroke='%233a2a20' stroke-width='2'/%3E%3Ccircle cx='15' cy='13' r='3' fill='%23fff' stroke='%233a2a20' stroke-width='1.6'/%3E%3C/svg%3E")}
+.i-daily{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 26'%3E%3Crect x='5' y='4' width='20' height='20' rx='3' fill='%23fff7e4' stroke='%233a2a20' stroke-width='2'/%3E%3Cpath d='M5 10h20' stroke='%233a2a20' stroke-width='2'/%3E%3Cpath d='M10 2v5M20 2v5' stroke='%233a2a20' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M10.5 16.5l3 3 6-6' fill='none' stroke='%236e9b4a' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}   /* 登山畫面底部「每日」 */
 
 /* 長椅／觀景點浮動木牌 .tag：position:absolute 於 climb 畫面，用 left/top 定位於物件上方 */
 .tag{position:absolute;z-index:5;transform:translate(-50%,-100%);padding:6px 12px 7px;font-size:14px;color:#fff7e4;text-shadow:var(--txo);background:var(--woodBg);border:2.5px solid var(--ink);border-radius:var(--irrS);box-shadow:0 3px 0 var(--ink),0 6px 8px rgba(58,30,10,.3);animation:tagBob 1.8s ease-in-out infinite;white-space:nowrap}
@@ -224,7 +225,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 @keyframes tagBob{0%,100%{transform:translate(-50%,-100%)}50%{transform:translate(-50%,calc(-100% - 5px))}}   /* 用位移做上下浮動：改 margin 每格都要重排版面 */
 
 /* 休息抽屜 */
-#restSheet{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:8;padding:16px 14px 14px;transform:translateY(135%);transition:transform var(--t) var(--ease);
+#restSheet{position:absolute;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:8;padding:16px 14px 14px;transform:translateY(135%);transition:transform var(--t) var(--ease);
   background:var(--woodBg);border:2.5px solid var(--ink);border-radius:var(--irr);box-shadow:var(--woodSh);color:#fff7e4;text-shadow:var(--txo)}
 #restSheet.on{transform:none;transition:transform var(--t-sheet) var(--spring)}
 /* 好友視窗（登山畫面「好友」）：跟休息抽屜一樣從下面彈上來的木框，最高到畫面六成五，裡面的紙卡跟大廳好友分頁同一套（.setRow、.frRow）；
@@ -620,8 +621,7 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .tzTags small{font-size:12px;opacity:.7}
 .tzDesc{text-align:center;font-size:15px;line-height:1.6;padding:0 6px}
 .tzFirst{text-align:center;font-size:13px;margin-top:8px;opacity:.75}
-.tzBtns{margin-top:14px;align-items:stretch}
-.tzBtns #tzBack{flex:1;white-space:nowrap}
+.tzBtns{margin-top:14px;align-items:stretch;justify-content:space-between}
 .tzBtns .tzArr{flex:none}   /* 左右箭頭固定寬，不跟「回背包」平分（平分會把「回背包」擠到被切掉） */
 .tzArr{width:48px;padding:6px 0;font-size:24px;line-height:1}
 @media (prefers-reduced-motion:reduce){ .tzSheen,.tzWrap.inR,.tzWrap.inL{animation:none} .tzStage{transition:none} }
@@ -700,6 +700,7 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .loading.done{opacity:0;visibility:hidden;pointer-events:none}
 .ldBox{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(260px,70vw)}
 .ldTitle{font-size:40px;color:#5a3a22;letter-spacing:4px;text-shadow:0 2px 0 rgba(255,250,235,.8)}
+.ldTitle img{display:block;width:100%;height:auto;border-radius:16px;box-shadow:0 3px 8px rgba(58,42,32,.25)}
 .ldTitle small{display:block;text-align:center;font-size:18px;letter-spacing:8px;margin-top:2px}
 .ldBar{width:100%;height:12px;border:2.5px solid var(--ink);border-radius:999px;background:#fff7e4;overflow:hidden;box-shadow:inset 0 2px 3px rgba(0,0,0,.15)}
 .ldBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#8fcf6e,#c6e58f)}
@@ -974,3 +975,10 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .gearCoin{display:block;text-align:center}
 .gearCoin img{display:inline-block;vertical-align:-4px;margin-right:6px}
 .gearCoin b{margin-left:4px}
+/* 登頂卡片這類長卡片：按鈕黏在卡片底部，不用捲到最下面才看得到 */
+.mCard .mBtns.stick{position:sticky;bottom:-16px;z-index:3;margin-bottom:-8px;padding:8px 0 8px;filter:drop-shadow(0 -2px 6px rgba(58,42,32,.25))}
+.pkRec{font-style:normal;font-size:11px;margin-left:6px;padding:1px 6px;border-radius:8px;background:#f2c35a;color:var(--ink);vertical-align:2px}   /* 群峰卡片、找山：推薦的那一座 */
+#scrMap:has(#routeCard.on) #mapMenu{opacity:0;pointer-events:none}   /* 卡片打開時收起「選單」木牌，不壓到「出發登山」 */
+.summitBig>img{height:1.15em;width:auto;vertical-align:-3px;margin-right:4px}   /* 登頂卡片「山幣 +N」的小錢幣 */
+#scrClimb #restSheet #rsDown{position:absolute;right:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時想下山：木牌右上角，按兩次 */
+#restSheet h4{padding:0 64px}   /* 右上角留給「下山」 */

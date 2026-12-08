@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="icons/shiba-180.png">
 <link rel="icon" href="icons/shiba-192.png">
 <title>森呼吸</title>
-<link rel="stylesheet" href="css/fonts.css?v=162">
-<link rel="stylesheet" href="css/style.css?v=162">
+<link rel="stylesheet" href="css/fonts.css?v=163">
+<link rel="stylesheet" href="css/style.css?v=163">
 </head>
 <body>
 <div id="app">
@@ -57,6 +57,7 @@
     <button id="hudTog" class="hudTog" aria-label="收起畫面資訊"></button><button id="restBtn" class="cbtn sm restBtn">休息</button>
     <nav class="dock">
       <button class="dbtn" data-go="map"><i class="i-map"></i>地圖</button>
+      <button class="dbtn" data-go="daily"><i class="i-daily"></i>每日</button>
       <button class="dbtn" data-go="bag"><i class="i-bag"></i>背包</button>
       <button class="dbtn" data-go="album"><i class="i-photo"></i>相簿</button>
       <button class="dbtn" id="frBtn"><i class="i-friend"></i>好友</button>
@@ -69,7 +70,7 @@
       <div class="frBody" id="frBody"></div>
     </div>
     <div id="restSheet">
-      <h4 id="rsTitle">要休息一下嗎？</h4>
+      <h4 id="rsTitle">要休息一下嗎？</h4><button class="cbtn sm" id="rsDown">下山</button>
       <div class="rsBtns">
         <button class="cbtn" id="rsPhoto">拍風景照</button>
         <button class="cbtn" id="rsStone">疊石許願</button>
@@ -81,7 +82,7 @@
 
   <!-- 山友大廳 -->
   <section id="scrLobby" class="scr">
-    <header class="pTop"><button class="cbtn sm" data-go="map">← 地圖</button><b>山友大廳</b><span id="lbOnline" class="tiny"></span></header>
+    <header class="pTop"><button class="cbtn sm" data-back>← 返回</button><b>山友大廳</b><span id="lbOnline" class="tiny"></span></header>
     <div class="tabs"><button class="tab on" data-lt="plaza">廣場</button><button class="tab" data-lt="friends">好友</button><button class="tab" data-lt="me">我的帳號</button></div>
     <div class="pBody" id="lobbyBody"></div>
   </section>
@@ -105,24 +106,24 @@
   <input type="file" id="upFile" accept="image/*" hidden>
 </div>
 
-<script src="js/data.js?v=162"></script>
-<script src="js/motion.js?v=162"></script>
-<script src="js/audio.js?v=162"></script>
-<script src="js/clay.js?v=162"></script>
-<script src="js/artgroups.js?v=162"></script>
-<script src="js/art.js?v=162"></script>
-<script src="js/gl2d.js?v=162"></script>
-<script src="js/look.js?v=162"></script>
-<script src="js/trail.js?v=162"></script>
-<script src="js/full3d.js?v=162"></script>
-<script src="js/worldmap.js?v=162"></script>
-<script src="js/hud.js?v=162"></script>
-<script src="js/mtload.js?v=162"></script>
-<script src="js/game.js?v=162"></script>
-<script src="js/config.js?v=162"></script>
-<script src="js/plaza.js?v=162"></script>
-<script src="js/social.js?v=162"></script>
-<script src="js/maint.js?v=162"></script>
+<script src="js/data.js?v=163"></script>
+<script src="js/motion.js?v=163"></script>
+<script src="js/audio.js?v=163"></script>
+<script src="js/clay.js?v=163"></script>
+<script src="js/artgroups.js?v=163"></script>
+<script src="js/art.js?v=163"></script>
+<script src="js/gl2d.js?v=163"></script>
+<script src="js/look.js?v=163"></script>
+<script src="js/trail.js?v=163"></script>
+<script src="js/full3d.js?v=163"></script>
+<script src="js/worldmap.js?v=163"></script>
+<script src="js/hud.js?v=163"></script>
+<script src="js/mtload.js?v=163"></script>
+<script src="js/game.js?v=163"></script>
+<script src="js/config.js?v=163"></script>
+<script src="js/plaza.js?v=163"></script>
+<script src="js/social.js?v=163"></script>
+<script src="js/maint.js?v=163"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>

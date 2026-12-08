@@ -168,7 +168,7 @@
       <div class="mBtns"><button class="cbtn" id="nmNo">先不要</button><button class="cbtn go" id="nmOk">進入大廳</button></div>
       <p class="tiny">已經有帳號（換新手機）？用名字＋密碼登入：</p>
       ${loginHtml('0')}</div>`;
-    $('#nmNo').onclick = () => { if (A().pop) A().pop(); if (G().go) G().go('map'); };
+    $('#nmNo').onclick = () => { const b = document.querySelector('#scrLobby [data-back]'); if (b) b.click(); };   // 先不要＝回到剛剛的畫面（登山中就回步道）
     $('#nmOk').onclick = async () => {
       const v = $('#nmIn').value.trim(); if (!v) { toast('先取個暱稱吧'); return; }
       $('#nmOk').disabled = true;
@@ -1099,7 +1099,7 @@
   // 還沒有帳號的人要爬有名額的山：取個暱稱就好（跟大廳一樣的帳號）
   async function quickRegister(name){ return register(name); }
 
-  SX.social = { open, close, uploadPhoto, fillWall, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
+  SX.social = { open, close, frClose, uploadPhoto, fillWall, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    

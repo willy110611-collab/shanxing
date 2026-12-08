@@ -159,7 +159,7 @@
   }
   function goNow(name){
     if (name === screen) return;
-    if (name === 'album' || name === 'settings') prevScreen = screen;
+    if ((name === 'album' || name === 'settings' || name === 'lobby') && screen !== 'album' && screen !== 'settings' && screen !== 'lobby') prevScreen = screen;   // 從哪裡來回哪裡去：大廳、相簿、設定的「← 返回」回到登山畫面或地圖
     if (screen === 'map') { try { WM.stop(); } catch(e){} }
     if (screen === 'lobby' && SX.social) SX.social.close();
     ptrHold = false; keyHold = false;
@@ -177,6 +177,15 @@
     const g = e.target.closest('[data-go]'); if (g) { A.unlock(); A.pop(); if (g.dataset.go === 'bag') openBag(); else if (g.dataset.go === 'daily') openDaily(); else if (g.dataset.go === 'help') openHelp(); else if (g.dataset.go === 'guide') guideReplay(); else if (g.dataset.go === 'find') findMt(); else go(g.dataset.go); }
     const b = e.target.closest('[data-back]'); if (b) { A.pop(); go(prevScreen === 'climb' && !st ? 'map' : prevScreen); }
   });
+  // 關閉只有一種：左上「← 返回」。點視窗外面、手機（Android）的返回鍵都等於按它；要做決定的卡片沒有返回鍵，就不動。
+  // 沒有視窗時，返回鍵：收起路線卡 → 大廳、相簿、設定回上一個畫面 → 其他時候留在遊戲裡（不會一按就離開遊戲）
+  function backKey(){
+    if ($('#modal').classList.contains('on')) { const b = $('#mCard .mBack'); if (b) b.click(); return; }
+    if ($('#routeCard').classList.contains('on')) { hideRoute(); return; }
+    const sb = $('#scr' + screen[0].toUpperCase() + screen.slice(1) + ' [data-back]'); if (sb) sb.click();
+  }
+  $('#modal').addEventListener('click', e => { if (e.target === e.currentTarget) backKey(); });
+  if (history.pushState) { history.pushState({ sx:1 }, ''); addEventListener('popstate', () => { history.pushState({ sx:1 }, ''); backKey(); }); }
   // 手指一按下切畫面的按鈕就先開始解開那個畫面的圖（放開才切過去，多一點時間）
   document.addEventListener('pointerdown', e => {
     const g = e.target.closest && e.target.closest('[data-go],[data-back]'); if (!g) return;
@@ -190,11 +199,15 @@
   // 等視窗關掉、上一則提示收起來才一則一則跳出來，不會蓋住「你不在的時候」這類視窗的標題。
   // 已經跳出來的背景通知，碰到視窗打開（modal）就先收起來、排回最前面，視窗關掉再跳
   const noticeQ = [];
-  function notice(msg, ms = 2800){ noticeQ.push([msg, ms]); pumpNotice(); }
+  // mt：這則只跟某座山的步道有關（例如「✓ 到了石階平台」）：輪到它時人已經不在那座山的步道上，就不說了（過期的不說）
+  function notice(msg, ms = 2800, mt){ noticeQ.push([msg, ms, mt]); pumpNotice(); }
+  let badgeWait = null;   // 得到新徽章時正開著登頂卡、日記這類視窗：先等著，視窗關了再跳，不蓋住標題
   function pumpNotice(){
     if (showFollowLog()) return;   // 好友跟隨：「隊長帶你走了什麼」先看
     const L = $('#loading');
     const diary = screen === 'climb' && st && st.away;   // 「你不在的時候」日記等一下就會打開：等它看完
+    while (noticeQ.length && noticeQ[0][2] && !(screen === 'climb' && M && M.id === noticeQ[0][2])) noticeQ.shift();
+    if (badgeWait && !(L && !L.classList.contains('done')) && !$('#cover').classList.contains('on') && !diary && !$('#modal').classList.contains('on') && !$('#badgePop')) { const g = badgeWait; badgeWait = null; badgePop(g); return; }
     if (!noticeQ.length || (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || diary || $('#modal').classList.contains('on') || $('#badgePop') || $('#toast').classList.contains('on')) return;
     const n = noticeQ.shift(); toast(n[0], n[1]); bgNote = n;
   }
@@ -222,7 +235,8 @@
   document.addEventListener('pointerdown', e => { lastTap = { x: e.clientX, y: e.clientY }; }, { passive:true });
 
   // rise：奇遇、登頂、寶物這種卡片，由下面彈上來（一般視窗是放大跳出）
-  function modal(html, rise){ holdNotice(); const c = $('#mCard'); c.innerHTML = html; c.scrollTop = 0; c.classList.toggle('rise', !!rise); $('#modal').classList.add('on'); paused = true; if (rise) MO.rise(c); }
+  function modal(html, rise){ holdNotice(); if (SX.social && SX.social.frClose) SX.social.frClose();   // 好友視窗開著時跳出別的視窗（奇遇、拍立得、登頂）：先收起好友，不疊在一起
+ const c = $('#mCard'); c.innerHTML = html; c.scrollTop = 0; c.classList.toggle('rise', !!rise); $('#modal').classList.add('on'); paused = true; if (rise) MO.rise(c); }
   function closeModal(){ $('#modal').classList.remove('on'); paused = false; if (st && screen === 'climb') st.last = Date.now(); queueMicrotask(() => { followSwitch(); pumpNotice(); }); }   // 等這次點擊處理完（可能馬上又開下一個視窗）再看要不要跳排隊的通知
 
   // ───────── 天氣 ─────────
@@ -357,14 +371,14 @@
   mnBtn.addEventListener('click', () => { A.unlock(); A.pop(); menuSet(!mnMenu.classList.contains('open')); });
   mnShade.addEventListener('pointerdown', () => menuSet(false));
   mnList.addEventListener('click', e => { if (e.target.closest('[data-go]')) menuSet(false); });
-  // 我的位置（左下圓形木牌）：地圖滑過去拉近到正在爬的山；沒有就上次爬的山（存檔裡最後走過的那座）；都沒有就象山。只移鏡頭，不選山、不開卡片
+  // 我的位置（左下圓形木牌）：地圖滑過去拉近到正在爬的山，並打開那座山的卡片（一按就能「繼續爬」）；沒在爬就上次爬的山（存檔裡最後走過的那座）、都沒有就象山，只移鏡頭
   function myPlace(){
     const t = onTrail() || (SV.cur && SX.M[SV.cur] ? SV.cur : null); if (t) return t;
     let id = null, at = -1;
     for (const k in SV.prog) { const q = SV.prog[k]; if (SX.M[k] && q && (q.dist > 0 || q.fin) && q.last > at) { at = q.last; id = k; } }
     return id || 'xiangshan';
   }
-  $('#locBtn').addEventListener('click', () => { A.unlock(); A.pop(); menuSet(false); try { WM.locate(SX.groupOf(myPlace())); } catch(e){} });
+  $('#locBtn').addEventListener('click', () => { A.unlock(); A.pop(); menuSet(false); try { WM.locate(SX.groupOf(myPlace())); } catch(e){} const tr = onTrail(); if (tr) showRoute(tr); });
 
   const PET_NONE = { id:'', name:'自己走', desc:'一個人慢慢走，聽自己的腳步聲。', unlocked:true };
   const hasPet = p => !p.id || p.unlocked || SV.pets.includes(p.id);
@@ -379,7 +393,8 @@
     }[id || ''] || '';
     return SX.art.img(id ? 'pet_' + id + '_face' : 'face_happy', `<svg viewBox="0 0 52 52">${body}</svg>`);
   }
-  function showRoute(id){
+  // from：從哪裡打開的（例如找山清單），「← 返回」就回那裡；沒有就照舊（山群的山回山群卡片，其他收起卡片）
+  function showRoute(id, from){
     const m = SX.M[id]; if (!m) return;
     const p = SV.prog[id], done = SV.done[id] || 0, ok = unlocked(m);
     const going = p && p.dist > 0 && p.dist < m.dist && !p.fin;
@@ -424,11 +439,9 @@
     wxIcon($('#rcWx'), w.kind, w.time);
     if (!g) $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     if (g) $('#rcBack').onclick = e => { e.stopPropagation(); A.pop(); showGroup(g.id); };
+    if (from) { const b = $('#rcBack') || $('#rcX'); if (b) b.onclick = e => { e.stopPropagation(); A.pop(); from(); }; }
     // 下山要按兩次（第一次換成確認字樣），避免誤按
-    const dn = $('#rcDown'); if (dn) dn.onclick = e => { e.stopPropagation(); A.pop(); if (!dn.dataset.arm) { dn.dataset.arm = 1; dn.textContent = '再按一次確定下山（進度歸零）'; return; } goDown(id); unpark(); hideRoute();
-      // 下山插圖卡（scene_descend，還沒畫之前只有文字）
-      modal(`${SX.art.img('scene_descend', '', 'artImg summitArt')}<h3>下山了</h3><p class="summitBig">今天先走到這裡。山一直都在，下次從登山口再出發。</p><p class="summitBig">路上的寶物和照片，都收在背包和相簿裡。</p><div class="mBtns"><button class="cbtn go" id="dnOk">好</button></div>`);
-      $('#dnOk').onclick = () => { closeModal(); showRoute(id); }; };
+    const dn = $('#rcDown'); if (dn) dn.onclick = e => { e.stopPropagation(); A.pop(); if (!dn.dataset.arm) { dn.dataset.arm = 1; dn.textContent = '再按一次下山（歸零）'; return; } descend(id); };
     // 這張卡片的大綠鈕（cbtn go）只會出發去這張卡片的山（id）；回到另一座山用小按鈕、寫清楚山名（check 會檢查）
     // 鎖住的大綠鈕：不出發，搖一下並說原因
     const lk = $('#rcLock') || $('#rcNeed'); if (lk) lk.onclick = e => { e.stopPropagation(); MO.shake(lk); toast(ok ? `${permit.reason}（目前 ${permit.have} 人）` : '這座山還不能爬：' + lockText(m), 3000); };
@@ -497,13 +510,15 @@
   // 一座山的一列（山群卡片、找山清單共用）：名字、距離時間、爬到一半的進度、官方分級、登頂打勾／鎖頭／箭頭；where：多寫在哪一區（找山用）
   function peakRow(m, where){
     const p = SV.prog[m.id], d = SV.done[m.id], lk = !unlocked(m), f = p && !p.fin && p.dist > 0 ? p.dist / m.dist : 0, gr = SX.gradeOf(m.id);
-    return `<button class="pkRow paper${lk ? ' lk' : ''}" data-pk="${m.id}"><span class="pkN"><b>${m.name}</b><small>${where ? m.area + '・' : ''}${(m.dist / 1000).toFixed(1)} km・${fmtMin(m.recMin)}</small>${f ? `<span class="dyBar"><i style="width:${f * 100}%"></i></span>` : ''}</span>
+    return `<button class="pkRow paper${lk ? ' lk' : ''}" data-pk="${m.id}"><span class="pkN"><b>${m.name}${(recommendNext() || {}).id === m.id ? '<i class="pkRec">推薦</i>' : ''}</b><small>${where ? m.area + '・' : ''}${'★'.repeat(m.diff || 1)}・${(m.dist / 1000).toFixed(1)} km・${fmtMin(m.recMin)}</small>${f ? `<span class="dyBar"><i style="width:${f * 100}%"></i></span>` : ''}</span>
           ${gr ? gradeChip(gr) : ''}<span class="pkS">${d ? '<i class="pkOk">✓</i>' : lk ? SX.art.img('icon_lock', LOCK_SVG) : '<i class="pkGo">›</i>'}</span></button>`;
   }
   // 找山：跟山群卡片同一張木框卡片、同一種清單；上面一個搜尋框和四個篩選小標籤。點一座山：地圖飛過去、打開那座山的卡片
   const FIND_TABS = [['all', '全部'], ['open', '可以爬'], ['new', '還沒爬過'], ['done', '已登頂']];
   let findTab = 'all', findQ = '';
-  function findMt(){
+  // keep：從清單點進一座山再返回，篩選和打的字都留著；從選單重新打開，篩選回到「全部」
+  function findMt(keep){
+    if (!keep) findTab = 'all';
     const card = $('#routeCard');
     card.innerHTML = `<button class="cbtn sm cBack" id="rcX">← 返回</button>
       <div class="ic-h"><b>找山</b><span class="ic-alt">已登頂 ${SX.MOUNTAINS.filter(m => SV.done[m.id]).length}／${SX.MOUNTAINS.length}</span></div>
@@ -511,11 +526,11 @@
       <div class="findTabs">${FIND_TABS.map(([k, n]) => `<button class="chip${findTab === k ? ' on' : ''}" data-ft="${k}">${n}</button>`).join('')}</div>
       <div class="pkList" id="fdList"></div>`;
     const list = () => {
-      const q = findQ.trim(), L = SX.MOUNTAINS.filter(m => (!q || m.name.includes(q) || m.area.includes(q))
+      const q = findQ.trim(), L = SX.MOUNTAINS.filter(m => (!q || m.name.includes(q) || m.area.includes(q) || ((SX.GROUP[SX.groupOf(m.id)] || {}).full || '').includes(q))
         && (findTab === 'all' || (findTab === 'open' ? unlocked(m) : findTab === 'new' ? !SV.done[m.id] : !!SV.done[m.id])))
-        .slice().sort((a, b) => a.recMin - b.recMin);
+        .slice().sort((a, b) => (unlocked(b) - unlocked(a)) || a.recMin - b.recMin);   // 能爬的排前面，第一筆不會是鎖住的山
       $('#fdList').innerHTML = L.length ? L.map(m => peakRow(m, true)).join('') : '<p class="rc-feat">沒有找到符合的山</p>';
-      $$('#fdList [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); if (SX.worldmap && SX.worldmap.focus) SX.worldmap.focus(b.dataset.pk); showRoute(b.dataset.pk); });
+      $$('#fdList [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); if (SX.worldmap && SX.worldmap.focus) SX.worldmap.focus(b.dataset.pk); showRoute(b.dataset.pk, () => findMt(true)); });
     };
     card.classList.add('on'); card.scrollTop = 0; list();
     $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
@@ -538,8 +553,8 @@
     $$('#routeCard [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); showRoute(b.dataset.pk); });
   }
   function openPets(backId){
-    const list = [PET_NONE].concat(SX.PETS);
-    modal(`<h3>要帶誰一起走？</h3><div class="petPick">${list.map(p => `<button class="pet${(SV.pet || '') === p.id ? ' on' : ''}" data-pet="${p.id}"${hasPet(p) ? '' : ' style="filter:grayscale(1);opacity:.55"'}>${petSvg(p.id)}${p.name}</button>`).join('')}</div>
+    const list = [PET_NONE].concat(SX.PETS), orig = SV.pet || null;
+    modal(`<button class="cbtn sm mBack" id="petX">← 返回</button><h3>要帶誰一起走？</h3><div class="petPick">${list.map(p => `<button class="pet${(SV.pet || '') === p.id ? ' on' : ''}" data-pet="${p.id}"${hasPet(p) ? '' : ' style="filter:grayscale(1);opacity:.55"'}>${petSvg(p.id)}${p.name}</button>`).join('')}</div>
       <p class="summitBig" id="petMsg" style="margin-top:12px">${(list.find(p => p.id === (SV.pet || '')) || PET_NONE).desc}</p>
       <div class="mBtns"><button class="cbtn go" id="petOk">決定了</button></div>`);
     $$('#mCard .pet').forEach(b => b.onclick = () => {
@@ -549,7 +564,9 @@
       const apply = () => { SV.pet = p.id || null; save(); artRefresh(); $$('#mCard .pet').forEach(x => x.classList.toggle('on', x === b)); $('#petMsg').textContent = p.desc; };
       if (screen === 'climb' && p.id) SX.art.prefetch('climb', artOpts('climb', p.id), true).then(apply); else apply();
     });
-    $('#petOk').onclick = () => { A.pop(); closeModal(); if (backId && screen === 'map') showRoute(backId); };
+    const done = () => { closeModal(); if (backId && screen === 'map') showRoute(backId); };
+    $('#petOk').onclick = () => { A.pop(); done(); };
+    $('#petX').onclick = () => { A.pop(); if ((SV.pet || null) !== orig) { SV.pet = orig; save(); artRefresh(); } done(); };   // 返回＝不換，回到原本的夥伴
   }
 
   // ───────── 登山 ─────────
@@ -835,7 +852,7 @@
     const got = [];
     if (g.m % 500) { takePhoto(g.m, true, g.name); got.push('明信片收進相簿'); }   // 500 公尺點本來就會拍一張
     const tr = segRoll(M.id); if (tr) { gainTreasure(tr, 'quiet'); got.push(`撿到「${tr.name}」`); }
-    notice(`✓ 到了${g.name}${got.length ? '・' + got.join('・') : ''}`, 3400);
+    notice(`✓ 到了${g.name}${got.length ? '・' + got.join('・') : ''}`, 3400, M.id);
     say(pick(SX.LINES.seg)); A.chime();
     segEl.textContent = `✓ 到了：${g.name}`; segEl.classList.add('on', 'done'); segDoneT = 3;
     save();
@@ -920,9 +937,16 @@
     $('#restSheet').classList.add('on');
     save(); checkQuests();
   }
+  // 下山：路線卡、登山畫面休息木牌都走這裡。插圖卡（scene_descend，還沒畫之前只有文字）按「好」回到地圖上這座山的卡片
+  function descend(id){
+    goDown(id); unpark(); hideRoute(); $('#restSheet').classList.remove('on');
+    modal(`${SX.art.img('scene_descend', '', 'artImg summitArt')}<h3>下山了</h3><p class="summitBig">今天先走到這裡。山一直都在，下次從登山口再出發。</p><p class="summitBig">路上的寶物和照片，都收在背包和相簿裡。</p><div class="mBtns"><button class="cbtn go" id="dnOk">好</button></div>`);
+    $('#dnOk').onclick = () => { A.pop(); closeModal(); const end = () => { if (M && M.id === id && st && st !== SV.prog[id]) st = null; showRoute(id); }; if (screen === 'map') end(); else go('map', end); };   // 下山的那座不再是「登山中」：返回鍵不會回到它的步道
+  }
+  $('#rsDown').onclick = () => { if (!st || !M) return; A.pop(); const b = $('#rsDown'); if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = '確定？'; return; } delete b.dataset.arm; b.textContent = '下山'; descend(M.id); };
   // 主動休息：在路邊坐下來（不用走到長椅），一樣打開休息木牌、慢慢回體力和體溫，按「出發」繼續走
   $('#restBtn').onclick = () => { if (!st || st.rest || st.sleep || arrived) return; A.unlock(); A.pop(); st.stopAt = null; st.restType = 'trail'; st.rest = true; onRest(); };
-  $('#rsGo').onclick = () => { if (!st) return; A.pop(); st.rest = false; $('#restSheet').classList.remove('on'); say('出發囉！'); };
+  $('#rsGo').onclick = () => { if (!st) return; A.pop(); const d = $('#rsDown'); delete d.dataset.arm; d.textContent = '下山'; st.rest = false; $('#restSheet').classList.remove('on'); say('出發囉！'); };
   $('#rsPhoto').onclick = () => { if (st && M) takePhoto(st.dist, false, st.restType === 'view' ? '觀景台' : '休息時光'); };
   $('#rsStone').onclick = () => { if (st && M) { A.pop(); stoneGame(); } };
   $('#rsUp').onclick = e => { if (st && M) { A.pop(); pickUpload(M.id, st.dist, e.currentTarget); } };
@@ -1263,8 +1287,8 @@
       SC.addCairn(m, side); (SV.cairns[M.id] = SV.cairns[M.id] || []).push({ m, side });
       SV.stats.cairns++; daily('cairn'); save(); A.chime();
       const r = $('#app').getBoundingClientRect(); MO.sparks(r.left + r.width / 2, r.top + r.height * 0.4, 18);
-      modal(`<h3>石頭疊好了</h3>${noteHtml(wish, `— 你在${M.name}留下的願望`)}
-        <p class="summitBig">步道旁多了一座你的小石堆。</p><div class="mBtns"><button class="cbtn go" id="sgOk">好</button></div>`);
+      modal(`<button class="cbtn sm mBack" id="sgOk">← 返回</button><h3>石頭疊好了</h3>${noteHtml(wish, `— 你在${M.name}留下的願望`)}
+        <p class="summitBig">步道旁多了一座你的小石堆。</p>`);
       $('#sgOk').onclick = () => { A.pop(); closeModal(); checkQuests(); };
     }
     function tick(now){
@@ -1363,7 +1387,7 @@
     });
     $$('#mCard [data-title]').forEach(b => b.onclick = () => { A.pop(); SV.title = b.dataset.title; save(); $$('#mCard [data-title]').forEach(k => { k.style.background = k === b ? '#ffe08a' : ''; }); });
     $('#bagOk').onclick = () => { A.pop(); closeModal(); };
-    if ($('#bagGear')) $('#bagGear').onclick = () => { A.pop(); openGear(); };
+    if ($('#bagGear')) $('#bagGear').onclick = () => { A.pop(); gearFrom = null; openGear(); };
     if (typeof back === 'number') $('#mCard').scrollTop = back;
     else MO.stagger($('#mCard'), '.bag .slot');
     if (from) MO.flip($(`#mCard [data-tr="${from.id}"]`), from.rect, { lift:true });
@@ -1384,6 +1408,7 @@
     const id = s => { const it = SX.gearWorn(g, s), n = it ? it.id.replace(/^[a-z]+_/, '') : 'old'; return SX.art.has(`gearme_${s}_${n}`) ? `gearme_${s}_${n}` : `gearme_${s}_old`; };
     return `<span class="gearLay">${['gearme_rest', ...GEAR_DOLL.map(id)].map(x => SX.art.img(x, '')).join('')}</span>`;
   }
+  let gearFrom = null;   // 從哪裡打開裝備欄：出發前檢查打開的，返回就回檢查卡；其他回背包
   function openGear(keep){
     const g = SX.gearSave(), R = SX.GEAR_RULE, day = SX.twDay(), tr = onTrail(), hut = tr ? SX.hutAt(SX.M[tr], P(tr).dist) : null, lock = !!tr && !hut, N = SX.COIN.NAME, coin = Math.floor(SV.coin || 0);
     const num = n => n.toLocaleString('en-US'), dis = x => x ? ' disabled' : '', items = s => SX.GEAR.filter(x => x.slot === s);
@@ -1412,10 +1437,10 @@
       ${all.cost > 0 ? `<div class="mBtns" style="margin-top:8px"><button class="cbtn" id="grAll">全部修好 ${num(all.cost)}</button></div>` : ''}`);
     if (typeof keep === 'number') $('#mCard').scrollTop = keep;
     const redo = () => openGear($('#mCard').scrollTop), again = () => { save(); gearBadge(); redo(); }, pay = n => { if ((SV.coin || 0) < n) { toast(`${N}不夠，再多走一點路吧`); return false; } SV.coin -= n; return true; };
-    $('#grX').onclick = () => { A.pop(); openBag(); };
+    $('#grX').onclick = () => { A.pop(); const f = gearFrom; gearFrom = null; if (f) f(); else openBag(); };
     $$('#mCard [data-slot]').forEach(b => b.onclick = () => { A.pop(); gearSel = b.dataset.slot; gearOpenId = null; redo(); });
     $$('#mCard [data-more]').forEach(b => b.onclick = () => { A.pop(); gearOpenId = gearOpenId === b.dataset.more ? null : b.dataset.more; redo(); });
-    $$('#mCard [data-buy]').forEach(b => b.onclick = () => { const it = SX.GEAR_BY[b.dataset.buy]; if (!pay(it.price)) return; A.sparkle(); g.own[it.id] = R.FULL; g.on[it.slot] = it.id; again(); });
+    $$('#mCard [data-buy]').forEach(b => b.onclick = () => { const it = SX.GEAR_BY[b.dataset.buy]; if (it.price >= SX.GEAR_RULE.BUY_CONFIRM && !b.dataset.arm) { A.pop(); b.dataset.arm = 1; b.textContent = '確定買？'; return; } if (!pay(it.price)) return; A.sparkle(); g.own[it.id] = R.FULL; g.on[it.slot] = it.id; again(); });
     $$('#mCard [data-on]').forEach(b => b.onclick = () => { const it = SX.GEAR_BY[b.dataset.on]; A.pop(); g.on[it.slot] = it.id; again(); });
     $$('#mCard [data-fix]').forEach(b => b.onclick = () => { const id = b.dataset.fix; if (!pay(SX.gearRepairCost(g, id, !!hut, day))) return; A.sparkle(); SX.gearRepair(g, id, day); again(); });
     $$('#mCard [data-sell]').forEach(b => b.onclick = () => { const it = SX.GEAR_BY[b.dataset.sell]; A.pop(); if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = '確定賣？'; return; } SV.coin = (SV.coin || 0) + SX.gearSellPrice(it.id); delete g.own[it.id]; if (g.on[it.slot] === it.id) delete g.on[it.slot]; gearOpenId = null; again(); });
@@ -1463,7 +1488,7 @@
       ${gearTeamHtml()}
       <div class="mBtns" style="margin-top:12px"><button class="cbtn" id="gcGear">看裝備</button><button class="cbtn go" id="gcGo">出發</button></div>`);
     $('#gcX').onclick = () => { A.pop(); closeModal(); };
-    $('#gcGear').onclick = () => { A.pop(); openGear(); };
+    $('#gcGear').onclick = () => { A.pop(); gearFrom = () => gearCheck(id); openGear(); };   // 看完裝備「← 返回」回到這張檢查卡
     gearTeamBind(() => gearCheck(id));
     $('#gcGo').onclick = () => { A.pop(); gearChecked = id; closeModal(); startClimb(id); };
   }
@@ -1479,7 +1504,7 @@
     const show = dir => {
       const tr = owned[i], log = SV.bagLog[tr.id], mt = log && log.mt && SX.M[log.mt];
       const fancy = tr.rarity !== '普通' && !calm, many = owned.length > 1;
-      modal(`<h3>${tr.name}</h3>
+      modal(`<button class="cbtn sm mBack" id="tzBack">← 返回</button><h3>${tr.name}</h3>
         <div class="tzWrap${dir ? (dir > 0 ? ' inR' : ' inL') : ''}" id="tzWrap">
           <div class="tzStage${fancy ? ' fancy' : ''}${tr.rarity === '傳說' ? ' leg' : ''}" id="tzStage">
             <div class="tzFrame ${RAR_CLS[tr.rarity] || ''}" style="${RAR_BG[tr.rarity] || ''}">${trSvg(tr)}${fancy ? '<i class="tzSheen"></i>' : ''}</div>
@@ -1488,7 +1513,7 @@
         <p class="tzTags"><span class="chip" style="background:${RAR_COL[tr.rarity] || '#fff'}">${tr.rarity}</span><span class="chip">× ${SV.bag[tr.id]}</span>${tr.season ? `<span class="chip" style="background:#ffd9e4">季節限定・${SX.SEASON[tr.season].name}</span>` : ''}${many ? `<small>${i + 1} / ${owned.length}</small>` : ''}</p>
         <p class="tzDesc">${tr.desc}</p>
         ${log && log.first ? `<p class="tzFirst">第一次拿到：${log.first}${mt ? `・${mt.name}` : ''}</p>` : ''}
-        <div class="mBtns tzBtns">${many ? '<button class="cbtn tzArr" id="tzPrev" aria-label="上一件">‹</button>' : ''}<button class="cbtn go" id="tzBack">回背包</button>${many ? '<button class="cbtn tzArr" id="tzNext" aria-label="下一件">›</button>' : ''}</div>`);
+        <div class="mBtns tzBtns">${many ? '<button class="cbtn tzArr" id="tzPrev" aria-label="上一件">‹</button>' : ''}${many ? '<button class="cbtn tzArr" id="tzNext" aria-label="下一件">›</button>' : ''}</div>`);
       const wrap = $('#tzWrap'), stage = $('#tzStage');
       const step = d => { A.pop(); i = (i + d + owned.length) % owned.length; show(d); };
       const tilt = e => {   // 手指在卡片上的位置 → 卡片往那邊傾、流光跟著移
@@ -1618,7 +1643,7 @@
     const signKind = wk === 7 ? 'rare' : g3 && s === 3 ? 'streak3' : 'common';
     const tip = wk === 7 ? '第 7 天了，簽到拿稀有寶物！' : signKind === 'streak3' ? '連續 3 天了！今天簽到送一件稀有寶物' : g3 ? `再 ${3 - s} 天，簽到送一件稀有寶物` : `再 ${7 - wk} 天拿稀有寶物`;
     const nClaim = (D.streakGot ? 0 : 1) + D.tasks.filter(t => t.done && !t.got).length;   // 可以領的件數（一鍵領取用）
-    modal(`<h3>每日任務</h3>
+    modal(`<button class="cbtn sm mBack" id="dyX">← 返回</button><h3>每日任務</h3>
       <div class="streakBox"><b>連續上山 ${s} 天</b><div class="streakDots">${[1,2,3,4,5,6,7].map(i => streakDay(i, i <= wk, i === 7 || (i === 3 && g3))).join('')}</div>
         <small>${D.streakGot && signKind !== 'common' ? '今天的禮物領過了' : tip}</small>
         <button class="cbtn ${D.streakGot ? '' : 'go'} sm" id="dyIn" ${D.streakGot ? 'disabled' : ''}>${D.streakGot ? '今天簽到過了' : '簽到'}</button></div>
@@ -1627,7 +1652,7 @@
           <small><span data-count="${Math.floor(tk.n)}">${Math.floor(tk.n).toLocaleString('en-US')}</span> / ${def.goal.toLocaleString('en-US')}${def.unit ? ' m' : ''}</small></div>
           <button class="cbtn sm ${tk.done && !tk.got ? 'go' : ''}" data-dy="${i}" ${tk.done && !tk.got ? '' : 'disabled'}>${tk.got ? '已領取' : tk.done ? '領取' : '進行中'}</button></div>`; }).join('')}
       <p class="summitBig" style="font-size:12px">每天半夜十二點換新任務，完成就能領一件寶物。</p>
-      <div class="mBtns">${nClaim ? `<button class="cbtn go" id="dyAll">一鍵領取 ${nClaim}</button>` : ''}<button class="cbtn" id="dyX">← 返回</button></div>`);
+      <div class="mBtns">${nClaim ? `<button class="cbtn go" id="dyAll">一鍵領取 ${nClaim}</button>` : ''}</div>`);
     MO.progress($('#mCard')); MO.stagger($('#mCard'), '.dyTask');
     // 領完都回到每日畫面
     $('#dyIn').onclick = () => { if (D.streakGot) return; D.streakGot = true; gearCoin(SX.COIN.SIGNIN, signKind); claimRewards([signKind]); };
@@ -1693,7 +1718,8 @@
     if (wx.kind === 'fog') S.fogTop = (S.fogTop || 0) + 1;   // 霧中登頂（徽章用）
     if (wx.kind === 'snow') S.snowTop = (S.snowTop || 0) + 1;   // 雪中登頂（徽章用）
     daily('summit');
-    if (SX.gearOn) { const c = SX.COIN.SUMMIT_PER_DIFF * M.diff; gearCoin(c); notice(`登頂拿到 ${c} ${SX.COIN.NAME}`); gearEnd(); }
+    const coinGot = SX.gearOn ? SX.COIN.SUMMIT_PER_DIFF * M.diff : 0;   // 登頂的山幣寫在登頂卡片上（不再等卡片關掉才跳一句）
+    if (SX.gearOn) { gearCoin(coinGot); gearEnd(); }
     const stamp = SX.TREASURES.find(x => x.id === SUMMIT_STAMP); if (stamp) gainTreasure(stamp, 'quiet');
     const gift = giftTreasure('summit', M.id); if (gift) gainTreasure(gift, 'quiet');   // 第一次登頂：保證一件還沒有的稀有寶物
     const tq = st.team ? followDone(st.team) : null;   // 好友跟隨：這一趟登頂了，分到全隊寶物裡我的那幾件、告訴伺服器
@@ -1722,15 +1748,18 @@
         ${wall.length ? `<h3>山友照片牆・山頂</h3>${wallHtml(wall)}` : ''}
         ${tq && tq.items.length ? `<p class="summitBig">隊伍的寶物袋分到 ${tq.items.length} 件：${tq.items.map(x => `「${x.name}」`).join('')}</p>` : ''}
         <p class="summitBig">集印帳蓋上新的章了！</p>
+        ${coinGot ? `<p class="summitBig">${SX.art.img('icon_coin', '')}${SX.COIN.NAME} +${coinGot}</p>` : ''}
         ${fitUp ? `<p class="summitBig fitUp">${fitUp}</p>` : ''}
         ${tq ? '<p class="summitBig">先在山頂等隊友，全員登頂後隊長會選下一座山。</p>' : nxt ? `<p class="summitBig">下一座推薦：${nxt.name}（難度 ${'★'.repeat(nxt.diff)}）</p>` : ''}
-        <div class="mBtns"><button class="cbtn go" id="aMap">${tq ? '好' : nxt ? '看下一座' : '回地圖'}</button></div>`, true);
+        <div class="mBtns stick">${tq ? '' : '<button class="cbtn" id="aStay">留在山頂</button>'}<button class="cbtn go" id="aMap">${tq ? '好' : nxt ? '看下一座' : '回地圖'}</button></div>`, true);
       // 好友跟隨：看登頂卡片的時候隊長已經帶大家出發了（SV.cur 換成新的那座），按了就接著走新的那座
       // 好友跟隨：按「好」就留在山頂等隊友（登山畫面上看得到隊友走到哪）；隊長已經選了下一座的話，closeModal 會換過去（followSwitch）
       $('#aMap').onclick = () => { closeModal(); if (SV.cur === m.id && !tq) SV.cur = null; save();
         const back = !tq && SV.parked && SV.parked.id; unpark();   // 隊伍出發時收著的那座山放回來；自己爬的這趟登頂了就帶去那座的卡片
         if (back && onTrail() === back) { go('map', () => { try { WM.focus(SX.groupOf(back)); } catch(e){} showRoute(back); }); return; }
         if (tq || onTrail()) return; go('map', () => { if (nxt) { try { WM.focus(SX.groupOf(nxt.id)); } catch(e){} showRoute(nxt.id); } }); };
+      // 留在山頂：收起卡片、留在登山畫面看風景（這趟一樣算完成；想走了用底部「地圖」）
+      if ($('#aStay')) $('#aStay').onclick = () => { A.pop(); closeModal(); if (SV.cur === m.id) SV.cur = null; save(); unpark(); };
       checkQuests();
     }, 1400);
   }
@@ -1833,14 +1862,13 @@
     const L = F.log.splice(0), lead = L[L.length - 1].lead, ids = L.flatMap(x => x.items), pics = L.map(x => SV.photos[x.photo]).filter(p => p && /跟著|全隊登頂/.test(p.cap));
     const trN = ids.map(id => (SX.TREASURES.find(x => x.id === id) || {}).name).filter(Boolean), fit = L.reduce((a, x) => a + (x.fit || 0), 0);
     save(); A.paper();
-    modal(`<h3>${lead ? '隊長帶你走了什麼' : '你不在的時候，隊伍走了什麼'}</h3><div class="awayD">
+    modal(`<button class="cbtn sm mBack" id="flOk">← 返回</button><h3>${lead ? '隊長帶你走了什麼' : '你不在的時候，隊伍走了什麼'}</h3><div class="awayD">
       <p class="awayT">${lead ? `跟著${escH(lead)}的隊伍` : '你帶的隊伍'}・${L.length} 座山</p>
       <ul class="awayL">${L.map(x => `<li>${awIco('summit_marker')}<span>登頂 <b>${SX.M[x.mt].name}</b>（${x.date}）${x.stamp ? '，集印帳蓋上新的章' : ''}。</span></li>`).join('')}
         ${fit > 0 ? `<li>${awIco('emo_cheer')}<span>跟著走也算數：體能 +${fit.toFixed(3)}（${SX.fitness(SV).toFixed(3)}）。</span></li>` : ''}
         ${pics.length ? `<li>${awIco('icon_camera')}<span>相簿多了 ${pics.length} 張山頂的紀念照。</span></li>` : ''}</ul>
       ${pics.length ? `<div class="awayPics">${pics.slice(-3).map((p, i) => `<img src="${p.img}" alt="" style="transform:rotate(${(i - 1) * 4}deg)">`).join('')}</div>` : ''}
-      ${trN.length ? `<div class="awayParcel">${awIco('treasure_box', 'big')}<span>分到 <b>${trN.length}</b> 件寶物：<br>${trN.map(n => `「${n}」`).join('')}</span></div>` : ''}</div>
-      <div class="mBtns" style="margin-top:12px"><button class="cbtn go" id="flOk">好</button></div>`);
+      ${trN.length ? `<div class="awayParcel">${awIco('treasure_box', 'big')}<span>分到 <b>${trN.length}</b> 件寶物：<br>${trN.map(n => `「${n}」`).join('')}</span></div>` : ''}</div>`);
     MO.stagger($('#mCard'), '.awayL li');
     $('#flOk').onclick = () => { A.pop(); closeModal(); checkQuests(); };
     return true;
@@ -2107,14 +2135,14 @@
   function openBaiyue(rank){
     const p = SX.BY[rank], m = byPlay(rank), G = SX.GRADES[p.grade];
     const state = !m ? '這座山還在路上，敬請期待' : SV.done[m.id] ? `已登頂 ${SV.done[m.id]} 次` : unlocked(m) ? '可以出發，還沒登頂' : '還沒解鎖';
-    modal(`<h3>${p.name}</h3><div class="byInfo paper">
+    modal(`<button class="cbtn sm mBack" id="byOk">← 返回</button><h3>${p.name}</h3><div class="byInfo paper">
         <div><span>百岳排名</span><b>第 ${p.rank} 名</b></div>
         <div><span>海拔</span><b>${p.alt.toLocaleString('en-US')} m</b></div>
         <div><span>官方分級</span><b>${gradeChip(p.grade)}</b></div>
         <p>${p.grade} 級：${G.text}。${G.need ? `要先登頂 ${G.need} 級以上的百岳才能申請。` : '不用先有百岳經驗。'}</p>
         <div><span>山群</span><b>${p.group}</b></div>
         <div><span>狀態</span><b>${state}</b></div></div>
-      <div class="mBtns" style="margin-top:12px">${m ? '<button class="cbtn" id="byMap">到地圖看看</button>' : ''}<button class="cbtn go" id="byOk">好</button></div>`);
+      <div class="mBtns" style="margin-top:12px">${m ? '<button class="cbtn" id="byMap">到地圖看看</button>' : ''}</div>`);
     $('#byOk').onclick = () => { A.pop(); closeModal(); };
     if (m) $('#byMap').onclick = () => { A.pop(); closeModal(); go('map', () => { try { WM.focus(SX.groupOf(m.id)); } catch(e){} showRoute(m.id); }); };
   }
@@ -2183,6 +2211,7 @@
   }
   // 拿到徽章：畫面上方跳出一張小卡（不用對話框，才不會蓋掉登頂卡片），點一下或幾秒後自己收起來
   function badgePop(got){
+    if ($('#modal').classList.contains('on') || (screen === 'climb' && st && st.away)) { badgeWait = (badgeWait || []).concat(got); return; }
     holdNotice(); const old = $('#badgePop'); if (old) old.remove();   // 徽章卡在畫面上時，背景通知先收起來排隊，卡片收掉再跳
     const el = document.createElement('div'); el.id = 'badgePop'; el.className = 'badgePop';
     const top = got.slice().sort((a, b) => b[1] - a[1]), more = top.length - 3;
@@ -2213,9 +2242,8 @@
   }
   function openBadge(b){
     const L = badgeLevels(b), t = badgeGot(b) - 1, v = badgeValue(b);
-    modal(`<h3>${b.name}</h3><div class="bdgBig">${medalHtml(b, t)}</div><p class="summitBig" style="font-size:14px">${b.desc}：現在 ${Math.floor(v).toLocaleString('en-US')} ${b.unit}</p>
-      <ul class="quest bdgTiers">${L.map((x, i) => `<li class="${i <= t ? 'done' : 'hid'}"><span>${x.name}　${x.goal.toLocaleString('en-US')} ${b.unit}${x.all ? '（全部）' : ''}<small>${i <= t ? (levelDate(b, i) ? levelDate(b, i) + ' 拿到' : '已拿到') : '還沒拿到'}</small></span></li>`).join('')}</ul>
-      <div class="mBtns" style="margin-top:12px"><button class="cbtn go" id="bdgOk">好</button></div>`);
+    modal(`<button class="cbtn sm mBack" id="bdgOk">← 返回</button><h3>${b.name}</h3><div class="bdgBig">${medalHtml(b, t)}</div><p class="summitBig" style="font-size:14px">${b.desc}：現在 ${Math.floor(v).toLocaleString('en-US')} ${b.unit}</p>
+      <ul class="quest bdgTiers">${L.map((x, i) => `<li class="${i <= t ? 'done' : 'hid'}"><span>${x.name}　${x.goal.toLocaleString('en-US')} ${b.unit}${x.all ? '（全部）' : ''}<small>${i <= t ? (levelDate(b, i) ? levelDate(b, i) + ' 拿到' : '已拿到') : '還沒拿到'}</small></span></li>`).join('')}</ul>`);
     $('#bdgOk').onclick = () => { A.pop(); closeModal(); };
   }
   // 沒遇過的奇遇：從出現條件寫一句提示
@@ -2247,8 +2275,7 @@
     MO.stagger(body, '.encCard');
     $$('#albumBody [data-enc]').forEach(el => el.onclick = () => {
       A.pop(); const e = L.find(x => x.id === el.dataset.enc), r = SV.encSeen[e.id];
-      modal(`<div class="encounter${e.rare ? ' rare' : ''}"><div class="ec-pic">${encSvg(e)}</div><h3>${superRare(e) ? '極稀有的奇遇' : e.rare ? '難得的奇遇' : '路上的小插曲'}</h3><p>${e.text}</p><p style="margin-top:6px;font-size:12px">第一次遇到：${r.first}・遇過 ${r.n} 次</p></div>
-        <div class="mBtns" style="margin-top:12px"><button class="cbtn go" id="ecOk">好</button></div>`);
+      modal(`<button class="cbtn sm mBack" id="ecOk">← 返回</button><div class="encounter${e.rare ? ' rare' : ''}"><div class="ec-pic">${encSvg(e)}</div><h3>${superRare(e) ? '極稀有的奇遇' : e.rare ? '難得的奇遇' : '路上的小插曲'}</h3><p>${e.text}</p><p style="margin-top:6px;font-size:12px">第一次遇到：${r.first}・遇過 ${r.n} 次</p></div>`);
       $('#ecOk').onclick = () => { A.pop(); closeModal(); };
     });
   }
