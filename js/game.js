@@ -957,11 +957,22 @@
   const setClean = on => { SV.set.clean = on; $('#scrClimb').classList.toggle('clean', on); hudTog.setAttribute('aria-label', on ? '展開畫面資訊' : '收起畫面資訊'); };
   hudTog.onclick = () => { A.pop(); setClean(!SV.set.clean); save(); };
   setClean(!!SV.set.clean);
+  // 小實驗（只有測試網址 ?lab=1 才開，玩家平常看不到）：經過觀景台自動走過去坐下看風景，安靜幾秒再自己出發；腳步聲對準每一步；偶爾鳥叫
+  const LAB = /[?&]lab=1/.test(location.search), LAB_VIEW_MS = 7000, LAB_BIRD = [6, 14];
+  let labView = null, labAuto = false, labStep = 0, labHero = null, labBirdT = LAB_BIRD[0];
+  function labSit(){ labAuto = false; $('#restSheet').classList.remove('on'); setTimeout(() => { if (st && st.rest && st.restType === 'view') $('#rsGo').click(); }, LAB_VIEW_MS); }
+  function labSound(moving, mat, dt, quiet){
+    A.walk(false);
+    labHero = labHero || SC.geo().hero;
+    const k = Math.floor(labHero.ph / Math.PI); if (moving && k !== labStep) A.labStep(mat); labStep = k;
+    labBirdT -= dt; if (labBirdT <= 0) { labBirdT = LAB_BIRD[0] + Math.random() * (LAB_BIRD[1] - LAB_BIRD[0]); if (!quiet) A.labBird(); }
+  }
   const tag = $('#propTag'); let tagO = null;
   function updTag(){
     let n = null;
     if (!paused && !arrived && !st.rest && !st.sleep && st.stopAt == null) n = SC.nearby();
     if (n && n.type === 'treasure' && st.got['t' + Math.round(n.m)]) n = null;
+    if (LAB && n && n.type === 'view' && labView !== n.m) { labView = n.m; labAuto = true; goRest(n); n = null; }
     if (!n) { if (tagO) { tagO = null; tag.style.display = 'none'; } return; }
     if (!tagO || tagO.m !== n.m) { tag.textContent = n.type === 'bench' ? '坐一下' : n.type === 'view' ? '看風景' : '有東西！'; tag.style.display = 'block'; }
     const x = Math.round(n.x), y = Math.round(n.y - 6);   // 位置沒變就不寫（每格寫樣式會讓瀏覽器重排版面）
@@ -1944,7 +1955,7 @@
       if (dt > 0 && !boost && !st.rest && !st.sleep) { const k = Math.min(1, dt / ETA_TAU); etaV += (d / dt - etaV) * (etaT ? k : 1); etaT += dt; }
       if (!wasSleep && st.sleep) { say(st.temp <= 0 ? '好冷…鑽進睡袋躲一下' : pick(SX.LINES.tired)); A.yawn(); }
       if (wasSleep && !st.sleep) say('睡飽了！繼續走～');
-      if (!wasRest && st.rest) onRest();
+      if (!wasRest && st.rest) { onRest(); if (LAB && labAuto && st.restType === 'view') labSit(); }
       coldT -= dt;
       if (st.temp < 25 && !st.sleep && !st.rest && coldT <= 0) { coldT = 45; say('好冷…找張長椅喝口熱茶吧', 3400); }
       // 奇遇：每走 3–6 分鐘一次
@@ -1958,7 +1969,7 @@
     }
     const moving = d > 0;
     const snowy = wx.kind === 'snow' || (M.theme.snow && wx.kind !== 'rain' && st.dist / M.dist > 0.55);
-    A.walk(moving && !paused, snowy ? 'snow' : M.theme.trail, boost);
+    if (LAB) labSound(moving && !paused, snowy ? 'snow' : M.theme.trail, dt, wx.kind === 'rain' || wx.time === 'night'); else A.walk(moving && !paused, snowy ? 'snow' : M.theme.trail, boost);
     lineT -= dt;
     if (lineT <= 0 && moving && !paused) { lineT = 18 + Math.random()*16;
       say(pick(wx.time === 'night' ? SX.LINES.night : wx.kind === 'snow' ? SX.LINES.snow : wx.kind === 'rain' ? SX.LINES.rain : wx.kind === 'fog' ? SX.LINES.fog : SX.LINES.walk)); }

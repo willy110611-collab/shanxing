@@ -2082,6 +2082,8 @@ function stairSheet(){
 // 12 格爬階梯圖現在播第幾格（0～23，後 12 格是另一隻腳）：第 7 格對在腳踩上去那一拍（步伐相位 0.75，跟 updHero 同一個），
 // 第 7～10 格（踩上去、撐上去）平均分在身體升起的那段（STAIR_RISE），其他 8 格平均分剩下的時間
 const STAIR_PLANT = 0.75;
+// 小實驗（只有測試網址 ?lab=1 才開，玩家平常看不到）：爬階梯每一階身體先沉一下再撐上去（腳踩上去那一拍最低，LAB_DIP 公分）
+const LAB = /[?&]lab=1/.test(location.search), LAB_DIP = 3;
 function stairs12Frame(){
   if (!(hero.mv > 0.3)) return 0;
   const d = (1 - STAIR_RISE) / 8, t = hero.ph / Math.PI - STAIR_PLANT + 6 * d, st = Math.floor(t), u = t - st;
@@ -2108,7 +2110,7 @@ function gaitDraw(c, id, flip, fl){
   if (/_hop4$/.test(id)) { i = id === gait.act ? Math.min(3, Math.floor(gait.at / gait.dur * 4)) : 3; h *= e.frames[i].h / e.frames[3].h; }   // 跳起來那格的外框含離地空隙：照站著那格的比例畫，人不會忽大忽小
   else if (/_breath$/.test(id)) h = SCALE.heroBreath * 100;
   else if (e.frames.length === 1) h = SCALE.heroPose * 100;
-  else { i = /_stairs12$/.test(id) ? stairs12Frame() : walkFrame(TURN_ROW.test(id) ? 8 : e.frames.length); dy = -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv; }
+  else { i = /_stairs12$/.test(id) ? stairs12Frame() : walkFrame(TURN_ROW.test(id) ? 8 : e.frames.length); dy = -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv; if (LAB && /_stairsd+$/.test(id)) dy += LAB_DIP * (1 + Math.cos(TAU * (hero.ph / Math.PI - STAIR_PLANT))) / 2 * hero.mv; }
   return artFrame(c, id, i, 0, dy, h, flip, fl);
 }
 function heroGait(c, s, t, fl){
