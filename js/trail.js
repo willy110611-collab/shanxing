@@ -2679,6 +2679,19 @@ function vn2(x, y, k){ const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix
   return lerp(lerp(Hh(ix + r, k), Hh(ix + 1 + r, k), u), lerp(Hh(ix + r + 7919, k), Hh(ix + 1 + r + 7919, k), u), v); }
 function gBump(i, side, d, e){ const k = side > 0 ? 61 : 67; return ease01(e) * (G3_BUMP[0] * (vn2(i * 0.36, d * 0.42, k) * 2 - 1) + G3_BUMP[1] * (vn2(i * 0.9, d * 1.1, k + 2) * 2 - 1)); }
 function g3b(i, side, d){ if (!G3B) return 0; const e = (d - rwAt(i) - bankWd(i, side)) / 0.5; return e > 0 ? gBump(i, side, d, e) : 0; }
+// 兩側地形的大起伏（2026-12-08 主人同意）：十幾公尺一個的小丘和凹地，離開土坎頂 SWELL.in 公尺後才完整出現（路緣、土坎不動）；
+// 路邊偶爾一塊鼓起來的大石頭基座（每 rockN 段一格，一格裡 rockP 的機率有一塊，圓頂）。這是地形的形狀：每座山、舊畫法、立體地面、全 3D 都吃得到
+const SWELL = { len:14, wide:9, h:1, in:2.5, rockN:26, rockP:0.5, rockH:[0.5, 0.9], rockR:1.7, rockD:[1.4, 3] };
+function terrSwell(i, side, de){   // de：離土坎頂多遠（公尺）
+  if (!(de > 0)) return 0;
+  const k = side > 0 ? 131 : 137, c = Math.floor(i / SWELL.rockN);
+  let r = SWELL.h * (vn2(i * SEG / SWELL.len, de / SWELL.wide, k) * 2 - 1) * ease01(de / SWELL.in);
+  if (Hh(c, k + 3) < SWELL.rockP) {
+    const dz = (i - (c + 0.25 + 0.5 * Hh(c, k + 4)) * SWELL.rockN) * SEG, dx = de - lerp(SWELL.rockD[0], SWELL.rockD[1], Hh(c, k + 5)), q = (dz * dz + dx * dx) / (SWELL.rockR * SWELL.rockR);
+    if (q < 1) r += lerp(SWELL.rockH[0], SWELL.rockH[1], Hh(c, k + 6)) * (1 - q) * (1 - q);
+  }
+  return r;
+}
 function terrH(i, side, d){
   const rw = rwAt(i);   // 這一段的路半寬（每段不一樣，地形從路緣量起）
   if (d <= rw) return 0;
@@ -2688,9 +2701,10 @@ function terrH(i, side, d){
   // 橫坡：一邊往上是山壁、一邊往下是山谷；貼著稜線邊緣那幾段，掉下去的那一側離路一公尺外就陡降
   const cr = side * xSlope[q] * dd * Math.min(1, dd / 1.5), dr = side === dropS[q] ? -edgeK[q] * Math.max(0, dd - 0.8) * 1.1 : 0;
   const nz = (vn(i * 0.09 + d * 0.21, side > 0 ? 43 : 47) - 0.5) * 0.9 * Math.min(1, (d - rw) / 2), sh = shelfAt(i, side) * ease01((d - rw - bw) / SHELF.run), c = ctA[q], up = side === ctU[q], cw = up ? c : Math.max(c, ctD[q]);
-  let r = sh + terrAmp(i, side) * sm + cr + dr + nz;
+  const sw = terrSwell(i, side, d - rw - bw);
+  let r = sh + terrAmp(i, side) * sm + cr + dr + nz + sw;
   // 山腰步道：上坡那邊離開土坎頂以後約 40 度往上（CT.rise）；陡降那邊路緣外 CT.rim 公尺平的（長高草）、再約 45 度往下（CT.drop），一路掉到稜線外緣（不在 14 公尺停住變成谷底平地）
-  if (cw > 0) { const de = d - rw - bw; r = lerp(r, sh + (up ? CT.rise * de : -CT.drop * Math.max(0, de - CT.rim)) + nz * 0.5, cw); }
+  if (cw > 0) { const de = d - rw - bw; r = lerp(r, sh + (up ? CT.rise * de : -CT.drop * Math.max(0, de - CT.rim)) + (nz + sw) * 0.5, cw); }
   if (r <= 0) return bh + r + g3b(i, side, d);
   // 路邊幾公尺內的山坡不高過眼睛（2026-11-24 玩家意見：山坡上一塊塊邊是直線的貼片）：近處的坡一高過登山客的視線，就會把後面那段坡上的灌木下半截蓋掉，
   // 蓋住的那條邊是每段地面的直邊。往上的部分用平滑的上限壓住（tanh，不會出現折角），離路越遠上限越高，森林步道兩旁的山壁照樣在遠一點的地方長高
