@@ -225,7 +225,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 @keyframes tagBob{0%,100%{transform:translate(-50%,-100%)}50%{transform:translate(-50%,calc(-100% - 5px))}}   /* 用位移做上下浮動：改 margin 每格都要重排版面 */
 
 /* 休息抽屜 */
-#restSheet{position:absolute;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:8;padding:16px 14px 14px;transform:translateY(135%);transition:transform var(--t) var(--ease);
+#restSheet{position:absolute;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));z-index:8;padding:16px 14px 14px;transform:translateY(calc(100% + 120px));transition:transform var(--t) var(--ease);
   background:var(--woodBg);border:2.5px solid var(--ink);border-radius:var(--irr);box-shadow:var(--woodSh);color:#fff7e4;text-shadow:var(--txo)}
 #restSheet.on{transform:none;transition:transform var(--t-sheet) var(--spring)}
 /* 好友視窗（登山畫面「好友」）：跟休息抽屜一樣從下面彈上來的木框，最高到畫面六成五，裡面的紙卡跟大廳好友分頁同一套（.setRow、.frRow）；
