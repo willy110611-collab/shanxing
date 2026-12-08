@@ -1812,11 +1812,11 @@ function drawFG(t){
 // 畫筆：能用 WebGL 就用（js/gl2d.js，一格幾十批送顯示卡），不支援或建立失敗就用 Canvas 2D（跟以前一樣）
 // 網址加 ?gl=0（或 localStorage sx_gl = '0'）強制用 Canvas 2D：開發者測試、比對兩邊畫面用，玩家看不到
 // 立體地面（方案 B）：地面（路、階梯、兩側山坡）改成一整片真正的 3D 網格，植物、人物、天空照舊。要顯示卡（WebGL）：退回 Canvas 2D 的手機照舊畫
-// G3D_IDS：玩家預設就用立體地面的山。規則：階梯多的山用立體地面，兩側草坡高過踏面、蓋住階梯兩端（2026-12-08 主人同意，象山、觀音山照這條換過來）。（2026-11-25 決定：舊畫法彎道裡小坡頂破圖修不好的那兩座先換；同一天再加上舊畫法轉彎巡檢還有破圖的向陽山、三叉山、嘉明湖、玉山主峰）
-// 測試用網址（玩家看不到）：?g3d=1 再加上 G3D_TEST 裡的山、?g3d=all 每座山都用、?g3d=0 全部用舊的地面
-const G3D_IDS = ['yushan_east', 'hh_west', 'xiangyang', 'sancha', 'jiaming', 'yushan', 'xiangshan', 'guanyin'], G3D_TEST = [];   // 2026-12-08 主人同意：階梯多的山（象山、觀音山）換到立體地面，階梯切進草坡裡，兩側不再是鋸齒
-const G3D_P = (location.search.match(/[?&]g3d=(0|1|all)\b/) || [])[1] || '';
-function g3Mt(){ return G3D_P !== '0' && !!M && (G3D_P === 'all' || G3D_IDS.indexOf(M.id) >= 0 || (G3D_P === '1' && G3D_TEST.indexOf(M.id) >= 0)); }   // 這座山是不是排定用立體地面（不管這台裝置畫不畫得出來）
+// 每座山都用立體地面（2026-12-08 主人決定：其他 13 座也換過來）。G3D_OFF：先退回舊畫法的山（換過去有問題、還沒修好的才放，平常是空的）。舊畫法留著給沒有 WebGL 的裝置
+// 測試用網址（玩家看不到）：?g3d=0 全部用舊的地面
+const G3D_OFF = ['matcha', 'alishan', 'taiping'];   // 木棧道的山：立體地面還不會畫木棧道（沒有木板路面），換過去地面會整個不見，先留在舊畫法
+const G3D_P = /[?&]g3d=0(&|$)/.test(location.search) ? '0' : '', g3Id = id => G3D_P !== '0' && G3D_OFF.indexOf(id) < 0;
+function g3Mt(){ return !!M && g3Id(M.id); }   // 這座山是不是排定用立體地面（不管這台裝置畫不畫得出來）
 function g3On(){ return ctx && ctx.gpu && ctx.hasDepth && g3Mt(); }
 const GL_OFF = /[?&]gl=0\b/.test(location.search) || (function(){ try { return localStorage.getItem('sx_gl') === '0'; } catch (e) { return false; } })();
 S.init = function(canvas){
@@ -1837,7 +1837,7 @@ function useGL(on){
 // S.geo：這座山的路線資料給 full3d 蓋場景（每段的高度、方向、階梯、路寬、兩側地形），跟舊畫法同一份資料
 const F3D_P = /[?&]g3d=full\b/.test(location.search), F3D_IDS = ['xiangshan'];
 S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh }; };
-S.g3d = id => G3D_P !== '0' && (G3D_P === 'all' || G3D_IDS.indexOf(id) >= 0 || (G3D_P === '1' && G3D_TEST.indexOf(id) >= 0));   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
+S.g3d = g3Id;   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
 S.gl = function(on, trim){ if (on != null) useGL(on); if (trim != null && glc) glc.trim(trim); return { on:!!(ctx && ctx.gpu), ok:!!glc, stats:ctx && ctx.gpu ? ctx.stats() : null }; };   // trim：測試用，馬上卸下這麼多毫秒沒畫到的貼圖（平常 gl2d 自己 30 秒卸一次）   // 測試掛鉤：現在用哪一種畫筆、這一格送了幾批（給 true／false 直接換）
 S.resize = function(){
   if (!cv || !ocv) return;
