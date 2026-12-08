@@ -9,7 +9,7 @@
   const LOBBY_REFRESH_MS = 60000;   // 大廳畫面多久重新拿一次好友、邀請（打開大廳、切到好友分頁、加好友、送邀請、回覆邀請時會立刻拿）
   const PARTY_STATE_MS = 10000;     // 一起爬：多久回報一次自己的進度（隊友在登山畫面上照估計的步調慢慢走，不會跳）
   const REPORT_MS = 60000;          // 回報在爬哪座山、累積距離、拿回本週公里數（/me）：只有 report 這一處在送
-  const KEY = 'shanxing-net-v1', KEY_TEAM = 'shanxing-team-v1', KEY_ADMIN = 'shanxing-admin-key', KEY_AFFSENT = 'shanxing-aff-sent-v1';
+  const KEY = 'shanxing-net-v1', KEY_TEAM = 'shanxing-team-v1', KEY_ADMIN = 'shanxing-admin-key', KEY_AFFSENT = 'shanxing-aff-sent-v1', KEY_INVSEEN = 'shanxing-inv-seen-v1';
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch(e){ return d; } };
@@ -392,7 +392,7 @@
     const canInv = !team || team.leader === acct.id, mateOf = id => team && team.members.some(x => x.id === id);
     return `${full && invMt && canInv ? `<div class="setRow"><h4>邀山友一起爬${esc(mName(invMt))}</h4><p>在下面的好友旁按「邀請跟隨」，對方接受就加入你的隊伍；人到齊了，在「我的隊伍」選這座山，全隊一起出發。</p></div>` : ''}
       ${invites.length ? `<div class="setRow"><h4>收到的邀請</h4>${invites.map(v => `<div class="frRow"><span><b>${esc(v.host_name)}</b> 邀你跟隨</span>
-        <span><button class="cbtn go sm" data-acc="${v.id}">加入</button><button class="cbtn sm" data-dec="${v.id}">下次</button></span></div>`).join('')}${full ? '' : '<p class="tiny">加入後，等隊長選好山，全隊一起出發。</p>'}</div>` : ''}
+        <span><button class="cbtn go sm" data-acc="${v.id}">接受</button><button class="cbtn sm" data-dec="${v.id}">拒絕</button></span></div>`).join('')}${full ? '' : '<p class="tiny">加入後，等隊長選好山，全隊一起出發。</p>'}</div>` : ''}
       ${teamHtml()}
       ${full ? `<div class="setRow"><h4>我的好友碼 <span class="codeTag">${esc(acct.code)}</span></h4>
         <p>把好友碼給朋友，對方輸入後就成為好友。</p>
@@ -499,7 +499,7 @@
       SX.game.follow(T ? T.trips.filter(x => x.members.includes(me)).sort((a, b) => a.trip - b.trip).map(x => ({ key: T.id + ':' + x.trip, team: T.id, trip: x.trip, mountain: x.mountain, day: x.day,
         started: x.started - skew, members: x.members, current: x.trip === T.trip, summited: x.mine && x.mine.summited ? x.mine.summited - skew : 0 })) : [], lead);
     }
-    seedMates(); updateBadge();
+    seedMates(); updateBadge(); invPop();
     if ((tab === 'friends' && $('#scrLobby.on')) || frOn) renderFriends();
   }
   // 離線、還沒連進隊伍房間的隊友：先照伺服器的這一趟進度（最後回報的距離、預估登頂時間）放在登山畫面上，房間連上後換成即時的
@@ -590,6 +590,20 @@
       try { teamGone = true; const d = await api(disband ? '/team/disband' : '/team/leave', { json: {} }); $('#modal').classList.remove('on'); teamApply(d); toast(disband ? '隊伍解散了' : '離開隊伍了', 2600); }
       catch(e){ teamGone = false; toast(e.message, 3000); $('#tqOk').disabled = false; }
     };
+  }
+  // 收到邀請的小視窗：拿到新的邀請就跳「某某 邀你跟隨」，可以接受或拒絕（跟好友清單「收到的邀請」同一個 answer）。
+  // 同一張邀請只跳一次（跳過的記在手機裡）；讀取畫面或封面還在、別的視窗或徽章卡開著就先等，每秒再看一次（tick）
+  const INV_SEEN_MAX = 40;   // 手機裡記最近幾張跳過的邀請
+  function invPop(){
+    if (!acct || !invites.length) return;
+    const seen = load(KEY_INVSEEN, []), v = invites.find(x => !seen.includes(x.id)), L0 = $('#loading');
+    if (!v || (L0 && !L0.classList.contains('done')) || $('#cover.on') || $('#modal').classList.contains('on') || $('#badgePop')) return;
+    seen.push(v.id); store(KEY_INVSEEN, seen.slice(-INV_SEEN_MAX));
+    const mc = $('#mCard'); $('#modal').classList.add('on'); if (A().chime) A().chime();
+    mc.innerHTML = `<h3>${esc(v.host_name)} 邀你跟隨</h3><p class="summitBig">接受就加入隊伍。等隊長選好山，全隊一起出發。</p>
+      <div class="mBtns"><button class="cbtn" id="ivNo">拒絕</button><button class="cbtn go" id="ivYes">接受</button></div>`;
+    const done = yes => { $('#modal').classList.remove('on'); answer(v.id, yes); };
+    $('#ivNo').onclick = () => done(false); $('#ivYes').onclick = () => done(true);
   }
   async function answer(id, yes){
     try {
@@ -919,7 +933,7 @@
       affWalk(M, st);
     } else if (pRoom && !climbing) { affFlush(false); pRoom.close(); pRoom = null; mates = {}; affLastD = null; tLog = []; tOpen = false; tUnread = 0; }
     mtTick(M, st, climbing);   // 同山遇見山友
-    partyBox(); hintTick();
+    partyBox(); hintTick(); invPop();
   }
   setInterval(tick, 1000);
   // 每分鐘回報一次：在爬哪座山、累積距離、登頂次數（好友列表與週排行用）
