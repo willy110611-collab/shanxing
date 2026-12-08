@@ -40,6 +40,7 @@
 
   // ───────── API ─────────
   // 假伺服器（只有 FAKE 時用）：每次拿好友清單，大家本週的公里數都會變一點，看得出下拉更新有重新拿
+  const fakeTrip = /[?&]faketeam=2\b/.test(location.search), fakeT0 = Date.now();
   let fakeN = 0, fakeQ = null, fakeMine = [], fakeFixed = false; const fakeGone = [];   // 假伺服器：被移除的好友、假的入園名額
   const FAKE_MS = +(location.search.match(/[?&]fakems=(\d+)/) || [])[1] || 800;   // 網址加 &fakems=8000：假伺服器要等 8 秒才回，慢慢看骨架畫面
   const FAKE_PICS = ['scene_descend', 'summit_alishan', 'summit_hehuan', 'summit_jiaming'];
@@ -49,7 +50,7 @@
     // 好感：假的規則和等級（數字故意跟伺服器不同，只看畫面用；真的規則只在伺服器）
     const fA = (lv, pts, km, tops) => ({ lv, pts, next: lv < 10 ? pts + 7 : null, km, tops, today: 3 });
     if (p === '/friends' && !opt.body) { fakeN++; const MIN = 60e3, H = 60 * MIN, D = 24 * H; return { max: 999, aff: { lv: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], walkM: 1000, walkPts: 1, walkCap: 2, top: 2, like: 1, likeCap: 1, day: 5 }, friends: [
-      { id: 'f1', name: '阿山', ago: 20e3, mountain: 'xiangshan', dist: 820 + fakeN * 40, week: 5200 + fakeN * 130, pet: 'shiba', aff: fA(10, 99, 210.4, 31) },
+      { id: 'f1', name: '阿山', ago: 20e3, mountain: fakeTrip ? SX.MOUNTAINS[1].id : 'xiangshan', dist: 820 + fakeN * 40, week: 5200 + fakeN * 130, pet: 'shiba', aff: fA(10, 99, 210.4, 31) },
       { id: 'f2', name: '小溪', ago: 12 * MIN, week: 1200 + fakeN * 20, aff: fA(4, 30, 18.2, 3) },
       { id: 'f3', name: '雲雀', ago: 2 * MIN, week: 9800 + fakeN * 60, pet: 'bear', aff: fA(2, 6, 3, 1) },
       { id: 'f4', name: '大雪', ago: 3 * H, week: 800 },
@@ -60,7 +61,11 @@
     if (p === '/friends') return { friend: { name: '新朋友' } };
     if (p === '/invites') return { invites: [] };
     // 假伺服器：沒有隊伍（隊伍要用本機的真伺服器測）。網址再加 &faketeam=1：我是隊長、帶著阿山和雲雀（還沒選山），另外小溪邀我跟隨，看好友視窗和好友分頁的隊伍、邀請長什麼樣子
-    const fakeTeam = /[?&]faketeam=1\b/.test(location.search);
+    // &faketeam=2：隊伍正在一起爬象山，阿山在線但沒在看登山畫面（他自己回報的還是別座山）：看上方那一條、我的隊伍、好友清單對阿山的說法是不是同一個
+    const fakeTeam = /[?&]faketeam=[12]\b/.test(location.search);
+    if (fakeTrip && (p.startsWith('/team') || p.startsWith('/invites/'))) { const t = Date.now(); return { max: 6, now: t, invites: [],
+      team: { id: 'tdev', leader: acct.id, trip: 1, trips: [{ trip: 1, mountain: 'xiangshan', day: SX.twDay(t), started: fakeT0, done: 0, members: [acct.id, 'f1'], mine: null }], pick: null,
+        members: [{ id: acct.id, name: acct.name, run: { dist: 0, at: fakeT0 } }, { id: 'f1', name: '阿山', mountain: SX.MOUNTAINS[1].id, dist: 170, run: { dist: 60, at: t - 30000, eta: t + 36e5 } }] } }; }
     if (fakeTeam && p === '/team/gearfix/ack') return { ok: true };
     if (fakeTeam && p === '/team/gearfix') fakeFixed = true;   // 假伺服器：幫阿山修好了，隊伍提醒就不見
     if (fakeTeam && (p.startsWith('/team') || p.startsWith('/invites/'))) return { max: 6, now: Date.now(), invites: [{ id: 'i1', host: 'f2', host_name: '小溪' }],
@@ -349,9 +354,9 @@
   // 好友資訊卡（點好友名單上的名字）：在不在線、正在爬哪座山、帶的夥伴、登山紀錄、跟我的好感。
   // 資料都是好友清單已經拿回來的（伺服器 friendPub＋affPub），不另外問伺服器；刪除好友照舊放在名單上，不放進卡片
   function friendCard(f){
-    const on = agoOf(f) < ONLINE_AGO, canInv = !team || team.leader === acct.id, mate = team && team.members.some(x => x.id === f.id);
+    const on = isOn(f.id), w = on && placeOf(f.id), canInv = !team || team.leader === acct.id, mate = team && team.members.some(x => x.id === f.id);
     const pet = f.pet && SX.PETS.find(p => p.id === f.pet), a = f.aff;
-    const now = on ? (f.mountain ? `正在爬<b>${esc(mName(f.mountain))}</b>・${km(f.dist)}` : '在線上') : (t => t === '好久不見' ? t : t + '在線')(agoText(agoOf(f)));
+    const now = on ? (w ? `正在爬<b>${esc(mName(w.id))}</b>・${km(w.dist)}` : '在線上') : (t => t === '好久不見' ? t : t + '在線')(agoText(agoOf(f)));
     const mc = $('#mCard'); $('#modal').classList.add('on');
     mc.innerHTML = `<button class="cbtn sm mBack" id="fcX">← 返回</button><h3>${esc(f.name)}</h3>
       <p class="frNow"><i class="dot${on ? ' on' : ''}"></i>${now}</p>
@@ -396,8 +401,8 @@
         .map((p, i) => `<div class="rankRow${p.id === acct.id ? ' me' : ''}"><i>${i + 1}</i><b>${esc(p.name)}</b><span>${((p.week || 0) / 1000).toFixed(1)} km</span></div>`).join('')}
         <p class="tiny">每週一凌晨重新計算。</p></div>` : ''}
       <div class="setRow"><h4>好友（${friends.length}${friendMax ? ` / ${friendMax}` : ''}）</h4>
-        ${friends.length ? [...friends].sort((a, b) => agoOf(a) - agoOf(b)).map(f => { const on = agoOf(f) < ONLINE_AGO; return `<div class="frRow"><span class="frWho" data-fr="${esc(f.id)}" role="button" tabindex="0" aria-label="看${esc(f.name)}的資訊"><i class="dot${on ? ' on' : ''}"></i><b>${esc(f.name)}</b>${affTag(f)}
-          <small>${on && f.mountain ? `在${esc(mName(f.mountain))}・${km(f.dist)}` : agoText(agoOf(f))}${full ? `<button class="frDel" data-del="${f.id}">刪除</button>` : ''}</small></span>
+        ${friends.length ? [...friends].sort((a, b) => agoOf(a) - agoOf(b)).map(f => { const on = isOn(f.id), w = on && placeOf(f.id); return `<div class="frRow"><span class="frWho" data-fr="${esc(f.id)}" role="button" tabindex="0" aria-label="看${esc(f.name)}的資訊"><i class="dot${on ? ' on' : ''}"></i><b>${esc(f.name)}</b>${affTag(f)}
+          <small>${w ? `在${esc(mName(w.id))}・${km(w.dist)}` : on ? agoText(0) : agoText(agoOf(f))}${full ? `<button class="frDel" data-del="${f.id}">刪除</button>` : ''}</small></span>
           <span>${mateOf(f.id) ? '<i class="tmTag">隊友</i>' : canInv ? `<button class="cbtn sm" data-inv="${f.id}">邀請跟隨</button>` : ''}</span></div>`; }).join('')
         : `<p>${full ? '還沒有好友，先把好友碼傳給朋友吧。' : '還沒有好友。到山友大廳的「好友」，把好友碼傳給朋友吧。'}</p>`}</div>`;
   }
@@ -508,15 +513,30 @@
   }
   // 隊員現在大概走到哪（沒在線上的用最後回報的距離和預估登頂時間，照時間比例往前推）
   function teamEst(r, M){ const T = Date.now() + skew; return !r.eta || r.eta <= r.at ? r.dist : r.dist + (M.dist - r.dist) * Math.min(1, Math.max(0, (T - r.at) / (r.eta - r.at))); }
+  // ── 在不在線、人在哪座山走到哪：只在下面這兩個地方算。上方「和 某某 一起爬」那一條、我的隊伍、好友清單、好友資訊卡都問這裡，不各算各的 ──
+  // 在線＝正和我在同一個登山畫面（隊伍房間連著），或是好友而且 ONLINE_AGO 內有動靜（不是我好友的隊員伺服器不給「多久以前在線」，只看前者）
+  const mateLive = id => { const s = mates[id]; return !!s && !s.off; };
+  const isOn = id => mateLive(id) || (f => !!f && agoOf(f) < ONLINE_AGO)(friends.find(y => y.id === id));
+  // 在哪：隊伍這一趟還在走、他也在出發名單裡 → 就是隊伍這座山（登山畫面上有他就用畫面上那個位置，沒有就照伺服器這一趟的進度估）；
+  // 其他好友 → 他自己回報的山。都沒有回 null
+  function placeOf(id){
+    const tr = tripNow(team), M = tr && !tr.done && SX.M[tr.mountain], x = M && tr.members.includes(id) ? team.members.find(y => y.id === id) : null, r = x && x.run;
+    if (r) {
+      const s = mates[id], p = r.summited ? M.dist : s ? mateAt(s, M, Date.now() + skew) : null;
+      return { id: M.id, dist: p != null ? p : teamEst(r, M) };
+    }
+    const f = friends.find(y => y.id === id);
+    return f && f.mountain && SX.M[f.mountain] ? { id: f.mountain, dist: f.dist } : null;
+  }
   function memberLine(x){
-    const tr = tripNow(team), M = tr && SX.M[tr.mountain], r = x.run, me = x.id === acct.id, f = friends.find(y => y.id === x.id), on = me || (f && agoOf(f) < ONLINE_AGO);
+    const tr = tripNow(team), M = tr && SX.M[tr.mountain], r = x.run, me = x.id === acct.id, f = friends.find(y => y.id === x.id), on = me || isOn(x.id);
     if (M && r) {
       if (r.summited) return tr.done ? `登頂${M.name}了` : `在${M.name}山頂等大家`;
-      const S = G().SV, d = me ? (S && S.prog[M.id] ? S.prog[M.id].dist : 0) : on && x.mountain === M.id ? x.dist : teamEst(r, M);
+      const S = G().SV, d = me ? (S && S.prog[M.id] ? S.prog[M.id].dist : 0) : placeOf(x.id).dist;
       return me ? `在${M.name}・${km(d)}` : on ? `在線・在${M.name}・${km(d)}` : `跟隨中${f ? '・' + agoText(agoOf(f)) : ''}・約在 ${km(d)}`;   // 不是我好友的隊員不給「多久以前在線」
     }
     if (tr && !tr.done && !tr.members.includes(x.id)) return '下一座一起出發';
-    return me ? '' : on ? '在線上' : f ? agoText(agoOf(f)) : '';
+    return me ? '' : on ? agoText(0) : f ? agoText(agoOf(f)) : '';
   }
   // 「我的隊伍（N／6）」卡片：隊長（👑）在最前面，每人一列狀態；下面是隊長選山／解散、隊員離開
   function teamHtml(){
@@ -664,14 +684,14 @@
     $('#pbName').textContent = `和 ${party.mates.map(x => x.name).join('、')} 一起爬`;
     $('#cheerBtn').textContent = many ? '幫大家加油' : '幫他加油';
     $('#pbInfo').textContent = !pRoom || !pRoom.open ? '連線中…' : !mate ? '等隊友上線…'
-      : mate.off ? `${lead.name} 離線中・${p >= M.dist ? '已到山頂' : d == null ? km(p) : Math.abs(d) < MATE_NEAR ? '大約就在你附近' : `大約在你${d > 0 ? '前面' : '後面'} ${(Math.abs(d) / 1000).toFixed(1)} km`}${mate.rest ? '・休息中' : ''}`
+      : mate.off ? `${lead.name} ${isOn(lead.id) ? '在線' : '離線中'}・${p >= M.dist ? '已到山頂' : d == null ? km(p) : Math.abs(d) < MATE_NEAR ? '大約就在你附近' : `大約在你${d > 0 ? '前面' : '後面'} ${(Math.abs(d) / 1000).toFixed(1)} km`}${mate.rest ? '・休息中' : ''}`
       : `${many ? lead.name + ' ' : ''}${km(mate.dist)}・${d > 5 ? `領先你 ${Math.round(d)} m` : d < -5 ? `落後你 ${Math.round(-d)} m` : '就在你旁邊'}${mate.rest ? '・休息中' : ''}`;
     // 離線的隊友：畫半透明、名牌加「・離線」；v＝估計他一秒走多少（休息中、到山頂就是 0），登山畫面照這個步調走
     // slot：出發站位（trail.js FORM），照入隊先後（伺服器 team.members 依加入時間排）算，自己不佔位：第 1 位左前、2 右前、3 左後、4 右後、5 正後方
     const order = team ? team.members.map(y => y.id).filter(id => id !== acct.id) : [];
     teamDraw = me ? on2.map(x => { const s = mates[x.id];
       const af = affOf(x.id);
-      return { id: x.id, dist: pos[x.id], name: x.name, rest: !!s.rest, off: !!s.off, v: s.off ? SX.mateGuess(M, s, T + 1000) - pos[x.id] : undefined, pet: af && SX.affHas(af.lv, 'pet') ? af.pet : null, slot: order.indexOf(x.id) + 1 }; }) : [];
+      return { id: x.id, dist: pos[x.id], name: x.name, rest: !!s.rest, off: !isOn(x.id), v: s.off ? SX.mateGuess(M, s, T + 1000) - pos[x.id] : undefined, pet: af && SX.affHas(af.lv, 'pet') ? af.pet : null, slot: order.indexOf(x.id) + 1 }; }) : [];
     drawMates(); chatUi(true);
   }
   // 登山畫面上畫的人：隊友（teamDraw，partyBox 算）＋同山遇見的山友（strangerDraw 算），一起交給 trail.js（每秒一次）
@@ -909,7 +929,9 @@
     const M = G().M, st = G().st, climbing = M && st && $('#scrClimb.on');
     const body = { walked: Math.round(SX.game.stats().walked || 0), summits: SX.game.summits() };
     const ul = SX.game.teamUnlocks ? JSON.stringify(SX.game.teamUnlocks()) : ulSent; if (ul !== ulSent) body.unlocks = JSON.parse(ul);   // 我能爬哪幾座山（好友跟隨選山用）：有變才送
-    if (climbing) { body.mountain = M.id; body.dist = Math.round(st.dist); }
+    // 現在在哪座山：看著登山畫面就是那座；在地圖、大廳時是還在路上的那座（沒有就清掉，好友那邊不會一直看到上一座山）
+    const tr = climbing ? M.id : SX.game.onTrail ? SX.game.onTrail() : undefined;
+    if (tr !== undefined) { body.mountain = tr; body.dist = tr ? Math.round(climbing ? st.dist : G().SV.prog[tr].dist) : 0; }
     return api('/me', { json: body }).then(d => { myWeek = d.week || 0; if (body.unlocks) ulSent = ul; }).catch(() => {});
   }
   setInterval(report, REPORT_MS);
@@ -930,7 +952,8 @@
       if (confirm(`雲端有 ${new Date(d.updated).toLocaleString('zh-TW')} 的存檔，要載入嗎？\n（會取代這支手機的進度，照片不會搬過來）`)) SX.game.applySave(d.data);
     } catch(e){ toast(e.message, 3000); }
   }
-  setInterval(() => { if (acct && !$('#scrLobby.on')) teamFetch(); }, 45000);   // 不在大廳時：每 45 秒拿一次隊伍和邀請（在大廳時跟著 refresh）
+  // 不在大廳時：每 45 秒拿一次隊伍和邀請（在大廳時跟著 refresh）。一起爬而且有隊友沒在登山畫面上：好友清單也一起拿，他在不在線才不會過期
+  setInterval(() => { if (!acct || $('#scrLobby.on')) return; party && party.mates.some(x => !mateLive(x.id)) ? refresh() : teamFetch(); }, 45000);
 
   // ───────── 共享照片：上傳、500 m 照片牆、檢舉 ─────────
   function uploadPhoto(canvas, rec){
