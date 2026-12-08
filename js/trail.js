@@ -378,6 +378,26 @@ function trunkSpr(hm){
 // 路面／草地貼圖（俯視、可無縫拼接）：m 是一張圖代表幾公尺
 const TRAIL_TEX = { dirt:'ground_dirt', stairs:'ground_stone', scree:'ground_scree' };
 let TEX = {};
+// 木棧道的木板路面（給立體地面用）：一張可以直向無縫重複的圖，PLANK_N 片木板，每片深淺不一、幾條木紋、板縫一條暗線加一條受光的板邊（顏色跟舊畫法一樣）
+const PLANK_N = 16, PLANK_PX = 256, PLANK_COL = '#c2925e';
+function plankTex(){
+  if (!ctx) return null;
+  const T = keep('texp:plank', function(){
+    if (!patOK()) return null;
+    const m = RW * 2, w = PLANK_PX, ph = w * SEG / PLANKS / m, h = Math.round(ph * PLANK_N), c = mk(w, h), g = c.getContext('2d'), lw = Math.max(1, ph * 0.05);
+    g.fillStyle = PLANK_COL; g.fillRect(0, 0, w, h);
+    for (let k = 0; k < PLANK_N; k++) {
+      const y0 = k * h / PLANK_N, y1 = (k + 1) * h / PLANK_N, v = Hh(k, 162) - 0.5, a = Math.abs(v) * WOOD_VAR * (v > 0 ? 0.55 : 1);
+      g.fillStyle = v > 0 ? 'rgba(255,226,170,' + a + ')' : 'rgba(60,36,22,' + a + ')'; g.fillRect(0, y0, w, y1 - y0);
+      g.strokeStyle = 'rgba(70,44,28,0.16)'; g.lineWidth = 1; g.beginPath();
+      for (let q = 0; q < 4; q++) { const x = Hh(k, 170 + q) * w, y = lerp(y0, y1, 0.2 + 0.6 * Hh(k, 174 + q)), L = (0.25 + 0.3 * Hh(k, 178 + q)) * w * 0.4; g.moveTo(x, y); g.lineTo(x + L, y); g.moveTo(x - w, y); g.lineTo(x + L - w, y); }
+      g.stroke();
+      g.fillStyle = 'rgba(52,34,24,0.55)'; g.fillRect(0, y0, w, lw); g.fillStyle = 'rgba(255,236,196,0.35)'; g.fillRect(0, y0 + lw, w, lw * 0.6);
+    }
+    return { w:w, c:c, lv:{} };
+  });
+  return T ? { T:T, w:T.w, m:RW * 2, c:T.c, lv:T.lv } : null;
+}
 function mkTex(id, m){
   if (!ctx) return null;
   const T = keep('tex:' + id, function(){ const c = ART.crop(id); if (!c) return null; return patOK() ? { w:c.width, c:c, lv:{} } : null; });
@@ -562,6 +582,7 @@ function buildTex(){
     grass:varyTex('grass', grassTex(), false), snow:TH.snow ? varyTex('snow', mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512), true) : mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512),   // 會下雪的山雪地也打散（只有那幾座做，省記憶體）   // 雪地那張上下左右接不起來（每 2.6 公尺一條明暗分界），鏡射拼成無縫的一組
     steps:tr === 'stairs' ? null : mkTex('ground_steps', RW * 2),   // 土路、碎石路偶爾一小段很陡的階梯：木頭階梯（石階步道照舊用石板）
     moss:tr === 'stairs' && !TH.alpine ? mirTex('ground_stone_moss', RW * 4.4, [0, 0, 1, 1], true, true, 512) : null,   // 鏡射拼成的一組 5.7 公尺寬：一半就比路寬，鏡射的對稱軸不會落在踏面中間   // 森林裡的石階：踏面一階石板、一階苔蘚石塊，才不會每階都同一種鋪面
+    plank:tr === 'wood' ? plankTex() : null,   // 木棧道沒有路面圖（舊畫法是程式一片一片畫木板）：立體地面用的木板路面，程式畫成一張
     riser:rs ? (rs.r ? mirTex(rs.id, rs.m, rs.r, true, false, 640) : mkTex(rs.id, rs.m)) : null };
   if (TEX.riser) { TEX.riser.rows = rs.rows; TEX.riser.hx = rs.hx || 1; }   // hx：橫向拉長幾倍（木頭橫木左右鏡射拼成的圖，拉長後一階只露出其中一半，看不出左右對稱）
   RSH = roadShade();
@@ -1844,7 +1865,7 @@ function drawFG(t){
 // 立體地面（方案 B）：地面（路、階梯、兩側山坡）改成一整片真正的 3D 網格，植物、人物、天空照舊。要顯示卡（WebGL）：退回 Canvas 2D 的手機照舊畫
 // 每座山都用立體地面（2026-12-08 主人決定：其他 13 座也換過來）。G3D_OFF：先退回舊畫法的山（換過去有問題、還沒修好的才放，平常是空的）。舊畫法留著給沒有 WebGL 的裝置
 // 測試用網址（玩家看不到）：?g3d=0 全部用舊的地面
-const G3D_OFF = ['matcha', 'alishan', 'taiping'];   // 木棧道的山：立體地面還不會畫木棧道（沒有木板路面），換過去地面會整個不見，先留在舊畫法
+const G3D_OFF = [];
 const G3D_P = /[?&]g3d=0(&|$)/.test(location.search) ? '0' : '', g3Id = id => G3D_P !== '0' && G3D_OFF.indexOf(id) < 0;
 function g3Mt(){ return !!M && g3Id(M.id); }   // 這座山是不是排定用立體地面（不管這台裝置畫不畫得出來）
 function g3On(){ return ctx && ctx.gpu && ctx.hasDepth && g3Mt(); }
@@ -3403,14 +3424,26 @@ function g3Seg(i){
 // 立體地面網格上某一點的地面高度（比路面高多少）：第 i 段近端那一排和下一排，各自在 d 兩邊的格點之間直線內插，再照段內位置 f 內插（跟 meshGround 畫的一樣）
 function g3Col(A, side, d){ let p = G3_NS, pd = 0, ph = 0; for (let q = 0; q < G3_NS; q++) { const c = G3_NS + side * (q + 1), cd = A[c * 2], ch = A[c * 2 + 1]; if (cd >= d) return cd > pd ? lerp(ph, ch, (d - pd) / (cd - pd)) : ch; pd = cd; ph = ch; p = c; } return ph; }
 function g3Ht(i, f, side, d){ return lerp(g3Col(g3Seg(i), side, d), g3Col(g3Seg(i + 1), side, d), f); }
+// 這一段的路面換成哪一格、換多少（給 meshGround）：特殊路面比山腰步道濃的地方用特殊路面
+const G3SL = [], G3CT = [-1, -1, -1], G3SF = [], G3CS = new Float32Array(8);
+let sK = -1, sW = 0;
 function meshGround(b){
-  const RT = snowAmt > 0.5 && TEX.snow ? TEX.snow : TEX.road, GT = TEX.grass;
+  const RD = TEX.road || TEX.plank, RT = snowAmt > 0.5 && TEX.snow ? TEX.snow : RD, GT = TEX.grass;   // 木棧道的山：路面是程式畫的木板
   if (!RT || !GT || !RT.c || !GT.c) return;
   if (G3C.id !== M.id) { G3C.id = M.id; G3C.m.clear(); }
   const V = G3M.v, I = G3M.idx, nSide = G3_NS, nc = G3_NC, off = offG, RZ = g3Riser();
-  const CT2 = RT === TEX.road && TEX.ct && TEX.ct.road[0] && TEX.ct.road[1] && TEX.ct.road[0].c && TEX.ct.road[1].c ? TEX.ct.road : null;
-  const SF = !CT2 && !(TEX.ct && TEX.ct.road[0]) && TEX.sf && TEX.sf[0] && TEX.sf[0].c ? [TEX.sf[0], TEX.sf[1] && TEX.sf[1].c ? TEX.sf[1] : TEX.sf[0]] : null, CR = CT2 || SF;   // 換路面的兩格：山腰步道的兩種路面，沒有山腰步道的山給特殊路面用（高處的殘雪蓋不住橋面和大石頭，積雪時照樣畫）   // 山腰步道的兩種路面（落葉土路、碎石路）；下雪蓋成雪地時不用
+  // 換路面的那幾格（gl2d 著色器一共 SX.MESH_SLOTS 格）：山腰步道的路面（落葉土路、碎石路、舊鐵道枕木路；下雪蓋成雪地時不用），再來是特殊路面（棧橋、橋、石瀑、吊橋；高處的殘雪蓋不住橋面和大石頭，積雪時照樣畫）
+  const SL = G3SL; SL.length = 0; G3CT[0] = G3CT[1] = G3CT[2] = -1; G3SF.length = 0;
+  if (RT === RD && TEX.ct) for (let k = 0; k < 3; k++) { const T = TEX.ct.road[k]; if (T && T.c && SL.length < SX.MESH_SLOTS) { G3CT[k] = SL.length; SL.push(T); } }
+  if (TEX.sf) for (let k = 0; k < TEX.sf.length; k++) { const T = TEX.sf[k]; G3SF[k] = T && T.c && SL.length < SX.MESH_SLOTS ? SL.push(T) - 1 : -1; }
+  const CTM = G3CT[0] >= 0 || G3CT[1] >= 0 || G3CT[2] >= 0;
   let nv = 0, ni = 0, prev = -1;
+  function surf(i){
+    const s = G3SF.length ? sfAt(i) : 0, c = CTM ? ctAt(i) : 0;
+    if (s > 0.01 && s >= c) { const k = G3SF[sfK[sfQ(i)] - 1]; if (k >= 0) { sK = k; sW = s; return; } }
+    if (c > 0) { const k = G3CT[ctKind(i)]; if (k >= 0) { sK = k; sW = c; return; } }
+    sK = -1; sW = 0;
+  }
   // rs：階梯立面那兩排（同一個遠近、上下兩個高度）：路面那幾點標成立面（整面暗），不用猜
   // 兩側地面的點不再跟著遠近收窄（以前照 gwAt 切）：gwAt 以外由 gl2d 著色器慢慢淡掉
   // rv：立面那兩排在立面圖上的直向位置（上緣、下緣）
@@ -3418,7 +3451,10 @@ function meshGround(b){
     if ((nv + nc) * G3_VS > V.length) return;
     const i = b + j, A = g3Seg(i), B = f > 0 ? g3Seg(i + 1) : A, rwr = lerp(rwAt(i), rwAt(i + 1), f), zr = (j + f - off) * SEG, xc = lerp(pC[j], pC[j + 1], f), ht = lerp(pW[j], pW[j + 1], f), za = (i + f) * SEG;
     const fz = farA(j, DRAW - 1, FAR_FADE), fade = ease01(fz / FAR_FADE_A), base = nv;
-    const cN = SF ? sfAt(i) : CR ? ctAt(i) : 0, cF = !CR || f <= 0 ? cN : SF ? sfAt(i + 1) : ctAt(i + 1), cq = cN >= cF ? i : i + 1, ck = lerp(cN, cF, f) * ((SF ? sfK[sfQ(cq)] === 2 : ctGv(cq)) ? -1 : 1);   // 這一排多像山腰步道（正：落葉土路，負：碎石路），著色器照這個把路面換過去
+    surf(i); let kk = sK, ww = sW;
+    if (f > 0) { const kN = sK, wN = sW; surf(i + 1); kk = wN >= sW && kN >= 0 ? kN : sK >= 0 ? sK : kN; ww = lerp(wN, sW, f); }
+    else if (kk < 0) { surf(i + 1); if (sK < 0) surf(i - 1); kk = sK; ww = 0; }   // 這一排自己沒換路面：跟著前後有換的那一排用同一格（著色器一個三角形只看一個點的格子，淡入淡出那一段才不會貼到別張圖）
+    const ck = kk < 0 ? 0 : kk * 2 + clamp(ww, 0, 1);   // 這一排多像山腰步道（正：落葉土路，負：碎石路），著色器照這個把路面換過去
     for (let c = 0; c < nc; c++) {
       const k = c - nSide, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1, road = q < G3_ROAD.length, o = nv * G3_VS;
       const d = lerp(A[c * 2], B[c * 2], f), h = road ? hr : ht + lerp(A[c * 2 + 1], B[c * 2 + 1], f);   // 階梯兩旁的山坡是平順的斜坡（不跟著一階一階：2026-11-25 主人說真的步道旁草皮不會長成一階一階）；階梯比坡面低一點點，像切進山坡裡，交界是土坎
@@ -3450,7 +3486,8 @@ function meshGround(b){
   }
   if (g3RailOk()) { const r = g3Rails(b, V, I, nv, ni); nv = r[0]; ni = r[1]; }
   const hz = hazeRgb, RP = g3RailOk();
-  ctx.mesh({ v:V, nv, idx:I, ni, road:RT.c, grass:GT.c, ct:CR ? [CR[0].c, CR[1].c] : null, cs:CR ? [1 / CR[0].m, CR[0].c.width / (CR[0].m * CR[0].c.height), 1 / CR[1].m, CR[1].c.width / (CR[1].m * CR[1].c.height)] : null, riser:RZ ? RZ.c : null, ss:RZ ? 1 / (RZ.m * RZ.hx) : 1, post:RP ? SPR.railPost[0].c : null, bar:RP ? SPR.railBar[0].c : null, rs:[1 / RT.m, RT.c.width / (RT.m * RT.c.height), 1 / GT.m, GT.c.width / (GT.m * GT.c.height)],
+  for (let k = 0; k < SX.MESH_SLOTS; k++) { const T = SL[k]; G3CS[k * 2] = T ? 1 / T.m : 1; G3CS[k * 2 + 1] = T ? T.c.width / (T.m * T.c.height) : 1; }
+  ctx.mesh({ v:V, nv, idx:I, ni, road:RT.c, grass:GT.c, ct:SL, cs:G3CS, riser:RZ ? RZ.c : null, ss:RZ ? 1 / (RZ.m * RZ.hx) : 1, post:RP ? SPR.railPost[0].c : null, bar:RP ? SPR.railBar[0].c : null, rs:[1 / RT.m, RT.c.width / (RT.m * RT.c.height), 1 / GT.m, GT.c.width / (GT.m * GT.c.height)],
     k:[2 * F / W, 2 * F / H, 1 - 2 * HOR / H], gw:GW, far:DRAW * SEG, fog:[hz[0] / 255, hz[1] / 255, hz[2] / 255, 0.85], fd:[fogD0, fogD], soil:[0.46, 0.36, 0.26] });
   // 地平線霧帶：跟舊畫法同一條 horizonBand，天際線（每條格線上地面最上緣）改從網格量。坡頂、高原邊緣跟天空、雲海的交界蓋一段霧，不會切出一條直的硬邊
   const SK = G3SK; SK.fill(Infinity); let yT = Infinity, zT = Infinity;
