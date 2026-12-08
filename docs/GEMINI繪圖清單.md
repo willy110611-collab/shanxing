@@ -727,8 +727,8 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 
 | 檔名 | 放哪裡 | 內容 |
 |---|---|---|
-| `hk_stairs_1` `hk_stairs_2` `hk_stairs_3` `hk_stairs_4` `hk_stairs_5` | `_src_stairs12`（由 `node art/stairs12.js` 拼成 `hiker_stairs12`，放 `01.風格`） | 爬階梯「腳踩上去 → 腿撐上去」五個姿勢（左腳），只畫登山客，洋紅底（第 1、2 張附 `附圖_階梯_抬膝最高.png`）。第 1 張偏模糊，會重畫 |
-| `hk_stairs_6` `hk_stairs_7` `hk_stairs_8` `hk_stairs_9` `hk_stairs_10` | `_src_stairs12`（同上） | 第 1～5 張的右腳版，一張對一張（主人 2026-12-08 決定請 Gemini 畫右腳，不用左右翻轉）。動作要等主人看過預覽說可以才接進遊戲，之前爬階梯照舊用 `hiker_stairs16` |
+| `hk_stairs_1` `hk_stairs_2` `hk_stairs_3` `hk_stairs_4` `hk_stairs_5` | `_src_stairs10`（由 `node art/stairs10.js` 十張拼成 `hiker_stairs10`，放 `01.風格`） | 爬階梯左腳上一階五個姿勢：腳往前伸 → 踩上上一階 → 身體前傾 → 撐到一半 → 快撐直。只畫登山客，洋紅底 |
+| `hk_stairs_6` `hk_stairs_7` `hk_stairs_8` `hk_stairs_9` `hk_stairs_10` | `_src_stairs10`（同上） | 第 1～5 張的右腳版，一張對一張（主人 2026-12-08 決定請 Gemini 畫右腳，不用左右翻轉）。十張要先對齊成一樣大（同一個畫布、頭頂和中心線一致）再放進來 |
 | `bush_taro` `tree_cyathea` | `02.素材` | 郊山：姑婆芋、筆筒樹 |
 | `grass_mound` `rock_sulfur` | `02.素材` | 火山草原：草丘、硫磺黃色岩石 |
 | `log_moss` `stump_moss` | `02.素材` | 霧林：長苔的倒木、樹樁 |

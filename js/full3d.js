@@ -157,10 +157,10 @@ function eAt(i){ return i <= 0 ? 0 : G.elev[Math.min(i, G.N + 1)]; }
 function hAt(i){ return G.head[clamp(i, 0, G.N + 1)]; }
 function at(d){ const x = clamp(d / G.SEG, 0, G.N + 1), i = Math.floor(x), f = x - i; return { x:lerp(PX[i], PX[i + 1], f), z:lerp(PZ[i], PZ[i + 1], f), h:lerp(hAt(i), hAt(i + 1), f), i, f }; }
 function stair(i){ return i >= 0 && i <= G.N && G.stepF[i] === 1 && eAt(i + 1) - eAt(i) > 0; }
-// 登山客腳下的高度：階梯上一階一階，腳踩上下一階後身體慢慢升上去（跟舊畫法同一個 stairLift）
+// 登山客腳下的高度：階梯上身體一整階慢慢升上去（跟舊畫法同一個 stairLift）
 function heroY(d, rest){
   const p = at(d);
-  return G.stairLift(eAt(p.i - 1), eAt(p.i), eAt(p.i + 1), stair(p.i), stair(p.i - 1), p.f, rest);
+  return G.stairLift(eAt(p.i), eAt(p.i + 1), stair(p.i), p.f, rest);
 }
 
 // ───────── 一塊場景：地形、路、石階、欄杆、樹、灌木、石頭合成一個模型 ─────────

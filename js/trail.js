@@ -2094,25 +2094,25 @@ S.pace = function(){ return gait.pace; };
 S.upStat = function(){ let a = 0, b = 0; for (let i = 0; i < N; i++) { const rise = eAt(i + 1) - eAt(i), st = sAt(i) === 1 && rise > 0, gr = st ? 0 : (eAt(i + 3) - eAt(i)) / (3 * SEG), u = clamp(gr / GAIT.upFull, 0, 1), ns = st ? stepsOf(rise) : 0; a += 1; b += 1 / ((1 - (1 - GAIT.upPace) * u) * (st ? stairK(SEG / (ns * stairSteps(ns))) : 1)); } return Math.round((b / a - 1) * 1000) / 10; };
 S.gait = function(){ return { g:gait, stair:hero.stair, turn:hero.turn, mv:hero.mv, ph:hero.ph, stepL:hero.stepL }; };   // 測試掛鉤：看現在的步態、把計時器歸零來測試各種動作
 // 現在要用哪一張走路圖、要不要鏡射（寫在 gait.sid、gait.sf；每格都會跑，不產生新的陣列、字串）
-const RAIN_OF = { hiker_turn16:'hiker_rain_turn16', hiker_tired_step8:'hiker_rain_tired_step8', hiker_stairs12:'hiker_rain_stairs12', hiker_stairs16:'hiker_rain_stairs16', hiker_stairs8:'hiker_rain_stairs8', hiker_tired_walk8:'hiker_rain_tired_walk8' };   // 下雨天：有穿雨衣的版本就用
+const RAIN_OF = { hiker_turn16:'hiker_rain_turn16', hiker_tired_step8:'hiker_rain_tired_step8', hiker_stairs10:'hiker_rain_stairs10', hiker_stairs16:'hiker_rain_stairs16', hiker_stairs8:'hiker_rain_stairs8', hiker_tired_walk8:'hiker_rain_tired_walk8' };   // 下雨天：有穿雨衣的版本就用
 function rainy(id){ const r = RAIN_OF[id]; return isRain && r && ART.get(r) ? r : id; }
-// 爬階梯用哪張圖：新的 12 格（hiker_stairs12，有「踩上去、撐上去」）→ 16 格 → 舊的 8 格，有哪張用哪張；下雨天先挑有雨衣版的
-const STAIR_SHEETS = ['hiker_stairs12', 'hiker_stairs16', 'hiker_stairs8'];
+// 爬階梯用哪張圖：新的 10 格（hiker_stairs10：左腳 5 格、右腳 5 格）→ 16 格 → 舊的 8 格，有哪張用哪張；下雨天先挑有雨衣版的
+const STAIR_SHEETS = ['hiker_stairs10', 'hiker_stairs16', 'hiker_stairs8'];
 function stairSheet(){
   if (isRain) for (const id of STAIR_SHEETS) { const r = RAIN_OF[id]; if (r && ART.get(r)) return r; }
   for (const id of STAIR_SHEETS) if (ART.get(id)) return id;
   return null;
 }
-// 12 格爬階梯圖現在播第幾格（0～23，後 12 格是另一隻腳）：第 7 格對在腳踩上去那一拍（步伐相位 0.75，跟 updHero 同一個），
-// 第 7～10 格（踩上去、撐上去）平均分在身體升起的那段（STAIR_RISE），其他 8 格平均分剩下的時間
+// 10 格爬階梯圖現在播第幾格（0～4 左腳上一階、5～9 右腳上一階）：一階的五格平均分在那一階裡，從這一階的起點（updHero 把步伐相位 STAIR_PLANT 對在一階的 STAIR_UP）開始。
+// 停下來時用「快撐直」那一格（這張圖沒有兩腳站齊的姿勢）
 const STAIR_PLANT = 0.75;
 // 小實驗（只有測試網址 ?lab=1 才開，玩家平常看不到）：爬階梯每一階身體先沉一下再撐上去（腳踩上去那一拍最低，LAB_DIP 公分）
 const LAB = /[?&]lab=1/.test(location.search), LAB_DIP = 3;
-function stairs12Frame(){
-  if (!(hero.mv > 0.3)) return 0;
-  const d = (1 - STAIR_RISE) / 8, t = hero.ph / Math.PI - STAIR_PLANT + 6 * d, st = Math.floor(t), u = t - st;
-  const i = u < 6 * d ? Math.floor(u / d) : u < 6 * d + STAIR_RISE ? 6 + Math.min(3, Math.floor((u - 6 * d) / STAIR_RISE * 4)) : 10 + Math.min(1, Math.floor((u - 6 * d - STAIR_RISE) / d));
-  return i + (st & 1 ? 12 : 0);
+const STAIR10_N = 5;
+function stairs10Frame(){
+  if (!(hero.mv > 0.3)) return STAIR10_N - 1;
+  const t = hero.ph / Math.PI - STAIR_PLANT + STAIR_UP, st = Math.floor(t);
+  return Math.min(STAIR10_N - 1, Math.floor((t - st) * STAIR10_N)) + (st & 1 ? STAIR10_N : 0);
 }
 function gaitSheet(){
   gait.sf = false;
@@ -2134,7 +2134,7 @@ function gaitDraw(c, id, flip, fl){
   if (/_hop4$/.test(id)) { i = id === gait.act ? Math.min(3, Math.floor(gait.at / gait.dur * 4)) : 3; h *= e.frames[i].h / e.frames[3].h; }   // 跳起來那格的外框含離地空隙：照站著那格的比例畫，人不會忽大忽小
   else if (/_breath$/.test(id)) h = SCALE.heroBreath * 100;
   else if (e.frames.length === 1) h = SCALE.heroPose * 100;
-  else { i = /_stairs12$/.test(id) ? stairs12Frame() : walkFrame(TURN_ROW.test(id) ? 8 : e.frames.length); dy = -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv; if (LAB && /_stairsd+$/.test(id)) dy += LAB_DIP * (1 + Math.cos(TAU * (hero.ph / Math.PI - STAIR_PLANT))) / 2 * hero.mv; }
+  else { i = /_stairs10$/.test(id) ? stairs10Frame() : walkFrame(TURN_ROW.test(id) ? 8 : e.frames.length); dy = -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv; if (LAB && /_stairsd+$/.test(id)) dy += LAB_DIP * (1 + Math.cos(TAU * (hero.ph / Math.PI - STAIR_PLANT))) / 2 * hero.mv; }
   return artFrame(c, id, i, 0, dy, h, flip, fl);
 }
 function heroGait(c, s, t, fl){
@@ -2536,13 +2536,13 @@ function heroArt(c, s, t, fl, me){
   const st16 = s.stair ? stairSheet() : null;   // 隊友走到階梯段：用爬階梯圖（跟自己同一張）
   const walk = st16 || (isRain && ART.get(WALK_RAIN) ? WALK_RAIN : WALK_DRY);   // 下雨天穿黃色雨衣
   const e = ART.get(walk);
-  return artFrame(c, walk, /_stairs12$/.test(walk) ? stairs12Frame() : walkFrame(e && e.frames.length), 0, -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv, SCALE.hero * 100, false, fl);
+  return artFrame(c, walk, /_stairs10$/.test(walk) ? stairs10Frame() : walkFrame(e && e.frames.length), 0, -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv, SCALE.hero * 100, false, fl);
 }
 const tintFilter = k => 'hue-rotate(' + (150 + k % 3 * 60) + 'deg)';   // 美術圖版本：隊友換個衣服色調，跟自己分得出來
-// 登山客站的地面高度：階梯上踩在踏面上（不是斜坡中間）；腳踩上下一階後身體慢慢升上去（stairLift），坐下時就坐在那一階
+// 登山客站的地面高度：階梯上身體一整階慢慢升上去（stairLift），坐下時就坐在那一階
 function heroGround(){
   const j = jhG, i = bG + j;
-  return stairLift(pW[j - 1], pW[j], pW[j + 1], sAt(i) === 1, sAt(i - 1) === 1, fhG, !!(curS && (curS.rest || curS.sleep)));
+  return stairLift(pW[j], pW[j + 1], sAt(i) === 1, fhG, !!(curS && (curS.rest || curS.sleep)));
 }
 // 休息時坐的長椅：長椅在停下來的地方前面一點（遊戲走到長椅前 1 公尺停），找得到就坐在椅面上
 function restBench(s, dist){
@@ -2631,23 +2631,16 @@ function wallAt(i){ const wl = TH.wall || (TH.alpine ? [0.5, 0.3] : [1, 1]); ret
 const BANKW = 0.08;
 const STEP_H = 0.28;      // 一階最高幾公尺（原本 0.2；遠處橫木太密像百葉窗，間距拉開約 1.4 倍）
 // 爬階梯的節奏（階梯走路圖八格：1～4 左腳抬起、跨上下一階、踩穩，5～8 右腳一樣）：
-// 每一步走到 STAIR_UP（0～1）時腳踩上下一階的踏面（第 4、8 格），接著身體升上那一階，走到 1 剛好站上去
+// 每一步走到 STAIR_UP（0～1）時腳踩上下一階的踏面（第 4、8 格）；步伐相位對在這一拍（updHero）
 const STAIR_UP = 0.72;
-// 身體升上一階花一步的多少：腳踩上下一階（STAIR_UP）之後開始升，一路升到下一步抬腳之前，約 0.45 秒。
-// 2026-12-08 主人同意：以前只用最後 0.24 秒升完，看起來像突然跳上一階。每秒幾階、哪一拍腳踩上去都沒變，只是身體升得慢
-const STAIR_RISE = 0.52;
-// 登山客腳下的高度（舊畫法、立體地面、全 3D 共用）。hm、h0、h1：上一段起點、這一段起點、這一段終點的高度；st、stP：這一段、上一段是不是階梯；f：走到這一段的哪裡（0～1）；rest：坐著（坐在那一階上）
-// 一階之內：走到 e0 時腳踩上下一階，身體開始升；跨到下一階時還沒升完的那一截接著升（剛離開階梯的那一小段也一樣），所以整段高度是連續的
-function stairLift(hm, h0, h1, st, stP, f, rest){
-  const rise = h1 - h0, riseP = h0 - hm, stepP = stP && riseP > 0 ? riseP / stepsOf(riseP) : 0;   // stepP：上一段最後一階多高
-  if (!st || !(rise > 0)) {
-    if (!stepP || rest) return h0 + rise * f;
-    const nP = stepsOf(riseP), sP = stairSteps(nP);
-    return h0 + rise * f - stepP * (1 - ease01((f * nP + (1 - STAIR_UP) / sP) * sP / STAIR_RISE));
-  }
-  const n = stepsOf(rise), sm = stairSteps(n), x = f * n, k = Math.floor(x), e = x - k, e0 = 1 - (1 - STAIR_UP) / sm, L = STAIR_RISE / sm;
-  if (rest) return h0 + rise * k / n;
-  return h0 + rise * (k + ease01((e - e0) / L)) / n - (k > 0 ? rise / n : stepP) * (1 - ease01((e + 1 - e0) / L));
+// 登山客腳下的高度（舊畫法、立體地面、全 3D 共用）。h0、h1：這一段起點、終點的高度；st：這一段是不是階梯；f：走到這一段的哪裡（0～1）；rest：坐著（坐在那一階上）
+// 一階之內身體整階慢慢升上去：0.5 − 0.5·cos(π·e)，起步和踩穩時慢、中間快；每一階頭尾都剛好接上，整段高度是連續的。
+// 2026-12-08 主人看過並排比較後決定（取代「腳踩上去之後才升」）。每一步多久、步頻、爬多快都沒變
+function stairLift(h0, h1, st, f, rest){
+  const rise = h1 - h0;
+  if (!st || !(rise > 0)) return h0 + rise * f;
+  const n = stepsOf(rise), x = f * n, k = Math.floor(x);
+  return h0 + rise * (k + (rest ? 0 : 0.5 - 0.5 * Math.cos(Math.PI * (x - k)))) / n;
 }
 // 一段路分成 n 階；只有一階時（很緩的長踏面）一階走兩步，其他都一步一階
 function stairSteps(n){ return n === 1 ? 2 : 1; }
