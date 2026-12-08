@@ -734,3 +734,18 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `log_moss` `stump_moss` | `02.素材` | 霧林：長苔的倒木、樹樁 |
 | `tree_juniper` `tree_snag` | `02.素材` | 高山：玉山圓柏、白木林 |
 | `rope_post` `chain_post` `rope_bar` | `02.素材` | 拉繩、鐵鍊路段的木樁和繩子（rope_bar 可做可不做） |
+
+## 第 31 批：新的地形跨越（2026-12-08 主人同意九種分三批做；放進 `02.素材`，一張一個對話）
+
+查證和主人的決定：只放在真實路線查得到的路段；倒木橫路放寬成「這種森林真的常見就可以放」；石瀑做成一塊一塊踩上去的溫和版；太平山吊橋照完整的見晴懷古步道放。
+
+| 檔名 | 比例 | 用在哪 |
+|---|---|---|
+| `ground_rail` | 1:1 | 舊鐵道枕木路（太平山見晴懷古步道）：俯視的枕木鐵軌路面，鐵軌由下往上 |
+| `rail_axle` `rail_broken` | 1:1／16:9，洋紅底 | 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道 |
+| `ridge_rock` | 1:1，洋紅底 | 稜線步道：稜線上的岩石 |
+| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架 |
+| `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭 |
+| `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
+| `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
+| `ground_susp` `susp_tower` | 1:1／9:16 洋紅底 | 吊橋（太平山）：橋面、橋頭柱 |
