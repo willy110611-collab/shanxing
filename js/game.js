@@ -571,6 +571,13 @@
 
   // ───────── 登山 ─────────
   let M = null, st = null, t = 0, arrived = false, paused = false, ptrHold = false, keyHold = false;
+  // 節奏（2026-12-08 主人同意，照節奏表第一版）：泡泡每 line 秒一句；「好冷」每 cold 秒一句、算進泡泡的間隔；隨機遭遇跟另一件大事（小目標打勾、拍立得、登頂）至少隔 big 秒，撞到就往後延。
+  // 兩件小事的間隔、大事前後安靜幾秒在 trail.js 的 GAIT.gap（SC.calm）：只擋泡泡和小動作，不擋通知條
+  const PACE = { line:[45, 75], cold:[60, 90], big:60 }, rndR = r => r[0] + Math.random() * (r[1] - r[0]);
+  let bigT = 0;   // 離上一件大事還不到 PACE.big 秒：還剩幾秒
+  const bigNow = () => { bigT = PACE.big; SC.calm(true); };
+  // 再走幾秒會碰到下一件照距離算的大事（小目標、500 公尺拍立得、山頂）
+  const bigIn = () => { const v = etaV > 0 ? etaV : baseSpeed(M) * devX(), nx = Math.min(st.seg ? st.seg.m : Infinity, (Math.floor(st.dist / 500) + 1) * 500, M.dist); return v > 0 ? (nx - st.dist) / v : Infinity; };
   let lineT = 8, coldT = 0, lastEnc = null, switchTo = null;   // switchTo：「下山，改爬」{ from 正在爬的, to 要改爬的 }
   // quotaOk：入園名額已經登記好了（quotaGate 登記完再叫回來）
   function startClimb(id, force, quotaOk, artOk){
@@ -819,7 +826,7 @@
   // 一趟山常常要一個小時以上：每次開始爬或回到山上，從路上的地標（waypoints）、每 500 公尺拍照點、長椅和觀景台裡，
   // 挑最先走到、照平常速度大約 3～10 分鐘的那一個當「這次的小目標」，畫面下方小小一行顯示
   // 走到了：拍一張那裡的明信片收進相簿、打個勾、有機會撿到一件一般寶物、說一句話，再定下一個；離開時自己走到的寫進日記
-  const SEG_MIN = 180, SEG_MAX = 600;   // 秒：比 3 分鐘近的跳過；最先走到的超過 10 分鐘，就在路上另外放一個大約 8 分鐘的點
+  const SEG_MIN = 180, SEG_MAX = 360, SEG_PUT = 300;   // 秒：比 3 分鐘近的跳過；最先走到的超過 6 分鐘，就在路上另外放一個大約 5 分鐘的點（2026-12-08 主人同意：原本 10 分鐘、8 分鐘）
   const SEG_LUCK = 0.3;                 // 走到小目標時順手撿到一件一般寶物的機會（只有一般寶物，稀有度不變）
   const SEG_AWAY = 3;                   // 離開時自己走到的小目標，最多給幾次寶物機會
   const devX = () => SV.set.devOn && SV.set.fast ? 20 : 1;   // 開發者快速模式的步速倍率
@@ -837,7 +844,7 @@
     const v = baseSpeed(M) * devX(), eta = x => (x.m - st.dist) / v, L = segStops(M, st.dist + 2);
     let g = L.find(x => eta(x) >= SEG_MIN);
     if (!g || eta(g) > SEG_MAX) {
-      const k = Math.round((st.dist + v * 480) / 10) * 10;
+      const k = Math.round((st.dist + v * SEG_PUT) / 10) * 10;
       g = L.filter(x => eta(x) < SEG_MIN).pop() || (k < M.dist ? { m:k, name:`${(k / 1000).toFixed(1)} 公里處` } : L[L.length - 1]);
     }
     if (!g) return;
@@ -853,7 +860,7 @@
     if (g.m % 500) { takePhoto(g.m, true, g.name); got.push('明信片收進相簿'); }   // 500 公尺點本來就會拍一張
     const tr = segRoll(M.id); if (tr) { gainTreasure(tr, 'quiet'); got.push(`撿到「${tr.name}」`); }
     notice(`✓ 到了${g.name}${got.length ? '・' + got.join('・') : ''}`, 3400, M.id);
-    say(pick(SX.LINES.seg)); A.chime();
+    say(pick(SX.LINES.seg)); A.chime(); bigNow();
     segEl.textContent = `✓ 到了：${g.name}`; segEl.classList.add('on', 'done'); segDoneT = 3;
     save();
   }
@@ -1957,12 +1964,14 @@
       if (wasSleep && !st.sleep) say('睡飽了！繼續走～');
       if (!wasRest && st.rest) { onRest(); if (LAB && labAuto && st.restType === 'view') labSit(); }
       coldT -= dt;
-      if (st.temp < 25 && !st.sleep && !st.rest && coldT <= 0) { coldT = 45; say('好冷…找張長椅喝口熱茶吧', 3400); }
+      if (st.temp < 25 && !st.sleep && !st.rest && coldT <= 0 && SC.calm() <= 0) { coldT = rndR(PACE.cold); lineT = Math.max(lineT, rndR(PACE.line)); SC.calm(true); say('好冷…找張長椅喝口熱茶吧', 3400); }
+      if (bigT > 0) bigT -= dt;
+      if (paused || st.encT < SC.CALM || bigIn() < SC.CALM) SC.calm(true);   // 大事快到了、對話框開著：不說話、不做小動作（關掉以後再安靜一段）
       // 奇遇：每走 3–6 分鐘一次
-      if (d > 0) { st.encT -= dt; if (st.encT <= 0) { st.encT = 180 + Math.random() * 180; openEncounter(); } }
+      if (d > 0) { st.encT -= dt; if (st.encT <= 0 && bigT <= 0 && bigIn() >= PACE.big) { st.encT = 180 + Math.random() * 180; openEncounter(); bigNow(); } }
       // 每 500 公尺：拍立得＋山友照片牆
       const ms = Math.floor(st.dist / 500) * 500;
-      if (!paused && ms > (st.ms || 0) && ms < M.dist) { st.ms = ms; takePhoto(ms, false, null, ms); }
+      if (!paused && ms > (st.ms || 0) && ms < M.dist) { st.ms = ms; takePhoto(ms, false, null, ms); bigNow(); }
       if (!paused && st.dist >= M.dist) arrive();
       segFrame(dt);
       st.last = Date.now();
@@ -1971,7 +1980,7 @@
     const snowy = wx.kind === 'snow' || (M.theme.snow && wx.kind !== 'rain' && st.dist / M.dist > 0.55);
     if (LAB) labSound(moving && !paused, snowy ? 'snow' : M.theme.trail, dt, wx.kind === 'rain' || wx.time === 'night'); else A.walk(moving && !paused, snowy ? 'snow' : M.theme.trail, boost);
     lineT -= dt;
-    if (lineT <= 0 && moving && !paused) { lineT = 18 + Math.random()*16;
+    if (lineT <= 0 && moving && !paused && SC.calm() <= 0) { lineT = rndR(PACE.line); SC.calm(true);
       say(pick(wx.time === 'night' ? SX.LINES.night : wx.kind === 'snow' ? SX.LINES.snow : wx.kind === 'rain' ? SX.LINES.rain : wx.kind === 'fog' ? SX.LINES.fog : SX.LINES.walk)); }
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
     SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久

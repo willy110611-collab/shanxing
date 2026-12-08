@@ -163,6 +163,7 @@ const GAIT = {
   stride:[1, 0.92, 0.86],               // 步幅倍率：累的時候步子小一點、拖著走
   breath:[null, [70, 120], [35, 60]],   // 累的時候隔多久停下來喘口氣（秒，最短～最長）
   breathDur:[2.2, 3],
+  gap:20,                               // 節奏（2026-12-08 主人同意）：兩件小事（泡泡、小跳、喝水擦汗、看風景、喘氣）至少隔幾秒；大事（隨機遭遇、小目標打勾、拍立得）前後也安靜這麼久。喘氣、看風景不會被擋
   happy:70, hop:[60, 120], hopDur:1.1,  // 體力 70% 以上：每 1～2 分鐘開心小跳一下（系統設定減少動態就不跳）
   idle:[100, 180], idleDur:[2, 3],      // 偶爾停下來喝口水或擦汗
   wipe:[0.35, 0.3, 0.25],               // 停下來時擦汗的機率：基本＋大太陽＋爬坡（其餘是喝水）
@@ -2025,19 +2026,24 @@ function lookAhead(dist){
   for (let k = 0; k < wp.length; k++) { const m = wp[k].m; if (m > 30 && m < total - 30 && m > dist && m <= dist + GAIT.look && m > gait.lookM) { gait.lookM = m; return Hh(Math.round(m), 440) < 0.5 ? -1 : 1; } }
   return 0;
 }
+// 還要安靜幾秒才能排下一件小事（calmT）。game.js 的泡泡也看這個：S.calm() 問還剩幾秒，S.calm(true) 從現在起安靜 GAIT.gap 秒
+let calmT = 0;
+S.calm = function(on){ if (on) calmT = Math.max(calmT, GAIT.gap); return calmT; };
+S.CALM = GAIT.gap;
 function updGait(s, dt, dist){
+  if (calmT > 0) calmT -= dt;
   const G = GAIT, stam = s.stam == null ? 100 : s.stam, lvl = stam < G.veryTired ? 2 : stam < G.tired ? 1 : 0;
   if (lvl !== gait.lvl) { gait.tB = lvl ? Math.min(gait.tB, rnd(G.breath[lvl])) : rnd(G.breath[1]); gait.lvl = lvl; }
   // 長按快走、休息、睡覺、快到山頂、東峰岩溝（戴頭盔那段）都不停下來做動作
   const free = !s.boost && !s.rest && !s.sleep && (s.frac == null || s.frac < 0.985) && !(helmetFrom != null && dist >= helmetFrom) && dist > 15;
-  if (gait.act) { gait.at += dt; if (!free || gait.at >= gait.dur) gait.act = null; }
+  if (gait.act) { gait.at += dt; if (!free || gait.at >= gait.dur) { gait.act = null; S.calm(true); } }
   else if (free && hero.mv > 0.6) {
     gait.tB -= dt; gait.tH -= dt; gait.tI -= dt;
     const hot = !isNight && !isRain && !isSnow && !isFog && sunVis > 0.6, side = lookAhead(dist);
     if (side) gaitStart('hiker_look', rnd(G.lookDur), side < 0);   // 圖是往右看：景在左邊就鏡射
     else if (lvl && gait.tB <= 0) { gaitStart('hiker_breath', rnd(G.breathDur)); gait.tB = rnd(G.breath[lvl]); }
-    else if (gait.tI <= 0) { gaitStart(Math.random() < G.wipe[0] + (hot ? G.wipe[1] : 0) + (hero.stair > 0.3 ? G.wipe[2] : 0) ? 'hiker_wipe' : 'hiker_drink', rnd(G.idleDur)); gait.tI = rnd(G.idle); }
-    else if (gait.tH <= 0 && stam >= G.happy && hero.stair < 0.2 && Math.abs(hero.turn) < 0.2) { if (!(RMOT && RMOT.matches)) gaitStart('hiker_hop4', G.hopDur); gait.tH = rnd(G.hop); }
+    else if (gait.tI <= 0 && calmT <= 0) { gaitStart(Math.random() < G.wipe[0] + (hot ? G.wipe[1] : 0) + (hero.stair > 0.3 ? G.wipe[2] : 0) ? 'hiker_wipe' : 'hiker_drink', rnd(G.idleDur)); gait.tI = rnd(G.idle); }
+    else if (gait.tH <= 0 && calmT <= 0 && stam >= G.happy && hero.stair < 0.2 && Math.abs(hero.turn) < 0.2) { if (!(RMOT && RMOT.matches)) gaitStart('hiker_hop4', G.hopDur); gait.tH = rnd(G.hop); }
   }
   // 前進速度：做動作時停下來，累了慢慢走；長按快走照原本的速度。慢慢變，不會一下子停住
   const cad = hero.stepL ? stairK(hero.stepL) : 1;   // 階梯：每秒踩 stairHz 階（每座山一樣），一步踩一階
