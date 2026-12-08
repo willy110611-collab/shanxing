@@ -23,7 +23,7 @@ const TWL = 720;        // 背景圖塊邏輯寬度
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--fontB').trim() || 'sans-serif';   // 字型在 css/style.css 的 --fontB
 const LW = 0.032;       // 道具墨線粗細（公尺）
 const HIT = { note:1, btree:1, cairn:1, bench:1, view:1, treasure:1 };
-const PXO = { note:RW+0.55, btree:RW+1.9, cairn:RW+0.6, bench:RW+1.0, view:RW+2.3, treasure:RW+0.4, sign:RW+0.7, summit:RW-0.8, mycairn:RW+0.35, fall:RW+3.2, hut:RW+7.8, hut369:RW+6, hutjm:RW+4, shrine:RW+1.5, station:RW+3.6, rockwall:RW+2.2, axle:RW+1.1, railend:RW+1.7, ridgerock:RW+1.5 };   // 地標放在圖寬一半以外，不會蓋到步道
+const PXO = { note:RW+0.55, btree:RW+1.9, cairn:RW+0.6, bench:RW+1.0, view:RW+2.3, treasure:RW+0.4, sign:RW+0.7, summit:RW-0.8, mycairn:RW+0.35, fall:RW+3.2, hut:RW+7.8, hut369:RW+6, hutjm:RW+4, shrine:RW+1.5, station:RW+3.6, rockwall:RW+2.2, axle:RW+1.1, railend:RW+1.7, ridgerock:RW+1.5, boulderA:RW+1.3, boulderB:RW+1.6, boulderC:RW+1.5, streamrock:RW+1.6, susptower:RW+0.5, logA:0, logB:0 };   // 地標放在圖寬一半以外，不會蓋到步道
 const DEFWX = { kind:'sunny', time:'day' };
 
 let cv = null, ctx = null, W = 375, H = 812, DPR = 1, F = 450, HOR = 276, HOR0 = 276, CAMH = 5, U = 1;
@@ -48,6 +48,7 @@ const SCALE = {
   flower:0.5, silver:1.9,
   taro:1.2, cyathea:5.5, mound:0.8, sulfur:1.0, mosslog:0.7, stump:1.3, juniper:3.2, snag:6.5,   // 照海拔帶的招牌植物（公尺高）：姑婆芋、筆筒樹／草丘、硫磺岩／長苔倒木、樹樁／玉山圓柏、白木林
   ridgerock:0.95,                           // 稜線步道路邊的岩石（公尺高）
+  boulderA:1.15, boulderB:1.0, boulderC:0.6, streamrock:0.8, susptower:4.2, log:0.85,   // 石瀑的三種大石、小溪裡的石頭、吊橋的橋塔、橫在路上的倒木（公尺高）
   axle:0.62, railend:0.5,                   // 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道（公尺高）
   chainPost:1.15,                           // 鐵鍊的鐵柱（chain_post：含底下的石頭座）
   railPost:1.16, railBar:0.09,              // 欄杆柱子比扶手高一點點；扶手是一根約 9 公分粗的圓木
@@ -565,6 +566,8 @@ function buildTex(){
   if (TEX.riser) { TEX.riser.rows = rs.rows; TEX.riser.hx = rs.hx || 1; }   // hx：橫向拉長幾倍（木頭橫木左右鏡射拼成的圖，拉長後一階只露出其中一半，看不出左右對稱）
   RSH = roadShade();
   if (TH.contour) TEX.ct = { road:[varyTex('ct:dirt_leaf', mkTex('ground_dirt_leaf', RW * 2), true), varyTex('ct:gravel', mkTex('ground_gravel', RW * 2), true), railFrom() != null ? mirTex('ground_rail', RW * 2, [0, 0, 1, 1], false, true, 768) : null], rock:ctRockSpr(1), tall:ctTallSpr(CT.tallH), can:ctCanSpr(CT.canH, false), canM:ctCanSpr(CT.canH, true) };   // 山腰步道：兩種路面、石壁、陡降邊的高草、伸到路上的樹枝（左右各一張）
+  TEX.sf = sfKinds.length ? sfKinds.map(k => mkTex(SURF[k].art, RW * 2)) : null;   // 特殊路面（棧橋、小溪上的橋、石瀑、吊橋）：這座山用到的那幾種
+  TEX.water = sfKinds.some(k => SURF[k].water) ? mkTex(SURF_WATER.art, SURF_WATER.w * 2) : null;
   varyFree();
   TEX.bank = tr === 'wood' && !TH.contour ? null : mirTex('trail_bank', BANK_M, [0.14, 0.32, 0.87, 0.68], true, true, 512);   // 上下也鏡射一份：山腰台階的高土坎比一張圖高時，往下接鏡射的那一份（無縫，不會把土層拉長）   // 路肩土坎切面：泥土、石頭、樹根（木棧道沒有土坎）
 }
@@ -1130,7 +1133,7 @@ function buildSprites(){
   SPR.fall = artOr('waterfall', SCALE.fall, []);      // 只有美術圖：路旁小瀑布
   SPR.chainPost = artOr('chain_post', SCALE.chainPost, null);   // 鐵鍊的鐵柱：有美術圖用圖，沒有就程式畫
   SPR.railPost = artOr('rail_post', SCALE.railPost, null); SPR.railBar = artOr('rail_bar', SCALE.railBar, null);   // 兩張都有才用美術圖欄杆，不然照舊程式畫
-  SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null); SPR.axle = artOr('rail_axle', SCALE.axle, null); SPR.railend = artOr('rail_broken', SCALE.railend, null); SPR.ridgerock = artOr('ridge_rock', SCALE.ridgerock, null);   // 路旁地標（只有美術圖）
+  SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null); SPR.axle = artOr('rail_axle', SCALE.axle, null); SPR.railend = artOr('rail_broken', SCALE.railend, null); SPR.ridgerock = artOr('ridge_rock', SCALE.ridgerock, null); SPR.boulderA = artOr('boulder_a', SCALE.boulderA, null); SPR.boulderB = artOr('boulder_b', SCALE.boulderB, null); SPR.boulderC = artOr('boulder_c', SCALE.boulderC, null); SPR.streamrock = artOr('stream_rocks', SCALE.streamrock, null); SPR.susptower = artOr('susp_tower', SCALE.susptower, null); SPR.logA = artOr('log_cross', SCALE.log, null); SPR.logB = artOr('log_cross2', SCALE.log, null);   // 路旁地標（只有美術圖）
   SPR.hedgeFern = artOr('hedge_fern', SCALE.hedgeFern, null); SPR.bambooT = artOr('bamboo_tall', SCALE.bambooTall, null);   // 植物牆：森林的蕨類叢、高山的高箭竹（只有美術圖）
   const tk = TH.alpine ? null : trunkSpr(SCALE.trunk); SPR.trunk = tk ? [tk] : null;   // 森林步道貼近鏡頭的高樹幹
   SPR.treasure = artOr('treasure_box', SCALE.treasure, [sprite(SCALE.treasure * 1.17, SCALE.treasure, 80, pTreasure)]);
@@ -1199,16 +1202,17 @@ function buildElev(m){
   const tr = TH.trail || 'dirt', base = clamp(((m.alt || 0) - (m.startAlt || 0)) / total, 0.05, 0.3) * 1.25 * CLIMB, e = Math.floor(total / SEG);
   elev[0] = 0; let sl = base * 0.5;
   for (let i = 0; i <= N; i++) {
-    const ck = ctA[i], stairy = vn(i * 0.028, 11) > STAIR_RUN[tr] && ck < 0.5;          // 約 30～90 公尺一段的連續階梯（山腰步道那幾段沒有階梯）
+    const ck = ctA[i], fl = sfOf(i, 'flat'), stairy = vn(i * 0.028, 11) > STAIR_RUN[tr] && ck < 0.5 && fl < 0.5;          // 約 30～90 公尺一段的連續階梯（山腰步道那幾段沒有階梯）
     let tg = stairy ? lerp(STAIR_SL[0], STAIR_SL[1], vn(i * 0.05, 12)) : clamp(base * (0.3 + 1.4 * vn(i * 0.035, 7)) + 0.05 * (vn(i * 0.21, 8) - 0.3), 0.04, 0.4);
     if (ck > 0) tg = lerp(tg, Math.min(tg, CT.slope), ck);   // 山腰步道：橫著繞山腰，坡度收成緩坡
+    if (fl > 0) tg = lerp(tg, Math.min(tg, SURF_SLOPE), fl);   // 棧橋、橋、吊橋：幾乎平的
     const dip = !stairy && i > 20 ? clamp((vn(i * 0.017, 13) - 0.74) * 5, 0, 1) : 0;   // 偶爾一小段往下（約 30～60 公尺）：先下坡再爬，路才有起伏
     if (dip > 0) tg = lerp(tg, -0.09, dip);
     if (i * SEG > total - TOP.land) tg = Math.min(tg, 0);   // 山頂前 TOP.land 公尺：階梯在這裡結束，接一小段平的走上山頂平台
     if (i >= e) tg = i * SEG < total + TOP.plat ? 0 : -TOP.drop * clamp((i * SEG - total - TOP.plat) / 12, 0, 1);   // 山頂：平平的一小塊，再過去地面圓圓地往下掉，前面只剩天空和遠山
     sl += (tg - sl) * 0.3;                                       // 坡度慢慢變，階梯段的起訖才不會折成一個尖角
     elev[i + 1] = elev[i] + sl * SEG;
-    stepF[i] = ((stairy && sl > 0.16) || sl > 0.3) ? 1 : 0;      // 很陡的土坡也做成階梯（真實步道陡處都有木頭或石頭階梯）
+    stepF[i] = fl < 0.5 && ((stairy && sl > 0.16) || sl > 0.3) ? 1 : 0;      // 很陡的土坡也做成階梯（真實步道陡處都有木頭或石頭階梯）
   }
 }
 function buildProps(){
@@ -1217,6 +1221,7 @@ function buildProps(){
   function put(type, mm, side){
     mm = Math.round(mm);
     for (let k = 0; k < props.length; k++) if (Math.abs(props[k].m - mm) < 14) { mm += 16; k = -1; }
+    while (sfOf(Math.floor(mm / SEG), 'dip') > 0.2) mm += 4;   // 棧橋、橋、吊橋兩邊是空的：往前挪到過了橋
     if (mm < 25 || mm > lim) return null;
     const p = { type:type, m:mm, side:side, text:'' }; props.push(p); return p;
   }
@@ -1244,6 +1249,10 @@ const LANDMARK = {
   station:{ art:'weather_station', peak:'yushan_north', top:9, side:-1, clear:5 },    // 北峰頂：氣象站在三角點後面一點（站上山頂時看得到）
   axle:{ art:'rail_axle', rail:true, off:60, every:210, clear:3 }, railend:{ art:'rail_broken', rail:true, off:150, every:260, clear:4 },   // 舊鐵道枕木路（RAILBED）：路邊每隔一段一組台車輪軸、一截岔出去的舊軌道
   ridgerock:{ art:'ridge_rock', ridge:true, off:30, every:95, clear:3 },   // 稜線步道（RIDGE_RUN）：路邊每隔一段一塊岩石，左右輪流
+  boulderA:{ art:'boulder_a', surf:'boulder', off:5, every:27, clear:2 }, boulderB:{ art:'boulder_b', surf:'boulder', off:14, every:27, flip:1, clear:2 }, boulderC:{ art:'boulder_c', surf:'boulder', off:23, every:27, clear:2 },   // 石瀑：兩邊每隔幾公尺一塊大石，三種輪流
+  streamrock:{ art:'stream_rocks', surf:'stream', mid:true, clear:2 },   // 小溪：橋兩邊水裡各一堆石頭
+  susptower:{ art:'susp_tower', surf:'susp', ends:2.5, clear:3 },   // 吊橋：兩頭各一對橋塔（橋頭往外 2.5 公尺）
+  logA:{ art:'log_cross', log:0 }, logB:{ art:'log_cross2', log:1 },   // 倒木橫路（LOG_RUN）：橫在路中間，兩種輪流
   rockwall:{ art:'rock_wall', peak:'yushan_east', from:'東峰岩溝', every:30, clear:3, helmet:true }  // 東峰最後一段：岩溝兩邊一塊一塊的岩壁；這段停下來時戴著頭盔
 };
 // 鐵鍊（只是看得到，走法照舊；2026-12-08 主人同意）：只放在真實路線有鐵鍊的路段，從那個地標一路到山頂。查證（2026-12-08）：
@@ -1279,6 +1288,7 @@ function landmarks(){
   clrS = new Uint8Array(N + 1); helmetFrom = null;
   { const C = CHAIN[M.id]; chainFrom = C ? at(C.from) : null; chainSide = C ? C.side : 1; if (chainFrom != null) for (let i = Math.floor(chainFrom / SEG); i <= N; i++) clrS[i] |= chainSide < 0 ? 1 : 2; }   // 有鐵鍊那一側路邊不種植物（不然鍊子整條被擋住）
   const add = (type, m, side, L) => {
+    if (!L.surf && sfOf(Math.floor(m / SEG), 'dip') > 0.3) return;   // 棧橋、橋、吊橋兩邊是空的，不放別的地標
     props.push({ type:type, m:m, side:side, text:'' });
     for (let i = Math.max(0, Math.floor((m - L.clear * 2.5) / SEG)); i <= Math.min(N, Math.ceil((m + L.clear) / SEG)); i++) clrS[i] |= side < 0 ? 1 : 2;
   };
@@ -1287,6 +1297,19 @@ function landmarks(){
     if (L.wp) L.wp.forEach(n => { const m = at(n); if (m != null && m > 0 && m < total) add(type, m, L.side, L); });
     if (L.top) add(type, total + L.top, L.side, L);
     if (L.rail) { const m0 = railFrom(); if (m0 != null) for (let m = m0 + L.off, k = 0; m < total - 30; m += L.every, k++) add(type, m, ctUp(Math.floor(m / SEG)) || 1, L); }   // 放在上坡那一邊（陡降那邊會被高草擋住、掉到坡下看不到）
+    if (L.surf) sfRuns.forEach(r => {
+      if (r.k !== L.surf) return;
+      if (L.ends) [r.a - L.ends, r.b + L.ends].forEach(m => { add(type, m, -1, L); add(type, m, 1, L); });
+      else if (L.mid) { add(type, (r.a + r.b) / 2 - 1, -1, L); add(type, (r.a + r.b) / 2 + 1, 1, L); }
+      else for (let m = r.a + L.off, k = L.flip || 0; m < r.b - 2; m += L.every, k++) add(type, m, k & 1 ? 1 : -1, L);
+    });
+    if (L.log != null) runsOf(LOG_RUN).forEach(r => {   // 兩種照同一串位置輪流；剛好落在階梯、特殊路面上就往前挪到平路
+      for (let m = r[0] + LOG.off, k = 0; m < Math.min(r[1], total) - 30; m += lerp(LOG.every[0], LOG.every[1], Hh(k, 611)), k++) {
+        if ((k & 1) !== L.log) continue;
+        let q = Math.floor(m / SEG), n = 0; while (n < LOG.seek && (sAt(q) === 1 || sAt(q + 1) === 1 || sfAt(q) > 0)) { q++; n++; }
+        if (n < LOG.seek) props.push({ type:type, m:q * SEG + SEG / 2, side:1, text:'' });
+      }
+    });
     if (L.ridge) rdRuns.forEach(r => { for (let m = r[0] + L.off, k = 0; m < Math.min(r[1], total) - 10; m += L.every, k++) add(type, m, k & 1 ? 1 : -1, L); });
     if (L.from) { const m0 = at(L.from); if (m0 != null && L.helmet) helmetFrom = m0; if (m0 != null) for (let m = m0, k = 0; m < total - 8; m += L.every, k++) add(type, m, k & 1 ? 1 : -1, L); }
   }
@@ -1662,7 +1685,7 @@ function drawBG(t, dist){
     const SB = palB !== palA ? skyArt(palB) : null, hd = headAt(dist) * F, fr = clamp(dist / total, 0, 1);
     ctx.fillStyle = PAL[palA].valley; ctx.fillRect(0, 0, W, H);
     drawSkyArt(SA, palA, hd, 1, fr); if (SB) drawSkyArt(SB, palB, hd, palK, fr);
-    if (TH.contour || rdRuns.length) valleyMist();
+    if (TH.contour || rdRuns.length || sfOpen) valleyMist();
     if (isNight) drawStars(t);
     if (isCloudy || isRain || isSnow) tile(getTiles(palA).c[1], hd + t * 5, -40 * U, 190 * U, 0.62);
     if (snowFall > 0.02) { ctx.globalAlpha = snowFall * 0.5; ctx.fillStyle = '#d6dee9'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }   // 下雪：天空蓋一層灰白
@@ -1872,7 +1895,7 @@ S.setMountain = function(m){
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
   setHaze();
   VG = { treeL:mixs(mid, '#4f9060', 0.35), treeS:mixs(mid, '#243f4a', 0.55), bushL:mixs(near, '#4f9a58', 0.5), bushS:mixs(mid, '#28484a', 0.45), grassL:mixs(near, '#d8e07a', 0.25), grassS:mixs(near, '#3f6f50', 0.5) };
-  buildCurves(m); buildSlopes(); buildRidge(); buildContour(); buildElev(m); cairns = []; buildProps(); buildPalettes(); buildSprites();
+  buildCurves(m); buildSlopes(); buildRidge(); buildSurf(); buildContour(); buildElev(m); cairns = []; buildProps(); buildPalettes(); buildSprites();
   for (const k in tileSets) freeTiles(tileSets[k]);
   freePlx();
   tileSets = {}; lutKey = -1; hero.st = -1; hitN = 0; initFlyers(); gaitReset(); warmBuild(); farReset();
@@ -2634,7 +2657,7 @@ function terrAmp(i, side){
   return r > 0 ? r * (1 - endK(i)) : r;   // 山頂過後兩邊沒有比山頂高的山壁
 }
 // 這一段路兩側被植物包住的程度：theme.wall = [登山口, 山頂]，沿路線性變化
-function wallAt(i){ const wl = TH.wall || (TH.alpine ? [0.5, 0.3] : [1, 1]), q = Math.round(i); return clamp(lerp(wl[0], wl[1], clamp(i * SEG / total, 0, 1)) * (1 - RIDGE.wall * rdAt(q)) + tnAt(q), 0, 1); }   // 稜線步道上植物少一點（視野開）；箭竹隧道整個包住
+function wallAt(i){ const wl = TH.wall || (TH.alpine ? [0.5, 0.3] : [1, 1]), q = Math.round(i); return clamp(lerp(wl[0], wl[1], clamp(i * SEG / total, 0, 1)) * (1 - RIDGE.wall * rdAt(q)) * (1 - sfOf(q, 'dip')) + tnAt(q), 0, 1); }   // 稜線步道上植物少一點（視野開）；箭竹隧道整個包住
 // 路肩土坎：步道是踩出來的凹槽，兩邊有一道幾乎垂直的土坎（高度沿路慢慢變）。木棧道是鋪在地上的，只留一點點邊
 const BANKW = 0.08;
 const STEP_H = 0.28;      // 一階最高幾公尺（原本 0.2；遠處橫木太密像百葉窗，間距拉開約 1.4 倍）
@@ -2748,11 +2771,13 @@ function terrSwell(i, side, de){   // de：離土坎頂多遠（公尺）
   }
   return r;
 }
+// 特殊路面兩邊往下掉的（棧橋、橋、吊橋）：路緣外 SURF_EDGE 公尺內掉到底。de：離路緣幾公尺，h：原本的地形高度
+function sfDrop(i, de, h){ const q = sfQ(i), k = sfK[q]; if (!k || !(sfA[q] > 0)) return h; const D = SURF[sfKinds[k - 1]]; return D.dip ? lerp(h, -D.dip * ease01(de / SURF_EDGE), sfA[q]) : h; }
 function terrH(i, side, d){
   const rw = rwAt(i);   // 這一段的路半寬（每段不一樣，地形從路緣量起）
   if (d <= rw) return 0;
   const bh = bankH(i, side), bw = bankWd(i, side);
-  if (d < rw + bw) return bh * (d - rw) / bw;
+  if (d < rw + bw) return sfDrop(i, d - rw, bh * (d - rw) / bw);
   const u = clamp((d - rw - bw) / 9, 0, 1), sm = u * u * (3 - 2 * u), q = i < 0 ? 0 : i > N ? N : i, dd = Math.min(d - rw - bw, 14);
   // 橫坡：一邊往上是山壁、一邊往下是山谷；貼著稜線邊緣那幾段，掉下去的那一側離路一公尺外就陡降
   const cr = side * xSlope[q] * dd * Math.min(1, dd / 1.5), dr = side === dropS[q] ? -edgeK[q] * Math.max(0, dd - 0.8) * 1.1 : 0;
@@ -2763,11 +2788,11 @@ function terrH(i, side, d){
   if (cw > 0) { const de = d - rw - bw; r = lerp(r, sh + (up ? CT.rise * de : -CT.drop * Math.max(0, de - CT.rim)) + (nz + sw) * 0.5, cw); }
   const rd = rdA[q] || 0;   // 稜線步道：兩邊路緣外 RIDGE.rim 公尺平的，再往下掉（每邊陡的程度沿路慢慢變，不會兩邊一模一樣）
   if (rd > 0) r = lerp(r, -RIDGE.drop * (0.75 + 0.5 * vn(i * 0.02, side > 0 ? 151 : 157)) * Math.max(0, d - rw - bw - RIDGE.rim) + (nz + sw) * 0.5, rd);
-  if (r <= 0) return bh + r + g3b(i, side, d);
+  if (r <= 0) return sfDrop(i, d - rw, bh + r + g3b(i, side, d));
   // 路邊幾公尺內的山坡不高過眼睛（2026-11-24 玩家意見：山坡上一塊塊邊是直線的貼片）：近處的坡一高過登山客的視線，就會把後面那段坡上的灌木下半截蓋掉，
   // 蓋住的那條邊是每段地面的直邊。往上的部分用平滑的上限壓住（tanh，不會出現折角），離路越遠上限越高，森林步道兩旁的山壁照樣在遠一點的地方長高
   const hv = shelfHi(i, side), cap = lerp(lerp(WALL_CAP[3], WALL_CAP[0], hv) + lerp(WALL_CAP[4], WALL_CAP[1], hv) * Math.max(0, d - rw - WALL_CAP[2]), CT.cap[0] + CT.cap[1] * Math.max(0, d - rw - CT.cap[2]), up ? c : 0);   // 低的那一邊（或兩邊差不多高）壓得很低：兩邊不會同時高起來；山腰步道的上坡壓得鬆一點（約 40 度的山坡）
-  return bh + cap * Math.tanh(r / cap) + g3b(i, side, d);
+  return sfDrop(i, d - rw, bh + cap * Math.tanh(r / cap) + g3b(i, side, d));
 }
 // 每段的橫坡（正的＝右邊往上）、稜線邊緣程度（0～1）、往下掉的是哪一邊：每座山算一次存起來，畫的時候直接查
 let xSlope = new Float32Array(1), edgeK = new Float32Array(1), dropS = new Int8Array(1);
@@ -2821,9 +2846,63 @@ function buildRidge(){
   for (let i = 0; i <= N; i++) if (rdA[i] > 0) edgeK[i] *= 1 - rdA[i];   // 原本「只有一邊陡降」的稜線邊緣讓給兩邊都往下的稜線
 }
 S.ridgeAt = function(){ const f = R => R.map(r => ({ m0:Math.round(r[0]), m1:Math.round(Math.min(r[1], total)) })); return { ridge:f(rdRuns), tunnel:f(tnRuns) }; };   // 測試用：稜線步道、箭竹隧道每一段的起訖（公尺）
+// ───────── 特殊路面（2026-12-08 主人同意的新地形：棧橋、小溪和小木橋、石瀑、吊橋）─────────
+// 一小段路的路面換一張圖，兩邊地形照種類變。零件和位置分開：SURF 是零件，SURF_RUN 寫每座山放在哪（之後開新山只要填位置）。走路、爬階梯的節奏都不動
+// flat：這段收成幾乎平的、不做階梯；rail：兩邊有欄杆；dip：兩邊路緣外往下掉幾公尺；gw：兩邊地面只畫到離路多遠（再出去是山谷）；water：兩邊鋪一片水；ramp：頭尾幾段慢慢換
+// 查證（2026-12-08）：
+//   棧橋：玉山主線（塔塔加登山口到排雲山莊）沿線很多座木棧橋，查不到官方的座數和每座的位置：照 every 的間隔放，五座山共用的前段位置一樣（surfHash 不跟山走）
+//   小溪：抹茶山走完產業道路、過了通天橋才是登山步道，橋在聖母山莊前約 1.6 公里
+//   石瀑：玉山前峰最後約 500 公尺是連續爬升的石瀑區（玉山國家公園管理處）。雪山黑森林的石瀑查不到位置，不放
+//   吊橋：太平山見晴懷古步道接近終點有 1 號、2 號吊橋（主人 2026-12-08 決定：照完整步道放）
+// 立體地面的著色器只有兩格換路面的圖（山腰步道的兩種路面也用這兩格）：有山腰步道的山在立體地面上不畫特殊路面；一座山在立體地面上最多兩種特殊路面
+const SURF = {
+  bridge:{ art:'ground_bridge', flat:true, dip:4.5, rail:true, ramp:1.5 },
+  stream:{ art:'ground_bridge', flat:true, dip:0.9, water:true, ramp:1.5 },
+  boulder:{ art:'ground_boulder', ramp:6 },
+  susp:{ art:'ground_susp', flat:true, dip:7, gw:0.15, ramp:2 }
+};
+const SURF_EDGE = 0.9, SURF_SLOPE = 0.03, SURF_WATER = { art:'ground_stream', y:0.45, w:10 };   // 水面在路面下幾公尺、往兩邊鋪多寬
+const YS_BRIDGE = { k:'bridge', from:'塔塔加登山口', every:[360, 560], len:[13, 22], clear:45 };   // 每隔幾公尺一座、每座多長、離路線地標至少多遠
+const SURF_RUN = {
+  yushan:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_west:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_north:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_east:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)],
+  yushan_front:[Object.assign({ to:'前峰登山口' }, YS_BRIDGE), { k:'boulder', before:'玉山前峰', back:500 }],
+  matcha:[{ k:'stream', before:'聖母山莊', back:1600, len:9 }],
+  taiping:[{ k:'susp', before:'見晴懷古步道終點', back:330, len:38 }, { k:'susp', before:'見晴懷古步道終點', back:150, len:46 }]
+};
+// 倒木橫路（2026-12-08 主人決定：這種森林真的常見就可以放，不用查到固定地點）：一根長苔的倒木橫在路中間，登山客照原本的步伐走過去。
+//   太平山見晴懷古步道（檜木霧林，倒木是這條步道的特色）、雪山黑森林（冷杉林）、玉山主線前峰登山口到白木林（鐵杉、冷杉林）。阿里山是整理過的觀光步道，不放
+const LOG_RUN = { taiping:[['見晴懷古步道入口']], xueshan:[['黑森林', '圈谷']], yushan:[['前峰登山口', '白木林觀景台']], yushan_west:[['前峰登山口', '白木林觀景台']] };
+const LOG = { off:70, every:[150, 240], seek:25 };   // 第一根離起點多遠、每隔幾公尺一根、落在階梯上時最多往前找幾段
+let sfA = new Float32Array(2), sfK = new Uint8Array(2), sfRuns = [], sfKinds = [], sfOpen = false;   // sfA：每段多像特殊路面（0～1）；sfK：哪一種（sfKinds 的第幾個 + 1，0 沒有）；sfOpen：有沒有兩邊看得到山谷的
+function sfQ(i){ return i < 0 ? 0 : i > N + 1 ? N + 1 : i; }
+function sfAt(i){ return sfA[sfQ(i)] || 0; }
+function sfDef(i){ const k = sfK[sfQ(i)]; return k ? SURF[sfKinds[k - 1]] : null; }
+function sfOf(i, key){ const D = sfDef(i); return D && D[key] ? sfA[sfQ(i)] : 0; }   // 這一段多像「有這個性質的特殊路面」
+function surfHash(n){ let h = Math.imul(n + 1, 2654435761); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }   // 不跟山走的固定亂數（共用路段每座山位置一樣）
+function buildSurf(){
+  sfA = new Float32Array(N + 2); sfK = new Uint8Array(N + 2); sfRuns = []; sfKinds = [];
+  const wp = (M && M.waypoints) || [], put = (k, a, b) => { if (b > a && a > 20 && b <= total) sfRuns.push({ k:k, a:a, b:b }); };
+  ((M && SURF_RUN[M.id]) || []).forEach(R => {
+    if (R.every) {
+      const a0 = wpM(R.from), b0 = wpM(R.to); if (a0 == null || b0 == null) return;
+      for (let m = a0 + R.every[0] / 2, n = 0; m < b0 - R.clear; m += lerp(R.every[0], R.every[1], surfHash(n * 2)), n++) {
+        const len = lerp(R.len[0], R.len[1], surfHash(n * 2 + 1));
+        if (!wp.some(w => w.m > m - R.clear && w.m < m + len + R.clear)) put(R.k, m, m + len);
+      }
+    } else { const e = wpM(R.before); if (e != null) put(R.k, e - R.back, R.len ? e - R.back + R.len : e); }
+  });
+  sfRuns.forEach(r => {
+    let ki = sfKinds.indexOf(r.k); if (ki < 0) ki = sfKinds.push(r.k) - 1;
+    const D = SURF[r.k], a = r.a / SEG, b = r.b / SEG;
+    for (let i = Math.max(0, Math.floor(a - D.ramp)); i <= Math.min(N + 1, Math.ceil(b + D.ramp)); i++) { const w = ease01(Math.min((i - a) / D.ramp + 0.5, (b - i) / D.ramp + 0.5, 1)); if (w > sfA[i]) { sfA[i] = w; sfK[i] = ki + 1; } }
+  });
+  sfOpen = sfRuns.some(r => SURF[r.k].gw != null);
+  for (let i = 0; i <= N + 1; i++) { const o = sfOf(i, 'dip'); if (o > 0) { rdA[i] *= 1 - o; tnA[i] *= 1 - o; } }   // 橋上不算稜線、箭竹隧道
+}
+S.surfAt = function(){ return sfRuns.map(r => ({ kind:r.k, m0:Math.round(r.a), m1:Math.round(r.b) })); };   // 測試用：特殊路面每一段的起訖（公尺）、哪一種
 // 這一邊地面畫到離路多遠（gw 是平常的寬）：山腰步道陡降那一邊只畫到 CT.gw 公尺（路緣外再陡降約四公尺），再出去是霧和背景的山谷、遠山、雲海（valleyMist）
 // （外緣照樣淡進霧裡：skirtEdge／skirtIn）。路往上爬，不收窄的話前面幾十公尺陡降的山坡會一路蓋到地平線上，看不到山谷
-function ctGw(gw, i, side){ const q = i < 0 ? 0 : i > N + 1 ? N + 1 : i, d = side === -ctU[q] ? ctD[q] : 0, r = rdA[q] || 0, g = d > 0 ? lerp(gw, Math.min(gw, CT.gw), d) : gw; return r > 0 ? lerp(g, Math.min(g, RIDGE.gw), r) : g; }   // 稜線步道兩邊都收窄
+function ctGw(gw, i, side){ const q = i < 0 ? 0 : i > N + 1 ? N + 1 : i, d = side === -ctU[q] ? ctD[q] : 0, r = rdA[q] || 0, g = d > 0 ? lerp(gw, Math.min(gw, CT.gw), d) : gw; const g2 = r > 0 ? lerp(g, Math.min(g, RIDGE.gw), r) : g, D = sfDef(q); return D && D.gw != null ? lerp(g2, Math.min(g2, D.gw), sfA[q]) : g2; }   // 稜線步道兩邊都收窄；吊橋兩邊是空的
 // 土坎切面、路緣土邊的顏色在色表從第幾格開始（+0 背光、+1 一般、+2 受光）：一般是這座山的土坎色；山腰步道那幾段換成泥土色，碎石路上坡換成石壁的灰白
 function soilIx(i, side){ return ctAt(i) > 0.5 ? (ctGv(i) && ctUp(i) === side ? 51 : 54) : 21; }
 function buildContour(){
@@ -2884,6 +2963,7 @@ function buildContour(){
       if (w > 0 && w >= ctA[i]) { ctA[i] = w; ctV[i] = 2; ctU[i] = u; }
     }
   }
+  for (let i = 0; i <= N + 1; i++) { const o = sfOf(i, 'dip'); if (o > 0) { ctA[i] *= 1 - o; ctD[i] *= 1 - o; } }   // 橋、吊橋那一小段不算山腰步道（兩邊都是空的）
   for (let i = 0; i <= N; i++) {   // 橫坡往上坡那邊推、稜線邊緣（edgeK 的陡降）讓給山腰步道自己的陡降
     const c = ctA[i]; if (c <= 0) continue;
     xSlope[i] = lerp(xSlope[i], ctU[i] * CT.xs, c); edgeK[i] *= 1 - c;
@@ -3328,7 +3408,8 @@ function meshGround(b){
   if (!RT || !GT || !RT.c || !GT.c) return;
   if (G3C.id !== M.id) { G3C.id = M.id; G3C.m.clear(); }
   const V = G3M.v, I = G3M.idx, nSide = G3_NS, nc = G3_NC, off = offG, RZ = g3Riser();
-  const CR = RT === TEX.road && TEX.ct && TEX.ct.road[0] && TEX.ct.road[1] && TEX.ct.road[0].c && TEX.ct.road[1].c ? TEX.ct.road : null;   // 山腰步道的兩種路面（落葉土路、碎石路）；下雪蓋成雪地時不用
+  const CT2 = RT === TEX.road && TEX.ct && TEX.ct.road[0] && TEX.ct.road[1] && TEX.ct.road[0].c && TEX.ct.road[1].c ? TEX.ct.road : null;
+  const SF = !CT2 && !(TEX.ct && TEX.ct.road[0]) && TEX.sf && TEX.sf[0] && TEX.sf[0].c ? [TEX.sf[0], TEX.sf[1] && TEX.sf[1].c ? TEX.sf[1] : TEX.sf[0]] : null, CR = CT2 || SF;   // 換路面的兩格：山腰步道的兩種路面，沒有山腰步道的山給特殊路面用（高處的殘雪蓋不住橋面和大石頭，積雪時照樣畫）   // 山腰步道的兩種路面（落葉土路、碎石路）；下雪蓋成雪地時不用
   let nv = 0, ni = 0, prev = -1;
   // rs：階梯立面那兩排（同一個遠近、上下兩個高度）：路面那幾點標成立面（整面暗），不用猜
   // 兩側地面的點不再跟著遠近收窄（以前照 gwAt 切）：gwAt 以外由 gl2d 著色器慢慢淡掉
@@ -3337,7 +3418,7 @@ function meshGround(b){
     if ((nv + nc) * G3_VS > V.length) return;
     const i = b + j, A = g3Seg(i), B = f > 0 ? g3Seg(i + 1) : A, rwr = lerp(rwAt(i), rwAt(i + 1), f), zr = (j + f - off) * SEG, xc = lerp(pC[j], pC[j + 1], f), ht = lerp(pW[j], pW[j + 1], f), za = (i + f) * SEG;
     const fz = farA(j, DRAW - 1, FAR_FADE), fade = ease01(fz / FAR_FADE_A), base = nv;
-    const cN = CR ? ctAt(i) : 0, cF = CR && f > 0 ? ctAt(i + 1) : cN, ck = lerp(cN, cF, f) * (ctGv(cN >= cF ? i : i + 1) ? -1 : 1);   // 這一排多像山腰步道（正：落葉土路，負：碎石路），著色器照這個把路面換過去
+    const cN = SF ? sfAt(i) : CR ? ctAt(i) : 0, cF = !CR || f <= 0 ? cN : SF ? sfAt(i + 1) : ctAt(i + 1), cq = cN >= cF ? i : i + 1, ck = lerp(cN, cF, f) * ((SF ? sfK[sfQ(cq)] === 2 : ctGv(cq)) ? -1 : 1);   // 這一排多像山腰步道（正：落葉土路，負：碎石路），著色器照這個把路面換過去
     for (let c = 0; c < nc; c++) {
       const k = c - nSide, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1, road = q < G3_ROAD.length, o = nv * G3_VS;
       const d = lerp(A[c * 2], B[c * 2], f), h = road ? hr : ht + lerp(A[c * 2 + 1], B[c * 2 + 1], f);   // 階梯兩旁的山坡是平順的斜坡（不跟著一階一階：2026-11-25 主人說真的步道旁草皮不會長成一階一階）；階梯比坡面低一點點，像切進山坡裡，交界是土坎
@@ -4022,7 +4103,7 @@ function root(i, j, fade){
 }
 // 連續欄杆：木棧道整條都有、石階步道在階梯段才有，兩邊都架。每段一根柱子，柱頂之間連扶手＋中間一根橫木，跟著坡度往上斜
 function railD(i){ return rwAt(i) + RAIL_GAP; }
-function railOn(i){ return endK(i) <= 0 && ctAt(i) < 0.3 && (TH.trail === 'wood' || (TH.trail === 'stairs' && (sAt(i) === 1 || sAt(i + 1) === 1))); }
+function railOn(i){ return endK(i) <= 0 && (sfOf(i, 'rail') > 0.5 || sfOf(i + 1, 'rail') > 0.5 || (ctAt(i) < 0.3 && (TH.trail === 'wood' || (TH.trail === 'stairs' && (sAt(i) === 1 || sAt(i + 1) === 1))))); }   // 棧橋兩邊也有欄杆
 // g3：立體地面的山，柱子和橫木已經在地面網格裡畫成立體圓木（g3Rails），這裡只畫柱腳的土、陰影和小草
 function drawRail(i, j, fi, fade, fq, g3){
   if (SPR.railPost && SPR.railBar) { railArt(i, j, fade, fq, g3); return; }
@@ -4131,7 +4212,7 @@ function drawBend(o, i, j, fq, fade, snowTrees){
 function drawProp(o, i, j, f, fq, t, fade){
   const sp = o.type === 'sign' ? getSign(o.text) : o.type === 'bench' && o.side < 0 && SPR.benchL ? SPR.benchL[0] : (SPR[o.type] && SPR[o.type][0]); if (!sp) return;   // 長椅背面的圖是斜的：左邊那張鏡射，兩邊都朝前方的風景
   proj(j, f, false);
-  const P = seatAt(i, o.side, PXO[o.type] - RW + rwAt(i), sp.w * 0.5), x = P.x, y = P.y, dw = sp.w * gs, dh = sp.hm * gs;
+  const mid = PXO[o.type] === 0, P = mid ? null : seatAt(i, o.side, PXO[o.type] - RW + rwAt(i), sp.w * 0.5), x = mid ? gx : P.x, y = mid ? gy : P.y, dw = sp.w * gs, dh = sp.hm * gs;   // 離路 0 的（倒木）：橫在路中間
   const bArt = o === benchO && !heroDone && !!ART.get('hiker_bench');   // 坐長椅休息：整張「人坐在長椅上」的圖取代空長椅
   if (bArt) { drawHero(curS, t, x, y, gs, true); heroDone = true; ctx.globalAlpha = fade; }
   else drawSpr(sp, x, y, gs, fq, 1, fade);
@@ -4392,15 +4473,17 @@ function drawWorld(b, t, jHi, jLo, far){
         }
         if (seA > 0.01) { SEG_G[0] = x1; SEG_G[1] = y1; SEG_G[2] = s1; SEG_G[3] = x2; SEG_G[4] = y2; SEG_G[5] = s2; SEG_G[6] = zA; stoneEdges(i, j, n, fi, seA, seA * farA(j, SE_ROCK_J, 4), SEG_G, ta * seA / fade, fq); }   // 每一階左右兩端嵌進土裡（土邊、接觸陰影、石頭側面），所有階一起畫
       } else {
+        if (TEX.water && ta > 0.03) { const wN = sfOf(i, 'water'), wF = sfOf(i + 1, 'water'), wy1 = y1 + SURF_WATER.y * s1, wy2 = y2 + SURF_WATER.y * s2; if (wN > 0.01 || wF > 0.01) { texRunAB(TEX.water, 0, x1, wy1, s1, x2, wy2, s2, zA, ta * wN, ta * wF, roadPath(x1, wy1, s1, x2, wy2, s2, SURF_WATER.w, SURF_WATER.w)); ctx.globalAlpha = fade; } }   // 小溪：橋下往兩邊鋪一片水（比路面低一點）
         ctx.fillStyle = curbC; quad(x1 - e1, yb, x1 + e1, yb, x2 + e2, y2 + SEAM_IN, x2 - e2, y2 + SEAM_IN);   // 遠端同樣往內縮 1 像素（不蓋到後面那段的路面貼圖）
         ctx.fillStyle = LUT[7 * FOGN + fi]; quad(x1 - w1, yb, x1 + w1, yb, x2 + w2, y2 + SEAM_IN, x2 - w2, y2 + SEAM_IN);
         if (AUD.geo && fade > 0.5) AUD.geo.push({ t:0, i, x1, y1:yb, w1, x2, y2:y2 + 1, w2 });   // 測試用：這一段的路面（tools/turnaudit.js 檢查路面接縫、破洞）
         if (cA > 0.01) { ctx.globalAlpha = fade * cA; ctx.fillStyle = LUT[CT.lut[cV] * FOGN + fi]; quad(x1 - w1, yb, x1 + w1, yb, x2 + w2, y2 + SEAM_IN, x2 - w2, y2 + SEAM_IN); ctx.globalAlpha = fade; }   // 山腰步道的路面底色（頭尾慢慢蓋上去）
         if (RT && ta > 0.03 && cA < 0.99) { texRunAB(RT, ROAD_UC, x1, y1, s1, x2, y2, s2, zA, ta * (1 - cN), ta * (1 - cF), roadPath(x1, y1, s1, x2, y2, s2, rw, rwAt(i + 1))); ctx.globalAlpha = fade; }
         if (cA > 0.01 && TEX.ct && ta > 0.03) { texRunAB(TEX.ct.road[ctKind(cN >= cF ? i : i + 1)] || TEX.ct.road[0], ROAD_UC, x1, y1, s1, x2, y2, s2, zA, ta * cN, ta * cF, roadPath(x1, y1, s1, x2, y2, s2, rw, rwAt(i + 1))); ctx.globalAlpha = fade; }   // 落葉土路／碎石路貼圖：近端、遠端各自多濃，一段之內慢慢換（不會一段一段跳）
+        if (TEX.sf && ta > 0.03) { const sN = sfAt(i), sF = sfAt(i + 1), ST = sN > 0.01 || sF > 0.01 ? TEX.sf[sfK[sfQ(sN >= sF ? i : i + 1)] - 1] : null; if (ST) { texRunAB(ST, ROAD_UC, x1, y1, s1, x2, y2, s2, zA, ta * sN, ta * sF, roadPath(x1, y1, s1, x2, y2, s2, rw, rwAt(i + 1))); ctx.globalAlpha = fade; } }   // 特殊路面（棧橋、橋、石瀑、吊橋）蓋在原本的路面上
         const rmA = ta * VARY.road * GMAC.a * (1 - snowAmt) * farA(j, VARY.roadJ, 10), RMT = rmA > 0.01 ? macroTex() : null;
         if (RMT) { texRun(RMT, ROAD_UC, x1, y1, s1, x2, y2, s2, zA, rmA * (isNight ? 0.5 : 1), roadPath(x1, y1, s1, x2, y2, s2, rw, rwAt(i + 1)), GMAC.sub); ctx.globalAlpha = fade; }   // 路面也蓋大範圍的明暗、色調起伏（跟草地同一張 macroTex，比較淡）：重複的路面每幾公尺看起來不一樣
-        const wA = isWood ? farA(j, 60, 10) * (1 - cA) : 0;
+        const wA = isWood ? farA(j, 60, 10) * (1 - cA) * (1 - Math.max(sfAt(i), sfAt(i + 1))) : 0;
         if (wA > 0) for (k = 0; k < PLANKS; k++) {   // 木棧道：每片木板深淺不一，近處再加幾條木紋（遠處淡入）
           proj(j, k / PLANKS, false); const xa = gx, ya = k ? gy : yb, wa = rw * gs;
           proj(j, (k + 1) / PLANKS, false);

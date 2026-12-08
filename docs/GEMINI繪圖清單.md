@@ -744,8 +744,8 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `ground_rail` | 1:1 | 舊鐵道枕木路（太平山見晴懷古步道）：俯視的枕木鐵軌路面，鐵軌由下往上 |
 | `rail_axle` `rail_broken` | 1:1／16:9，洋紅底 | 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道 |
 | `ridge_rock` | 1:1，洋紅底 | 稜線步道：稜線上的岩石 |
-| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架 |
-| `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭 |
+| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 是從旁邊看的角度，遊戲是從背後往前看，還沒用到（原圖留在 art/raw，沒轉進遊戲） |
+| `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭。`stream_bridge` 是整座橋的圖，放在路上跟路的透視對不起來，橋面改用 `ground_bridge`，還沒用到（原圖留在 art/raw，沒轉進遊戲） |
 | `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
 | `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
 | `ground_susp` `susp_tower` | 1:1／9:16 洋紅底 | 吊橋（太平山）：橋面、橋頭柱 |
