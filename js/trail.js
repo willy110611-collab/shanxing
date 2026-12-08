@@ -1224,11 +1224,37 @@ const LANDMARK = {
   station:{ art:'weather_station', peak:'yushan_north', top:9, side:-1, clear:5 },    // 北峰頂：氣象站在三角點後面一點（站上山頂時看得到）
   rockwall:{ art:'rock_wall', peak:'yushan_east', from:'東峰岩溝', every:30, clear:3, helmet:true }  // 東峰最後一段：岩溝兩邊一塊一塊的岩壁；這段停下來時戴著頭盔
 };
+// 鐵鍊（只是看得到，走法照舊；2026-12-08 主人同意）：只放在真實路線有鐵鍊的路段，從那個地標一路到山頂。查證（2026-12-08）：
+//   玉山主峰：風口（主北叉路）到山頂沿路有鐵鍊和柱子（玉山國家公園管理處維護紀錄）；玉山東峰：最後的岩溝、碎石坡扶著鐵鍊登頂（山友紀錄）。
+//   合歡西峰：稜線上查不到固定繩索（拉繩在往華岡下切的路，不在遊戲路線上），不放
+// 美術圖（chain_post、rope_post、rope_bar）還沒畫：先用程式畫鐵柱和兩柱之間垂下來的鍊子，圖到了再換
+const CHAIN = { yushan:{ from:'風口', side:1 }, yushan_east:{ from:'東峰岩溝', side:-1 } };
+const CHAIN_LOOK = { h:1, sag:0.22, gap:2, j:40, w:0.05, pw:0.055, post:'#4a4d54', lit:'#b4b8c0', link:'#4f5259', hi:'#c3c7cf' };   // 柱高、鍊子中間垂多少（公尺）、每幾段一根柱子、幾段以內畫
+let chainFrom = null, chainSide = 1;
+function chainOn(i){ return chainFrom != null && i * SEG >= chainFrom && endK(i) <= 0; }
+function drawChain(i, j, fade){
+  const L = CHAIN_LOOK; if (i % L.gap) return;
+  const A = fade * farA(j, L.j, 8), side = chainSide; if (A < 0.01) return;
+  const pt = (t, up) => { const x = t * L.gap, k = Math.min(Math.floor(x), L.gap - 1), f = x - k, ii = i + k; proj(j + k, f, false); return [gx + side * lerp(railD(ii), railD(ii + 1), f) * gs, gy - (lerp(terrH(ii, side, railD(ii)), terrH(ii + 1, side, railD(ii + 1)), f) + up) * gs, gs]; };
+  if (chainOn(i + L.gap) && j + L.gap <= DRAW - 1) {
+    ctx.globalAlpha = A; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let pass = 0; pass < 2; pass++) {   // 深色的鍊子，上緣一條細的反光
+      ctx.strokeStyle = pass ? L.hi : L.link; ctx.beginPath();
+      for (let q = 0; q <= 8; q++) { const t = q / 8, P = pt(t, L.h - L.sag * 4 * t * (1 - t)), lw = clamp(P[2] * L.w, 1, 5); if (q) ctx.lineTo(P[0], P[1] - (pass ? lw * 0.3 : 0)); else { ctx.lineWidth = pass ? lw * 0.3 : lw; ctx.moveTo(P[0], P[1] - (pass ? lw * 0.3 : 0)); } }
+      ctx.stroke();
+    }
+  }
+  const a = pt(0, 0), pw = Math.max(1, L.pw * a[2]), top = a[1] - (L.h + 0.06) * a[2];
+  ctx.globalAlpha = A; ctx.fillStyle = L.post; ctx.fillRect(a[0] - pw, top, pw * 2, a[1] - top);
+  ctx.fillStyle = L.lit; ctx.fillRect(a[0], top, pw * 0.8, a[1] - top);   // 光從右上：柱子朝右那半邊受光
+  ctx.globalAlpha = fade;
+}
 let helmetFrom = null;   // 從這裡（公尺）以後停下來站著的登山客戴頭盔（hiker_helmet 只有一個站姿，走路照舊）
 let clrS = new Uint8Array(1);   // 地標前面 2.5×clear 到後面 clear 公尺內（前面的會擋住它，留長一點）、那一邊不種路旁植物（不然山神廟會被箭竹整個擋住）：1＝左邊、2＝右邊
 function landmarks(){
   const wp = (M && M.waypoints) || [], at = name => { for (let k = 0; k < wp.length; k++) if (wp[k].name === name) return wp[k].m; return null; };
   clrS = new Uint8Array(N + 1); helmetFrom = null;
+  { const C = CHAIN[M.id]; chainFrom = C ? at(C.from) : null; chainSide = C ? C.side : 1; if (chainFrom != null) for (let i = Math.floor(chainFrom / SEG); i <= N; i++) clrS[i] |= chainSide < 0 ? 1 : 2; }   // 有鐵鍊那一側路邊不種植物（不然鍊子整條被擋住）
   const add = (type, m, side, L) => {
     props.push({ type:type, m:m, side:side, text:'' });
     for (let i = Math.max(0, Math.floor((m - L.clear * 2.5) / SEG)); i <= Math.min(N, Math.ceil((m + L.clear) / SEG)); i++) clrS[i] |= side < 0 ? 1 : 2;
@@ -4441,6 +4467,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const m = 0.9 + 0.25 * Hh(i, 234), P = seatAt(i, side, xo, sp.w * m * 0.5), ta = clamp((sp.hm * m * gs - P.y) / (90 * U), 0, 1);
       if (ta > 0.01) drawSpr(sp, P.x, P.y, gs * m, fq, farA(j, 50, 8), hA * ta);
     }
+    if (chainOn(i)) drawChain(i, j, fade);
     if (farA(j, RAIL_J, 10) > 0 && railOn(i)) drawRail(i, j, fi, fade, fq, G3 && g3RailOk());   // 欄杆有一公尺多高：這段地面在畫面下面時欄杆可能還看得到，照畫（畫面外判斷在 drawRail 裡）
     // 路緣的草叢／蕨類：故意往路面內側蓋過路緣 15～25% 的寬度，路邊才不會是一條筆直的線
     const eA = cleared(i, 0) && z0 > total ? 0 : fade * farA(j, EDGE_J, 8);   // 路緣草叢：最遠 8 段慢慢淡入；山頂再過去沒有
