@@ -1816,7 +1816,8 @@ function drawFG(t){
 // 測試用網址（玩家看不到）：?g3d=1 再加上 G3D_TEST 裡的山、?g3d=all 每座山都用、?g3d=0 全部用舊的地面
 const G3D_IDS = ['yushan_east', 'hh_west', 'xiangyang', 'sancha', 'jiaming', 'yushan', 'xiangshan', 'guanyin'], G3D_TEST = [];   // 2026-12-08 主人同意：階梯多的山（象山、觀音山）換到立體地面，階梯切進草坡裡，兩側不再是鋸齒
 const G3D_P = (location.search.match(/[?&]g3d=(0|1|all)\b/) || [])[1] || '';
-function g3On(){ return G3D_P !== '0' && ctx && ctx.gpu && ctx.hasDepth && M && (G3D_P === 'all' || G3D_IDS.indexOf(M.id) >= 0 || (G3D_P === '1' && G3D_TEST.indexOf(M.id) >= 0)); }
+function g3Mt(){ return G3D_P !== '0' && !!M && (G3D_P === 'all' || G3D_IDS.indexOf(M.id) >= 0 || (G3D_P === '1' && G3D_TEST.indexOf(M.id) >= 0)); }   // 這座山是不是排定用立體地面（不管這台裝置畫不畫得出來）
+function g3On(){ return ctx && ctx.gpu && ctx.hasDepth && g3Mt(); }
 const GL_OFF = /[?&]gl=0\b/.test(location.search) || (function(){ try { return localStorage.getItem('sx_gl') === '0'; } catch (e) { return false; } })();
 S.init = function(canvas){
   cv = canvas; if (!SHADOW) buildStatic();
@@ -2654,6 +2655,9 @@ const NOSE_W = { h:0.035, a:0.6, col:'#5c3d27', lit:'rgba(214,170,118,0.35)', sh
 const STEP_SH = { len:0.32, col:'rgba(30,20,14,0.42)' };
 const CHEEK = { j:40, out:0.07 };
 const STAIR_BANK = 0.2, STAIR_LIP = 0.55;
+// 用立體地面的山：路邊的土坎、階梯兩旁的土坎只留一點點（原本高度的 BANK_G3 倍），路面和草地幾乎一樣高，交界在著色器裡融掉（gl2d.js EDGE_*）。
+// 2026-12-08 主人看過示意後決定：邊界要看不出來。山腰步道上坡那邊切進山坡的那一截（shelfU）是真的地形，不壓
+const BANK_G3 = 0.12;
 const STAIR_TUCK = 0.07;   // 階梯（立面、踏面底下的土、土切面）兩端往外多伸幾公尺，塞進土坎底下
 const NQ_V = 11, NQ = { a:new Float32Array(NQ_V * 8), n:0 };   // 這段木頭階梯每一階：近端 x、y、半寬、右端往下、比例、兩端接觸陰影伸到哪，遠端 x、y、半寬、右端往下、接觸陰影伸到哪（像素）
 const STEP_END = { col:'rgb(40,28,18)', a:0.38 };   // 木頭階梯兩端貼著土坎的深褐接觸陰影
@@ -3230,7 +3234,8 @@ function stepX(j, f, s){ return W / 2 + (pC[j] + (pC[j + 1] - pC[j]) * f - camX)
 // 每一段的近端（階梯段再切成一階一階：踏面平的、立面直的）一排點，左右從路中間往外：路面幾個點、路緣、土坎、山坡越外面越疏，到 gwAt 為止
 // 高度：路面用路的高度（階梯是一階一階的），路外面用 terrH（跟路旁植物種的地面同一個）。貼圖座標用公尺（走路時貼圖跟著地面不會滑）
 // 長段連續階梯（每階 4 排點）看得到很遠時一格要 6 萬個點以上：以前 6 萬個點就停，最遠的地面、立體欄杆畫不出來
-const G3M = { v:new Float32Array(9 * 120000), idx:new Uint32Array(720000) };
+const G3_VS = SX.MESH_VS;   // 每個點幾個數（gl2d.js 定的）
+const G3M = { v:new Float32Array(G3_VS * 120000), idx:new Uint32Array(720000) };
 const G3_RISER = 0.5;   // 階梯立面的明暗（沒有立面圖時：積雪）
 // 立體階梯：每一階的立面貼橫木（土路）／石塊（石階、碎石路）立面圖，一階用圖上的一排（每階隨機挑一排，看不出重複）；立面上緣亮、下緣暗（踏面前緣受光、腳下陰影），看得出每一階的厚度
 const G3_RTOP = 0.95, G3_RBOT = 0.6;
@@ -3281,16 +3286,16 @@ function meshGround(b){
   // 兩側地面的點不再跟著遠近收窄（以前照 gwAt 切）：gwAt 以外由 gl2d 著色器慢慢淡掉
   // rv：立面那兩排在立面圖上的直向位置（上緣、下緣）
   function row(j, f, hr, rs, rv){
-    if ((nv + nc) * 9 > V.length) return;
+    if ((nv + nc) * G3_VS > V.length) return;
     const i = b + j, A = g3Seg(i), B = f > 0 ? g3Seg(i + 1) : A, rwr = lerp(rwAt(i), rwAt(i + 1), f), zr = (j + f - off) * SEG, xc = lerp(pC[j], pC[j + 1], f), ht = lerp(pW[j], pW[j + 1], f), za = (i + f) * SEG;
     const fz = farA(j, DRAW - 1, FAR_FADE), fade = ease01(fz / FAR_FADE_A), base = nv;
     const cN = CR ? ctAt(i) : 0, cF = CR && f > 0 ? ctAt(i + 1) : cN, ck = lerp(cN, cF, f) * (ctGv(cN >= cF ? i : i + 1) ? -1 : 1);   // 這一排多像山腰步道（正：落葉土路，負：碎石路），著色器照這個把路面換過去
     for (let c = 0; c < nc; c++) {
-      const k = c - nSide, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1, road = q < G3_ROAD.length, o = nv * 9;
+      const k = c - nSide, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1, road = q < G3_ROAD.length, o = nv * G3_VS;
       const d = lerp(A[c * 2], B[c * 2], f), h = road ? hr : ht + lerp(A[c * 2 + 1], B[c * 2 + 1], f);   // 階梯兩旁的山坡是平順的斜坡（不跟著一階一階：2026-11-25 主人說真的步道旁草皮不會長成一階一階）；階梯比坡面低一點點，像切進山坡裡，交界是土坎
       const w = k === 0 ? 1 : road ? (q === G3_ROAD.length - 1 ? 0.5 : 1) : 0;
       V[o] = xc + side * d - camX; V[o + 1] = h - camY; V[o + 2] = zr; V[o + 3] = side * d; V[o + 4] = za - h; V[o + 5] = w + (rs && (road || q === G3_ROAD.length) ? 2 : 0); V[o + 6] = 1;   // 立面那兩排：路緣外第一個點也標成立面（路面比例 0）。以前只標到路緣，路緣到土坎那一格裡「是不是立面」從中間切一刀，每一階兩端各多出一塊深色的方塊伸到草地上（夜晚特別明顯，2026-11-26 回報的圖層錯位）
-      V[o + 7] = fade; V[o + 8] = rs ? rv || 0 : ck; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
+      V[o + 7] = fade; V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
       nv++;
     }
     if (prev >= 0) for (let c = 0; c < nc - 1; c++) { const a = prev + c, a2 = a + 1, d0 = base + c, d1 = d0 + 1; I[ni++] = a; I[ni++] = a2; I[ni++] = d1; I[ni++] = a; I[ni++] = d1; I[ni++] = d0; }
@@ -3309,7 +3314,7 @@ function meshGround(b){
   // 明暗：每個點的坡面朝向（左右、前後的高度差）對著右上來的光
   const rows = nv / nc, Lx = 0.6, Ly = 0.8;
   for (let r = 0; r < rows; r++) for (let c = 0; c < nc; c++) {
-    const o = (r * nc + c) * 9, oL = (r * nc + Math.max(0, c - 1)) * 9, oR = (r * nc + Math.min(nc - 1, c + 1)) * 9, oB = (Math.max(0, r - 1) * nc + c) * 9, oF = (Math.min(rows - 1, r + 1) * nc + c) * 9;
+    const o = (r * nc + c) * G3_VS, oL = (r * nc + Math.max(0, c - 1)) * G3_VS, oR = (r * nc + Math.min(nc - 1, c + 1)) * G3_VS, oB = (Math.max(0, r - 1) * nc + c) * G3_VS, oF = (Math.min(rows - 1, r + 1) * nc + c) * G3_VS;
     const dx = V[oR] - V[oL], dy = V[oR + 1] - V[oL + 1], gx = Math.abs(dx) > 1e-4 ? dy / dx : 0, dz = V[oF + 2] - V[oB + 2], gz = dz > 0.02 ? (V[oF + 1] - V[oB + 1]) / dz : 0;   // 階梯立面那幾排（同一個遠近）：明暗交給著色器（立面整面暗）
     const nl = 1 / Math.sqrt(gx * gx + 1 + gz * gz), dt = (-gx * Lx + Ly) * nl;
     V[o + 6] = V[o + 5] > 2.01 ? (RZ ? (V[o + 8] * RZ.rows % 1 < 0.5 ? G3_RTOP : G3_RBOT) : G3_RISER) : clamp((1 + 0.6 * (dt - Ly)) * (1 + G3_AO * G3BV[r * nc + c]), 0.42, 1.25);   // 草地小起伏：凹下去的地方暗一點、凸起來的亮一點
@@ -3322,9 +3327,9 @@ function meshGround(b){
   const SK = G3SK; SK.fill(Infinity); let yT = Infinity, zT = Infinity;
   const far = DRAW * SEG, PX = G3PX, PY = G3PY;
   for (let r = 0; r < rows; r++) {
-    const o0 = r * nc * 9, Z = V[o0 + 2]; if (Z < HZB.z) continue;   // 跟舊畫法一樣：這麼近的地面不算進霧帶
+    const o0 = r * nc * G3_VS, Z = V[o0 + 2]; if (Z < HZB.z) continue;   // 跟舊畫法一樣：這麼近的地面不算進霧帶
     const fz = (1 - ease01((Z - 0.7 * far) / (0.3 * far))) * V[o0 + 7], k = F / Z;
-    for (let c = 0; c < nc; c++) { const o = o0 + c * 9; PX[c] = fz > 0.5 ? W / 2 + V[o] * k : NaN; PY[c] = HOR - V[o + 1] * k; }   // 跟著色器同一套淡出（只有最遠那段）：看得到一半以上的點才算天際線
+    for (let c = 0; c < nc; c++) { const o = o0 + c * G3_VS; PX[c] = fz > 0.5 ? W / 2 + V[o] * k : NaN; PY[c] = HOR - V[o + 1] * k; }   // 跟著色器同一套淡出（只有最遠那段）：看得到一半以上的點才算天際線
     for (let c = 0; c < nc - 1; c++) { if (PX[c] !== PX[c] || PX[c + 1] !== PX[c + 1]) continue; edgeAt(SK, PX[c], PY[c], PX[c + 1], PY[c + 1], false); if (PY[c] < yT) { yT = PY[c]; zT = Z; } }
   }
   if (yT < H) horizonBand(yT, HZB.a, SK, zT);
@@ -3341,7 +3346,7 @@ function g3Rails(b, V, I, nv, ni){
   const at = (j, i, side, up) => { const d = railD(i); return [pC[j] + side * d - camX, pW[j] + terrH(i, side, d) + up - camY, (j - off) * SEG, side * d]; };
   // 一根圓木：a、e 兩端中心（[x, y, z, 離路中心]），post：柱子（橫向繞一圈、直向沿著柱子）／橫木（橫向沿著木頭、直向繞一圈）
   function cyl(a, e, r, post, al, cap){
-    if ((nv + (G3_RN + 1) * 2 + 1) * 9 > V.length || ni + G3_RN * 9 > I.length) return;
+    if ((nv + (G3_RN + 1) * 2 + 1) * G3_VS > V.length || ni + G3_RN * 9 > I.length) return;
     const ax = e[0] - a[0], ay = e[1] - a[1], az = e[2] - a[2], L = Math.hypot(ax, ay, az) || 1, tx = ax / L, ty = ay / L, tz = az / L;
     let px = -ty * tx, py = 1 - ty * ty, pz = -ty * tz, l = Math.hypot(px, py, pz);
     if (l < 1e-3) { px = 0; py = 0; pz = -1; l = 1; }   // 直立的柱子：第一個方向朝鏡頭
@@ -3350,7 +3355,7 @@ function g3Rails(b, V, I, nv, ni){
     for (let s = 0; s < 2; s++) {
       const c = s ? e : a;
       for (let k = 0; k <= G3_RN; k++) {
-        const an = k / G3_RN * TAU, cs = Math.cos(an), sn = Math.sin(an), nx = cs * px + sn * qx, ny = cs * py + sn * qy, nz = cs * pz + sn * qz, o = nv * 9;
+        const an = k / G3_RN * TAU, cs = Math.cos(an), sn = Math.sin(an), nx = cs * px + sn * qx, ny = cs * py + sn * qy, nz = cs * pz + sn * qz, o = nv * G3_VS;
         V[o] = c[0] + nx * r; V[o + 1] = c[1] + ny * r; V[o + 2] = c[2] + nz * r; V[o + 3] = c[3];
         if (post) { V[o + 4] = s ? 0.02 : 0.98; V[o + 8] = lerp(G3_PU[0], G3_PU[1], 0.5 - 0.5 * sn); }   // 從正面看：圖的左右＝柱子的左右（投影貼上去）
         else { V[o + 4] = 0.5 - 0.45 * cs; V[o + 8] = lerp(G3_BU[0], G3_BU[1], s); }
@@ -3360,8 +3365,8 @@ function g3Rails(b, V, I, nv, ni){
     }
     for (let k = 0; k < G3_RN; k++) { const a0 = base + k, a1 = a0 + 1, b0 = a0 + G3_RN + 1, b1 = b0 + 1; I[ni++] = a0; I[ni++] = a1; I[ni++] = b1; I[ni++] = a0; I[ni++] = b1; I[ni++] = b0; }
     if (cap) {   // 柱子頂：蓋起來（鏡頭比柱子高，看得到頂面），用柱子頂端那一圈的顏色
-      const o = nv * 9, t0 = (base + G3_RN + 1) * 9; V[o] = e[0]; V[o + 1] = e[1]; V[o + 2] = e[2]; V[o + 3] = e[3]; V[o + 4] = 0.03; V[o + 5] = 4; V[o + 6] = 1.05; V[o + 7] = al; V[o + 8] = 0.5; nv++;
-      for (let k = 0; k < G3_RN; k++) { I[ni++] = nv - 1; I[ni++] = t0 / 9 + k; I[ni++] = t0 / 9 + k + 1; }
+      const o = nv * G3_VS, t0 = (base + G3_RN + 1) * G3_VS; V[o] = e[0]; V[o + 1] = e[1]; V[o + 2] = e[2]; V[o + 3] = e[3]; V[o + 4] = 0.03; V[o + 5] = 4; V[o + 6] = 1.05; V[o + 7] = al; V[o + 8] = 0.5; nv++;
+      for (let k = 0; k < G3_RN; k++) { I[ni++] = nv - 1; I[ni++] = t0 / G3_VS + k; I[ni++] = t0 / G3_VS + k + 1; }
     }
   }
   const J = Math.min(DRAW - 2, RAIL_ART_J);
@@ -3472,7 +3477,7 @@ function buildSoft(){
   stairB = new Float32Array(N + 2);
   for (let i = 0; i <= N + 1; i++) { let k = 0; if (TH.trail !== 'wood') for (let d = -2; d <= 2; d++) k += sAt(i + d) === 1 ? 0.2 : 0; stairB[i] = k * (1 - endK(i)); }   // 階梯段（前後兩段慢慢變）
   buildShelf();
-  for (let i = 0; i <= N + 1; i++) { bankA[i * 2] = bankH0(i, -1) + STAIR_BANK * stairB[i] + shelfU[i * 2]; bankA[i * 2 + 1] = bankH0(i, 1) + STAIR_BANK * stairB[i] + shelfU[i * 2 + 1]; }
+  for (let i = 0; i <= N + 1; i++) { const bk = g3Mt() ? BANK_G3 : 1; bankA[i * 2] = (bankH0(i, -1) + STAIR_BANK * stairB[i]) * bk + shelfU[i * 2]; bankA[i * 2 + 1] = (bankH0(i, 1) + STAIR_BANK * stairB[i]) * bk + shelfU[i * 2 + 1]; }
   const n = (N + 2) * SOFT_K + 1, V = SOFT_V; softE = new Float32Array(n * 2 * V); const kcN = new Float32Array(n * 2);   // kcN：每個節點、每邊多像山腰台階的高土坎（0～1）
   for (let g = 0; g < n; g++) for (let s = 0; s < 2; s++) {
     const o = (g * 2 + s) * V, hc = Hh(g, 813 + s);
