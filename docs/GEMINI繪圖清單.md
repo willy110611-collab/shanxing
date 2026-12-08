@@ -711,3 +711,25 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `gearme_hat_old` `gearme_hat_wool` `gearme_hat_wind` | 帽子那一塊：原本的寬邊帽／毛帽／防風保暖帽 |
 | `gearme_pack_old` `gearme_pack_light` `gearme_pack_frame` | 背包那一塊：原本的背包／輕量背包／透氣背架背包 |
 | `gearme_pole_old` `gearme_pole_alu` `gearme_pole_carbon` | 登山杖那一塊：原本的／鋁合金／碳纖維 |
+
+## 第 29 批：登山畫面底部「每日」按鈕（放進 `06.介面`，1:1、洋紅底）
+
+2026-12-08 登山畫面底部選單加了「每日」。主人說程式畫的圖示跟其他按鈕風格不符；這張到了自動換上，還沒到之前先用 `badge_quest`（任務獎章）代替。
+做法：一張一個對話，附上 `icon_bag` 原圖，貼下面這句英文。
+
+| 檔名 | 比例 | 內容 |
+|---|---|---|
+| `icon_daily` | 1:1 | 洋紅底。附 icon_bag 原圖。Keep the exact same round copper badge, lighting, ink outline and painting style as the attached icon. Replace only the backpack with a small paper daily checklist pinned to a wooden clipboard, three short lines with a green check mark on the top one, and a tiny mountain doodle in the corner. Solid magenta (#FF00FF) background outside the badge. |
+
+## 第 30 批：第二輪改善（2026-12-08 主人同意；詳細提示詞在 `_交付/第二輪改善_2026-12-08/Gemini繪圖包.md`）
+
+一張一個對話，附圖照繪圖包寫的。檔名在這裡登記，art/process.ps1 才認得。
+
+| 檔名 | 放哪裡 | 內容 |
+|---|---|---|
+| `hk_stairs_1` `hk_stairs_2` `hk_stairs_3` `hk_stairs_4` `hk_stairs_5` | `11.動作拆解` | 爬階梯「腳踩上去 → 腿撐上去」五個姿勢，只畫登山客，洋紅底（第 1、2 張附 `附圖_階梯_抬膝最高.png`） |
+| `bush_taro` `tree_cyathea` | `02.素材` | 郊山：姑婆芋、筆筒樹 |
+| `grass_mound` `rock_sulfur` | `02.素材` | 火山草原：草丘、硫磺黃色岩石 |
+| `log_moss` `stump_moss` | `02.素材` | 霧林：長苔的倒木、樹樁 |
+| `tree_juniper` `tree_snag` | `02.素材` | 高山：玉山圓柏、白木林 |
+| `rope_post` `chain_post` `rope_bar` | `02.素材` | 拉繩、鐵鍊路段的木樁和繩子（rope_bar 可做可不做） |
