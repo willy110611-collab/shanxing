@@ -950,3 +950,35 @@ SX.isHut = name => /山莊|山屋/.test(name);
 SX.hutAt = (m, dist) => (m.waypoints || []).find(w => SX.isHut(w.name) && Math.abs(w.m - dist) <= SX.GEAR_RULE.HUT_NEAR_M) || null;
 // 頭燈沒電了要走到哪裡紮營：前面最近的路標（太遠就在 CAMP_MAX_M 內的路邊），不會走到山頂
 SX.campSpot = (m, dist) => { const lim = Math.min(dist + SX.GEAR_RULE.CAMP_MAX_M, m.dist - 3), w = (m.waypoints || []).find(x => x.m > dist && x.m <= lim); return w ? { m:w.m, name:w.name } : { m:Math.max(dist, lim), name:null }; };
+
+// ───────── 步道上「哪座山的哪一段」有什麼（位置和地標；怎麼畫在 js/trail.js）─────────
+// 只寫在這裡：js/trail.js 照它放，js/artgroups.js 照它決定每座山要解開哪些圖（那座山沒有的地形、地標，圖就不解開）
+{ const T = SX.TRAIL = {};
+T.LANDMARK = {
+  hut:{ art:'hut_paiyun', wp:['排雲山莊', '向陽山屋'], side:-1, clear:9 },
+  hut369:{ art:'hut_369', wp:['369 山莊'], side:-1, clear:10 },
+  hutjm:{ art:'hut_jiaming', wp:['嘉明湖避難山屋'], side:1, clear:6 },
+  shrine:{ art:'shrine_small', peak:'yushan_west', wp:['西峰山神廟'], side:1, clear:4 },
+  station:{ art:'weather_station', peak:'yushan_north', top:9, side:-1, clear:5 },    // 北峰頂：氣象站在三角點後面一點（站上山頂時看得到）
+  axle:{ art:'rail_axle', rail:true, off:60, every:210, clear:3 }, railend:{ art:'rail_broken', rail:true, off:150, every:260, clear:4 },   // 舊鐵道枕木路（RAILBED）：路邊每隔一段一組台車輪軸、一截岔出去的舊軌道
+  ridgerock:{ art:'ridge_rock', ridge:true, off:30, every:95, clear:3 },   // 稜線步道（RIDGE_RUN）：路邊每隔一段一塊岩石，左右輪流
+  boulderA:{ art:'boulder_a', surf:'boulder', off:5, every:27, clear:2 }, boulderB:{ art:'boulder_b', surf:'boulder', off:14, every:27, flip:1, clear:2 }, boulderC:{ art:'boulder_c', surf:'boulder', off:23, every:27, clear:2 },   // 石瀑：兩邊每隔幾公尺一塊大石，三種輪流
+  streamrock:{ art:'stream_rocks', surf:'stream', mid:true, clear:2 },   // 小溪：橋兩邊水裡各一堆石頭
+  streamhead:{ art:'stream_bridge', surf:'stream', gate:0.4, clear:2 },   // 小溪上的小木橋：兩頭各一座橋頭（左右兩根柱子＋底下一根橫木，橫在路中間；橋頭往外 0.4 公尺）
+  susptower:{ art:'susp_tower', surf:'susp', ends:2.5, clear:3 },   // 吊橋：兩頭各一對橋塔（橋頭往外 2.5 公尺）
+  logA:{ art:'log_cross', log:0 }, logB:{ art:'log_cross2', log:1 },   // 倒木橫路（LOG_RUN）：橫在路中間，兩種輪流
+  rockwall:{ art:'rock_wall', peak:'yushan_east', from:'東峰岩溝', every:30, clear:3, helmet:true }  // 東峰最後一段：岩溝兩邊一塊一塊的岩壁；這段停下來時戴著頭盔
+};
+T.CHAIN = { yushan:{ from:'風口', side:1 }, yushan_east:{ from:'東峰岩溝', side:-1 } };
+T.RAILBED = { taiping:{ from:'見晴懷古步道入口' } };
+T.RIDGE_RUN = { hh_north:[['反射板']], hh_west:[['合歡北峰']], xiangyang:[['向陽山叉路']], sancha:[['嘉明湖避難山屋']], jiaming:[['嘉明湖避難山屋', '三叉山叉路']], xueshan_east:[['哭坡觀景台']], xueshan:[['哭坡觀景台', '雪山東峰']] };
+T.TUNNEL_RUN = { hh_west:[['華岡岔路', '箭竹稜線鞍部']] };
+const YS_BRIDGE = { k:'bridge', from:'塔塔加登山口', every:[360, 560], len:[13, 22], clear:45 };   // 每隔幾公尺一座、每座多長、離路線地標至少多遠
+T.SURF_RUN = {
+  yushan:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_west:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_north:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_east:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)],
+  yushan_front:[Object.assign({ to:'前峰登山口' }, YS_BRIDGE), { k:'boulder', before:'玉山前峰', back:500 }],
+  matcha:[{ k:'stream', before:'聖母山莊', back:1600, len:9 }],
+  taiping:[{ k:'susp', before:'見晴懷古步道終點', back:330, len:38 }, { k:'susp', before:'見晴懷古步道終點', back:150, len:46 }]
+};
+T.LOG_RUN = { taiping:[['見晴懷古步道入口']], xueshan:[['黑森林', '圈谷']], yushan:[['前峰登山口', '白木林觀景台']], yushan_west:[['前峰登山口', '白木林觀景台']] };
+}

@@ -744,8 +744,8 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `ground_rail` | 1:1 | 舊鐵道枕木路（太平山見晴懷古步道）：俯視的枕木鐵軌路面，鐵軌由下往上 |
 | `rail_axle` `rail_broken` | 1:1／16:9，洋紅底 | 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道 |
 | `ridge_rock` | 1:1，洋紅底 | 稜線步道：稜線上的岩石 |
-| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 是從旁邊看的角度，遊戲是從背後往前看，沒用到。**要重畫**（主人 2026-12-09 決定）：改成正對著看的一片橋下支架，提示詞和附圖在主資料夾 `_交付/橋重畫` |
-| `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭。`stream_bridge` 是整座橋的圖，放在路上跟路的透視對不起來，橋面改用 `ground_bridge`，沒用到。**要重畫**（主人 2026-12-09 決定）：改成正對著看的橋頭（左右兩根欄杆柱＋底下一根橫木，中間空的），提示詞和附圖在主資料夾 `_交付/橋重畫` |
+| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 2026-12-09 重畫成正對著看的一片橋下支架（圖在主資料夾 `_交付/橋重畫`），還沒放進遊戲：支架要畫在橋面底下，現在路旁的東西都畫在地面上面，放了會蓋住橋面 |
+| `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭。`stream_bridge` 2026-12-09 重畫成正對著看的橋頭（左右兩根柱子＋底下橫木，中間空的），放在小木橋兩頭；橋面用 `ground_bridge` |
 | `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
 | `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
 | `ground_susp` `susp_tower` | 1:1／9:16 洋紅底 | 吊橋（太平山）：橋面、橋頭柱 |

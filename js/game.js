@@ -129,7 +129,7 @@
     if (name !== 'climb') return {};
     const f = st && M === mm ? st.dist / mm.dist : 0, now = M === mm ? wx : wxOverride || (mm ? calcWx(mm.id, 0, f) : wx);   // 登山畫面畫的就是 wx
     const soon = !wxOverride && mm ? [calcWx(mm.id, 0, f), calcWx(mm.id, Date.now() + RAIN_AHEAD_MS, f)] : [];
-    return { pets, rain: now.kind === 'rain' || soon.some(w => w.kind === 'rain') };
+    return { pets, rain: now.kind === 'rain' || soon.some(w => w.kind === 'rain'), mt: mm };
   }
   // 天氣、寵物換了：現在這個畫面要的圖重新算（下雨了／快下雨了先解開雨衣版，雨停一分鐘後放掉）
   const artRefresh = () => { if (!goWait && (screen === 'climb' || screen === 'map')) SX.art.want(screen, artOpts(screen)); };

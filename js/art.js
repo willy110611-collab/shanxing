@@ -340,9 +340,11 @@ function need(key, ids){
 const isReady = ids => ids.every(id => !items[id] || items[id].lazy || failed[id] || (lib[id] && lib[id].live));
 // 不在用、超過 IDLE_MS 的圖放掉（常駐的 WARM 不放）
 function sweep(){ const now = performance.now(); for (const id in lib) { const e = lib[id]; if (e.live && e.off && now - e.off > IDLE_MS && !needed.has(id) && !GR.WARM.test(id)) release(id); } }
+// 換一座山爬：上一座山專用、這座山用不到的圖馬上放掉，不等 IDLE_MS（不然兩座山專用的圖會同時留在記憶體）
+function dropOtherMt(){ for (const id in lib) if (lib[id].live && !needed.has(id) && GR.mtOnly(id)) release(id); }
 // ───────── 給畫面用 ─────────
 let rainNow = false;
-// 某個畫面要解開哪些圖（o：{ pets:[寵物 id], rain }）
+// 某個畫面要解開哪些圖（o：{ pets:[寵物 id], rain, mt:登山畫面是哪座山 }）
 A.ids = function(screen, o){ return GR.ids(screen, all, o); };
 // 這個畫面的圖都解開好了沒
 A.isReady = function(screen, o){ return isReady(A.ids(screen, o)); };
@@ -350,7 +352,7 @@ A.isReady = function(screen, o){ return isReady(A.ids(screen, o)); };
 A.want = function(screen, o){
   if (screen === 'climb') rainNow = !!(o && o.rain);
   const ids = GR.SCREENS.includes(screen) ? A.ids(screen, o) : [];
-  needs.prefetch = []; needs.next = []; const p = need('screen', ids);
+  needs.prefetch = []; needs.next = []; const p = need('screen', ids); if (screen === 'climb') dropOtherMt();
   if (isReady(ids)) { if (GR.SCREENS.includes(screen)) screenDone(screen); return Promise.resolve(); }
   return p.then(() => { if (GR.SCREENS.includes(screen)) screenDone(screen); });
 };
@@ -359,8 +361,8 @@ A.want = function(screen, o){
 A.prefetch = function(screen, o, urgent){
   if (!GR.SCREENS.includes(screen)) return Promise.resolve();
   if (screen === 'climb' && urgent) rainNow = !!(o && o.rain);
-  if (!urgent) return need('prefetch', A.ids(screen, o));
-  rush++; const p = need('next', A.ids(screen, o)); p.then(() => { rush--; }); return p;
+  if (!urgent) { const q = need('prefetch', A.ids(screen, o)); if (screen === 'climb') dropOtherMt(); return q; }
+  rush++; const p = need('next', A.ids(screen, o)); if (screen === 'climb') dropOtherMt(); p.then(() => { rush--; }); return p;
 };
 // 登山畫面上隊友帶的寵物（js/social.js 給隊友清單時）：解開好才回
 A.pets = function(key, pets){ const ids = all.filter(id => GR.petOf(id) && GR.on('climb', id, pets, rainNow)); return { ready:isReady(ids), p:need(key, ids) }; };
