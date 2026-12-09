@@ -106,6 +106,8 @@ async function affTop(env, me, mate, mountain, day){
   if (g.meta.changes) await affGain(env, me, mate, 'top', day);
 }
 // 同一隊：同一支隊伍、同一趟（同一座山）一起出發的兩個人（team_runs 有兩人的那一趟；離開隊伍後，之前一起走完的那幾趟照樣算）
+// 個人通知：往這位玩家的個人房間（u:玩家 id）送一句，他開著遊戲就馬上收到；沒開著就沒人收，不影響原本的流程
+const poke = (env, player, type) => env.ROOM.get(env.ROOM.idFromName('u:' + player)).fetch(new Request('https://room/poke', { method: 'POST', headers: { 'X-Kind': 'poke', 'X-Poke': type } })).catch(() => {});
 const sameParty = (env, a, b, mountain) => env.DB.prepare(`SELECT 1 FROM team_runs ra JOIN team_runs rb ON rb.team = ra.team AND rb.trip = ra.trip
     JOIN team_trips t ON t.team = ra.team AND t.trip = ra.trip WHERE ra.player = ?1 AND rb.player = ?2 AND t.mountain = ?3 AND t.started > ?4 LIMIT 1`)
   .bind(a, b, mountain, now() - INVITE_MS).first();
@@ -459,10 +461,13 @@ export default {
         } else if (room.startsWith('mt:')) {
           // 同山遇見山友（mt:山 id）：在登山畫面的人都能進；只轉暱稱、寵物和在這座山走到哪
           if (!/^mt:[a-z0-9_]{1,24}$/.test(room)) return E(env, req, 'bad room');
+        } else if (room.startsWith('u:')) {
+          // 個人通知（u:自己的玩家 id）：只有本人連得上。伺服器有事要馬上告訴他（有人邀他跟隨）就往這裡送一句，遊戲端再照原本的路去拿資料
+          if (room !== 'u:' + me.id) return E(env, req, 'forbidden', 403);
         } else if (room !== 'lobby') return E(env, req, 'bad room');
         const qp = url.searchParams.get('pet'), pet = qp !== null ? (/^[a-z]{1,16}$/.test(qp) ? qp : null) : me.pet;   // 現在帶著的寵物（廣場上跟在身邊）
         // 房間種類（X-Kind）和廣場編號（X-Plaza）只由這裡給：遊戲端自己帶的同名標頭先拿掉
-        const kind = room.startsWith('mt:') ? 'mt' : room === 'lobby' ? 'lobby' : 'party';
+        const kind = room.startsWith('mt:') ? 'mt' : room.startsWith('u:') ? 'me' : room === 'lobby' ? 'lobby' : 'party';
         const fwd = () => { const f = new Request(req.url, req); f.headers.set('X-Player', JSON.stringify({ id: me.id, name: me.name, pet })); f.headers.set('X-Kind', kind); f.headers.delete('X-Plaza'); return f; };
         if (room !== 'lobby') return env.ROOM.get(env.ROOM.idFromName(room)).fetch(fwd());
         // 登山口廣場：一個廣場最多 PLAZA_CAP 人，滿了就依序開到廣場 2、3…（房間自己判斷滿了沒，不會兩個人同時擠進最後一格）
@@ -664,6 +669,7 @@ export default {
           env.DB.prepare('INSERT INTO invites (id, host, guest, mountain, created, team) VALUES (?, ?, ?, ?, ?, ?)').bind(id, me.id, fid, '', now(), tm.id),
         ]);
         await notify(env, fid, `${me.name} 邀你跟隨`, '打開山友大廳的「好友」，看看要不要加入隊伍一起爬。', 'invite');
+        await poke(env, fid, 'invite');   // 對方遊戲開著：馬上跳邀請小視窗（不用等他下一次來拿）
         return J(env, req, { id });
       }
       // 回覆邀請：接受＝加入隊伍。一句有條件的新增：隊伍還在、還沒滿 TEAM.MAX、這張邀請還沒回覆、我還沒在別的隊伍，才加得進去
@@ -848,14 +854,18 @@ export class Room extends DurableObject {
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
   async fetch(req){
-    const who = JSON.parse(req.headers.get('X-Player') || '{}'), plaza = +req.headers.get('X-Plaza') || 0, mt = req.headers.get('X-Kind') === 'mt';
+    // 個人通知：伺服器自己送進來的一句（X-Kind 只由上面的路由給，遊戲端帶不進來），轉給這位玩家連著的每個分頁
+    if (req.headers.get('X-Kind') === 'poke') { this.broadcast({ type: String(req.headers.get('X-Poke') || '') }); return new Response('ok'); }
+    const who = JSON.parse(req.headers.get('X-Player') || '{}'), plaza = +req.headers.get('X-Plaza') || 0, mt = req.headers.get('X-Kind') === 'mt', own = req.headers.get('X-Kind') === 'me';
     // 廣場客滿（同一個人重連不算）：回 409，讓外面改試下一個廣場
     if (plaza) { const ppl = this.people(); if (ppl.length >= PLAZA_CAP && !ppl.some(p => p.id === who.id)) return new Response('full', { status: 409 }); }
     const pair = new WebSocketPair(), [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
     // 廣場上的起點：入口附近隨機一點（x 0～1 左右，y 0～1 遠到近）
     const pos = { x: 0.3 + Math.random() * 0.4, y: 0.72 + Math.random() * 0.2 };
-    server.serializeAttachment({ ...who, last: 0, lastMv: 0, lastEm: 0, state: null, pos, party: !plaza && !mt, mt, saved: 0 });
+    server.serializeAttachment({ ...who, last: 0, lastMv: 0, lastEm: 0, state: null, pos, party: !plaza && !mt && !own, mt, own, saved: 0 });
+    // 個人通知：只等伺服器送話，不給名單、不廣播、不寫儲存
+    if (own) { server.send(JSON.stringify({ type: 'hello', you: who.id, now: Date.now() })); return new Response(null, { status: 101, webSocket: client }); }
     // 同山遇見山友：不給名單、不廣播誰進來（陌生人只看得到前後 MT_NEAR 公尺內的人，第一次回報位置時才收到附近名單）
     if (mt) { server.send(JSON.stringify({ type: 'hello', you: who.id, mt: true, near: MT_NEAR, now: Date.now() })); return new Response(null, { status: 101, webSocket: client }); }
     const hist = plaza ? (await this.ctx.storage.get('hist')) || [] : [];
@@ -886,6 +896,7 @@ export class Room extends DurableObject {
   // 舊版遊戲只看 type:'leave'，多的欄位不影響
   async gone(ws){
     const a = ws.deserializeAttachment() || {}; try { ws.close(); } catch (e) {}
+    if (a.own) return;
     await this.keep(ws, a);
     const still = this.ctx.getWebSockets().some(x => x !== ws && (x.deserializeAttachment() || {}).id === a.id);
     if (a.mt) { if (!still && a.state) this.nearSend({ type: 'leave', who: { id: a.id } }, ws, a.state.dist); return; }   // 同山：只告訴附近的人
@@ -921,6 +932,7 @@ export class Room extends DurableObject {
   async webSocketMessage(ws, raw){
     let d; try { d = JSON.parse(raw); } catch (e) { return; }
     const a = ws.deserializeAttachment() || {};
+    if (a.own) { if (d.type === 'ping') ws.send(PONG); return; }   // 個人通知：遊戲端說什麼都不轉
     if (a.mt) {
       // 同山遇見山友：只收位置和打招呼（打招呼只送給被點的那個人），不聊天、不寫儲存
       if (d.type === 'state') this.mtState(ws, a, d);
