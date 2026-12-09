@@ -4885,6 +4885,7 @@ function drawSun(t){
     }
   }
 }
+const LAMP = { d:3.5, r:2.4, k0:0.4, a:0.42 };   // 頭燈：照在前方幾公尺、光圈半徑幾公尺、最扁壓到幾成、多亮
 function drawLights(t){
   ctx.globalCompositeOperation = 'lighter';
   drawSun(t);
@@ -4899,8 +4900,9 @@ function drawLights(t){
     ctx.drawImage(GLOW, W / 2 + f.x * sc - r, HOR + (CAMH - f.y) * sc - r, r * 2, r * 2);
   }
   if (isNight && curS && !curS.sleep) {       // 頭燈：從背後看不到燈本身，只畫照到前方地上的光
-    const r = W * 0.36, ry = r * 0.6;   // 光圈中心放在帽子前方的路上：下緣剛好到帽頂，登山客身上不會被照亮
-    ctx.save(); ctx.translate(hero.sx, hero.top - ry * 0.75); ctx.scale(1, 0.6); ctx.globalAlpha = 0.42; ctx.drawImage(GLOW, -r, -r, r * 2, r * 2); ctx.restore();
+    const hj = jhG + fhG + LAMP.d / SEG, j = Math.floor(hj); proj(j, hj - j);   // 光貼在前方 LAMP.d 公尺的路面上：跟著路轉彎、跟著坡上下，不會飄到遠處的樹上
+    const r = LAMP.r * gs, k = clamp((gy - HOR) / F, LAMP.k0, 1);          // k：從鏡頭看下去地面被壓扁多少（前面是上坡時地面看起來更扁，最扁壓到 LAMP.k0，不會變成一條細線）
+    ctx.save(); ctx.translate(gx, Math.min(gy, hero.top - r * k)); ctx.scale(1, k); ctx.globalAlpha = LAMP.a; ctx.drawImage(GLOW, -r, -r, r * 2, r * 2); ctx.restore();   // 下緣最多到帽頂，登山客身上不會被照亮
   }
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
