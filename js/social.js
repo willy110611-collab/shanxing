@@ -106,18 +106,18 @@
   }
   async function register(name){
     const d = await api('/register', { json: { name } });
-    acct = { id: d.id, token: d.token, name: d.name, code: d.code }; store(KEY, acct);
+    acct = { id: d.id, token: d.token, name: d.name, code: d.code }; store(KEY, acct); meConnect();
     return acct;
   }
   async function restore(token){
     const old = acct; acct = { token: token.trim() };
-    try { const me = await api('/me'); acct = { id: me.id, token: token.trim(), name: me.name, code: me.code, login: me.login || null }; store(KEY, acct); return acct; }
+    try { const me = await api('/me'); acct = { id: me.id, token: token.trim(), name: me.name, code: me.code, login: me.login || null }; store(KEY, acct); meConnect(); return acct; }
     catch(e){ acct = old; throw new Error('復原碼不對，或帳號已停用'); }
   }
   // 換手機：登入名＋密碼（伺服器給這支手機自己的登入碼，之後跟復原碼登入一樣）
   async function loginPw(name, password){
     const old = acct; acct = null;   // 不帶舊帳號的登入碼
-    try { const d = await api('/login', { json: { name, password } }); acct = { id: d.id, token: d.token, name: d.name, code: d.code, login: d.login || null }; store(KEY, acct); return acct; }
+    try { const d = await api('/login', { json: { name, password } }); acct = { id: d.id, token: d.token, name: d.name, code: d.code, login: d.login || null }; store(KEY, acct); meConnect(); return acct; }
     catch(e){ acct = old; throw e; }
   }
   // 換手機登入的表單（大廳歡迎卡、我的帳號共用）：先給「名字＋密碼」，沒設密碼的人再點開「貼上復原碼」
@@ -605,6 +605,17 @@
     const done = yes => { $('#modal').classList.remove('on'); answer(v.id, yes); };
     $('#ivNo').onclick = () => done(false); $('#ivYes').onclick = () => done(true);
   }
+  // 個人通知連線（u:自己的玩家 id）：伺服器說「有人邀你」就馬上去拿隊伍和邀請（拿回來 teamApply 會跳小視窗）。
+  // 遊戲切到背景就斷、回來再連，回來時也順便拿一次；原本每 45 秒拿一次的照舊，當備援
+  let meRoom = null;
+  function meConnect(){
+    if (meRoom) { meRoom.close(); meRoom = null; }
+    if (!acct || !acct.id || document.hidden) return;
+    const pull = () => teamFetch();
+    meRoom = room('u:' + acct.id, d => { if (d.type === 'invite') teamP ? teamP.then(pull) : pull(); });
+  }
+  document.addEventListener('visibilitychange', () => { meConnect(); if (!document.hidden && acct) teamFetch(); });
+  meConnect();
   async function answer(id, yes){
     try {
       const d = await api('/invites/' + id, { json: { accept: yes } });
