@@ -23,7 +23,7 @@ const TWL = 720;        // 背景圖塊邏輯寬度
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--fontB').trim() || 'sans-serif';   // 字型在 css/style.css 的 --fontB
 const LW = 0.032;       // 道具墨線粗細（公尺）
 const HIT = { note:1, btree:1, cairn:1, bench:1, view:1, treasure:1 };
-const PXO = { note:RW+0.55, btree:RW+1.9, cairn:RW+0.6, bench:RW+1.0, view:RW+2.3, treasure:RW+0.4, sign:RW+0.7, summit:RW-0.8, mycairn:RW+0.35, fall:RW+3.2, hut:RW+7.8, hut369:RW+6, hutjm:RW+4, shrine:RW+1.5, station:RW+3.6, rockwall:RW+2.2, axle:RW+1.1, railend:RW+1.7, ridgerock:RW+1.5, boulderA:RW+1.3, boulderB:RW+1.6, boulderC:RW+1.5, streamrock:RW+1.6, susptower:RW+0.5, logA:0, logB:0 };   // 地標放在圖寬一半以外，不會蓋到步道
+const PXO = { note:RW+0.55, btree:RW+1.9, cairn:RW+0.6, bench:RW+1.0, view:RW+2.3, treasure:RW+0.4, sign:RW+0.7, summit:RW-0.8, mycairn:RW+0.35, fall:RW+3.2, hut:RW+7.8, hut369:RW+6, hutjm:RW+4, shrine:RW+1.5, station:RW+3.6, rockwall:RW+2.2, axle:RW+1.1, railend:RW+1.7, ridgerock:RW+1.5, boulderA:RW+1.3, boulderB:RW+1.6, boulderC:RW+1.5, streamrock:RW+1.6, susptower:RW+0.5, logA:0, logB:0, streamhead:0 };   // 地標放在圖寬一半以外，不會蓋到步道
 const DEFWX = { kind:'sunny', time:'day' };
 
 let cv = null, ctx = null, W = 375, H = 812, DPR = 1, F = 450, HOR = 276, HOR0 = 276, CAMH = 5, U = 1;
@@ -50,7 +50,7 @@ const SCALE = {
   flower:0.5, silver:1.9,
   taro:1.2, cyathea:5.5, mound:0.8, sulfur:1.0, mosslog:0.7, stump:1.3, juniper:3.2, snag:6.5,   // 照海拔帶的招牌植物（公尺高）：姑婆芋、筆筒樹／草丘、硫磺岩／長苔倒木、樹樁／玉山圓柏、白木林
   ridgerock:0.95,                           // 稜線步道路邊的岩石（公尺高）
-  boulderA:1.15, boulderB:1.0, boulderC:0.6, streamrock:0.8, susptower:4.2, log:0.85,   // 石瀑的三種大石、小溪裡的石頭、吊橋的橋塔、橫在路上的倒木（公尺高）
+  boulderA:1.15, boulderB:1.0, boulderC:0.6, streamrock:0.8, streamhead:2.3, susptower:4.2, log:0.85,   // 石瀑的三種大石、小溪裡的石頭、吊橋的橋塔、橫在路上的倒木（公尺高）
   axle:0.62, railend:0.5,                   // 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道（公尺高）
   chainPost:1.15,                           // 鐵鍊的鐵柱（chain_post：含底下的石頭座）
   railPost:1.16, railBar:0.09,              // 欄杆柱子比扶手高一點點；扶手是一根約 9 公分粗的圓木
@@ -1156,7 +1156,7 @@ function buildSprites(){
   SPR.fall = artOr('waterfall', SCALE.fall, []);      // 只有美術圖：路旁小瀑布
   SPR.chainPost = artOr('chain_post', SCALE.chainPost, null);   // 鐵鍊的鐵柱：有美術圖用圖，沒有就程式畫
   SPR.railPost = artOr('rail_post', SCALE.railPost, null); SPR.railBar = artOr('rail_bar', SCALE.railBar, null);   // 兩張都有才用美術圖欄杆，不然照舊程式畫
-  SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null); SPR.axle = artOr('rail_axle', SCALE.axle, null); SPR.railend = artOr('rail_broken', SCALE.railend, null); SPR.ridgerock = artOr('ridge_rock', SCALE.ridgerock, null); SPR.boulderA = artOr('boulder_a', SCALE.boulderA, null); SPR.boulderB = artOr('boulder_b', SCALE.boulderB, null); SPR.boulderC = artOr('boulder_c', SCALE.boulderC, null); SPR.streamrock = artOr('stream_rocks', SCALE.streamrock, null); SPR.susptower = artOr('susp_tower', SCALE.susptower, null); SPR.logA = artOr('log_cross', SCALE.log, null); SPR.logB = artOr('log_cross2', SCALE.log, null);   // 路旁地標（只有美術圖）
+  SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null); SPR.axle = artOr('rail_axle', SCALE.axle, null); SPR.railend = artOr('rail_broken', SCALE.railend, null); SPR.ridgerock = artOr('ridge_rock', SCALE.ridgerock, null); SPR.boulderA = artOr('boulder_a', SCALE.boulderA, null); SPR.boulderB = artOr('boulder_b', SCALE.boulderB, null); SPR.boulderC = artOr('boulder_c', SCALE.boulderC, null); SPR.streamrock = artOr('stream_rocks', SCALE.streamrock, null); SPR.streamhead = artOr('stream_bridge', SCALE.streamhead, null); SPR.susptower = artOr('susp_tower', SCALE.susptower, null); SPR.logA = artOr('log_cross', SCALE.log, null); SPR.logB = artOr('log_cross2', SCALE.log, null);   // 路旁地標（只有美術圖）
   SPR.hedgeFern = artOr('hedge_fern', SCALE.hedgeFern, null); SPR.bambooT = artOr('bamboo_tall', SCALE.bambooTall, null);   // 植物牆：森林的蕨類叢、高山的高箭竹（只有美術圖）
   const tk = TH.alpine ? null : trunkSpr(SCALE.trunk); SPR.trunk = tk ? [tk] : null;   // 森林步道貼近鏡頭的高樹幹
   SPR.treasure = artOr('treasure_box', SCALE.treasure, [sprite(SCALE.treasure * 1.17, SCALE.treasure, 80, pTreasure)]);
@@ -1264,25 +1264,12 @@ function buildProps(){
 }
 // 路旁地標（只有美術圖才放）：位置照這座山的路線地標（SX.REC 的 waypoints）
 // hut：排雲山莊的三層木屋，玉山群峰經過排雲山莊時、向陽山屋也用它；hut369：雪山 369 山莊（黃屋頂長長一層）；hutjm：嘉明湖避難山屋（灰綠色一層小屋）
-const LANDMARK = {
-  hut:{ art:'hut_paiyun', wp:['排雲山莊', '向陽山屋'], side:-1, clear:9 },
-  hut369:{ art:'hut_369', wp:['369 山莊'], side:-1, clear:10 },
-  hutjm:{ art:'hut_jiaming', wp:['嘉明湖避難山屋'], side:1, clear:6 },
-  shrine:{ art:'shrine_small', peak:'yushan_west', wp:['西峰山神廟'], side:1, clear:4 },
-  station:{ art:'weather_station', peak:'yushan_north', top:9, side:-1, clear:5 },    // 北峰頂：氣象站在三角點後面一點（站上山頂時看得到）
-  axle:{ art:'rail_axle', rail:true, off:60, every:210, clear:3 }, railend:{ art:'rail_broken', rail:true, off:150, every:260, clear:4 },   // 舊鐵道枕木路（RAILBED）：路邊每隔一段一組台車輪軸、一截岔出去的舊軌道
-  ridgerock:{ art:'ridge_rock', ridge:true, off:30, every:95, clear:3 },   // 稜線步道（RIDGE_RUN）：路邊每隔一段一塊岩石，左右輪流
-  boulderA:{ art:'boulder_a', surf:'boulder', off:5, every:27, clear:2 }, boulderB:{ art:'boulder_b', surf:'boulder', off:14, every:27, flip:1, clear:2 }, boulderC:{ art:'boulder_c', surf:'boulder', off:23, every:27, clear:2 },   // 石瀑：兩邊每隔幾公尺一塊大石，三種輪流
-  streamrock:{ art:'stream_rocks', surf:'stream', mid:true, clear:2 },   // 小溪：橋兩邊水裡各一堆石頭
-  susptower:{ art:'susp_tower', surf:'susp', ends:2.5, clear:3 },   // 吊橋：兩頭各一對橋塔（橋頭往外 2.5 公尺）
-  logA:{ art:'log_cross', log:0 }, logB:{ art:'log_cross2', log:1 },   // 倒木橫路（LOG_RUN）：橫在路中間，兩種輪流
-  rockwall:{ art:'rock_wall', peak:'yushan_east', from:'東峰岩溝', every:30, clear:3, helmet:true }  // 東峰最後一段：岩溝兩邊一塊一塊的岩壁；這段停下來時戴著頭盔
-};
+const LANDMARK = SX.TRAIL.LANDMARK;
 // 鐵鍊（只是看得到，走法照舊；2026-12-08 主人同意）：只放在真實路線有鐵鍊的路段，從那個地標一路到山頂。查證（2026-12-08）：
 //   玉山主峰：風口（主北叉路）到山頂沿路有鐵鍊和柱子（玉山國家公園管理處維護紀錄）；玉山東峰：最後的岩溝、碎石坡扶著鐵鍊登頂（山友紀錄）。
 //   合歡西峰：稜線上查不到固定繩索（拉繩在往華岡下切的路，不在遊戲路線上），不放
 // 鐵柱用美術圖 chain_post（沒有圖時程式畫）；兩柱之間垂下來的鍊子是程式畫的。rope_post、rope_bar（拉繩的木樁和繩子）已經轉檔放著：遊戲路線上還沒有查證過的拉繩路段，沒用到
-const CHAIN = { yushan:{ from:'風口', side:1 }, yushan_east:{ from:'東峰岩溝', side:-1 } };
+const CHAIN = SX.TRAIL.CHAIN;
 const CHAIN_LOOK = { h:1, sag:0.22, gap:2, j:40, w:0.05, pw:0.055, post:'#4a4d54', lit:'#b4b8c0', link:'#4f5259', hi:'#c3c7cf' };   // 柱高、鍊子中間垂多少（公尺）、每幾段一根柱子、幾段以內畫
 let chainFrom = null, chainSide = 1;
 function chainOn(i){ return chainFrom != null && i * SEG >= chainFrom && endK(i) <= 0; }
@@ -1322,7 +1309,8 @@ function landmarks(){
     if (L.rail) { const m0 = railFrom(); if (m0 != null) for (let m = m0 + L.off, k = 0; m < total - 30; m += L.every, k++) add(type, m, ctUp(Math.floor(m / SEG)) || 1, L); }   // 放在上坡那一邊（陡降那邊會被高草擋住、掉到坡下看不到）
     if (L.surf) sfRuns.forEach(r => {
       if (r.k !== L.surf) return;
-      if (L.ends) [r.a - L.ends, r.b + L.ends].forEach(m => { add(type, m, -1, L); add(type, m, 1, L); });
+      if (L.gate != null) [r.a - L.gate, r.b + L.gate].forEach(m => add(type, m, 1, L));
+      else if (L.ends) [r.a - L.ends, r.b + L.ends].forEach(m => { add(type, m, -1, L); add(type, m, 1, L); });
       else if (L.mid) { add(type, (r.a + r.b) / 2 - 1, -1, L); add(type, (r.a + r.b) / 2 + 1, 1, L); }
       else for (let m = r.a + L.off, k = L.flip || 0; m < r.b - 2; m += L.every, k++) add(type, m, k & 1 ? 1 : -1, L);
     });
@@ -2844,7 +2832,7 @@ function ctGv(i){ return i >= 0 && i <= N + 1 && ctV[i] === 1; }
 function ctKind(i){ return ctV[i < 0 ? 0 : i > N + 1 ? N + 1 : i]; }   // 路面是哪一種：0 落葉土路、1 碎石路、2 舊鐵道枕木路
 // 舊鐵道枕木路（2026-12-08 主人同意的新地形）：只放在真實路線是舊運材鐵道的路段。查證（2026-12-08）：太平山見晴懷古步道由見晴線運材軌道整建，沿線留著鐵軌、枕木、台車輪軸。
 // 鐵道是沿著山腰鋪的：做成山腰步道的第三種路面（ctV 2），從那個地標一路到終點前都是；一邊往上、一邊看得到山谷，坡度平緩、沒有階梯、沒有欄杆，其他照落葉土路
-const RAILBED = { taiping:{ from:'見晴懷古步道入口' } };
+const RAILBED = SX.TRAIL.RAILBED;
 function wpM(name){ const wp = (M && M.waypoints) || []; for (let k = 0; k < wp.length; k++) if (wp[k].name === name) return wp[k].m; return null; }   // 這座山的路線地標在第幾公尺
 function railFrom(){ const R = M && RAILBED[M.id]; return R ? wpM(R.from) : null; }
 // 稜線步道（2026-12-08 主人同意的新地形）：兩邊的地面都往下掉，左右都看得到山谷、雲海和遠山。只放在真實路線走在稜線上的路段（起點地標 → 終點地標，沒寫終點＝到山頂）。查證（2026-12-08）：
@@ -2852,11 +2840,11 @@ function railFrom(){ const R = M && RAILBED[M.id]; return R ? wpM(R.from) : null
 //   雪山東峰、雪山主峰：爬完哭坡以後沿著稜線到東峰。玉山東峰查不到，不放
 // rdA：每段多像稜線（0～1，頭尾 RIDGE.ramp 段慢慢換，中間照一條很慢的雜訊在 RIDGE.lo～1 之間起伏：有的地方寬一點像草原、有的地方很窄）。地形不另外做一套：terrH 把兩邊都換成往下的坡
 const RIDGE = { drop:0.55, rim:1.4, ramp:14, gw:9, wall:0.6, lo:0.5 };   // 往下多陡、路緣外幾公尺平的、地面畫到離路多遠（再出去是山谷和遠山）、路旁植物牆少幾成
-const RIDGE_RUN = { hh_north:[['反射板']], hh_west:[['合歡北峰']], xiangyang:[['向陽山叉路']], sancha:[['嘉明湖避難山屋']], jiaming:[['嘉明湖避難山屋', '三叉山叉路']], xueshan_east:[['哭坡觀景台']], xueshan:[['哭坡觀景台', '雪山東峰']] };
+const RIDGE_RUN = SX.TRAIL.RIDGE_RUN;
 // 箭竹隧道（2026-12-08 主人同意的新地形）：兩邊高箭竹（bamboo_tall，比人高）貼著路、路變窄，走出去才又開闊。只放在查得到箭竹區的路段。查證（2026-12-08）：
 //   合歡西峰：北峰到西峰途中有箭竹區（山友裝備建議寫戴手套過箭竹區、路線上有箭竹營地），放在華岡岔路到箭竹稜線鞍部。合歡北峰、石門山、向陽山、嘉明湖查到的是低矮的箭竹草原，不放
 const TUNNEL = { n:2, d:[0.25, 0.9], sc:[1.05, 1.35], ramp:8 };   // 每段每邊幾叢、離路緣幾公尺、放大幾倍
-const TUNNEL_RUN = { hh_west:[['華岡岔路', '箭竹稜線鞍部']] };
+const TUNNEL_RUN = SX.TRAIL.TUNNEL_RUN;
 let rdA = new Float32Array(2), tnA = new Float32Array(2), rdRuns = [], tnRuns = [];
 function rdAt(i){ return i >= 0 && i < rdA.length ? rdA[i] : 0; }
 function tnAt(i){ return i >= 0 && i < tnA.length ? tnA[i] : 0; }
@@ -2885,16 +2873,10 @@ const SURF = {
   susp:{ art:'ground_susp', flat:true, dip:7, gw:0.15, ramp:2 }
 };
 const SURF_EDGE = 0.9, SURF_SLOPE = 0.03, SURF_WATER = { art:'ground_stream', y:0.45, w:10 };   // 水面在路面下幾公尺、往兩邊鋪多寬
-const YS_BRIDGE = { k:'bridge', from:'塔塔加登山口', every:[360, 560], len:[13, 22], clear:45 };   // 每隔幾公尺一座、每座多長、離路線地標至少多遠
-const SURF_RUN = {
-  yushan:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_west:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_north:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)], yushan_east:[Object.assign({ to:'排雲山莊' }, YS_BRIDGE)],
-  yushan_front:[Object.assign({ to:'前峰登山口' }, YS_BRIDGE), { k:'boulder', before:'玉山前峰', back:500 }],
-  matcha:[{ k:'stream', before:'聖母山莊', back:1600, len:9 }],
-  taiping:[{ k:'susp', before:'見晴懷古步道終點', back:330, len:38 }, { k:'susp', before:'見晴懷古步道終點', back:150, len:46 }]
-};
+const SURF_RUN = SX.TRAIL.SURF_RUN;
 // 倒木橫路（2026-12-08 主人決定：這種森林真的常見就可以放，不用查到固定地點）：一根長苔的倒木橫在路中間，登山客照原本的步伐走過去。
 //   太平山見晴懷古步道（檜木霧林，倒木是這條步道的特色）、雪山黑森林（冷杉林）、玉山主線前峰登山口到白木林（鐵杉、冷杉林）。阿里山是整理過的觀光步道，不放
-const LOG_RUN = { taiping:[['見晴懷古步道入口']], xueshan:[['黑森林', '圈谷']], yushan:[['前峰登山口', '白木林觀景台']], yushan_west:[['前峰登山口', '白木林觀景台']] };
+const LOG_RUN = SX.TRAIL.LOG_RUN;
 const LOG = { off:70, every:[150, 240], seek:25 };   // 第一根離起點多遠、每隔幾公尺一根、落在階梯上時最多往前找幾段
 let sfA = new Float32Array(2), sfK = new Uint8Array(2), sfRuns = [], sfKinds = [], sfOpen = false;   // sfA：每段多像特殊路面（0～1）；sfK：哪一種（sfKinds 的第幾個 + 1，0 沒有）；sfOpen：有沒有兩邊看得到山谷的
 function sfQ(i){ return i < 0 ? 0 : i > N + 1 ? N + 1 : i; }
