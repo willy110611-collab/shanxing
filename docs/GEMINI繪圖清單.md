@@ -620,33 +620,12 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 
 ## 第 26 批：出發前的小山載入畫面（放進 `02.素材`，2:1，不用洋紅底，米色紙底）
 
-每座山一張：左半只有墨線、右半上好色，兩半構圖一模一樣；遊戲把兩半疊起來，顏色從山腳像水位一樣往上漲。完整提示詞和每座山的山形在 `_交付/小山載入繪圖包/提示詞.md`。
-沒有自己那張圖的山先用 `load_default`（目前就是觀音山那張）；連它都讀不到時才用程式照真實輪廓畫。
+所有山共用一張（主人 2026-12-09 決定，不再每座山各畫一張）：左半只有墨線、右半上好色，兩半構圖一模一樣；遊戲把兩半疊起來，顏色從山腳像水位一樣往上漲。
+這張讀不到時才用程式照那座山的真實輪廓畫。
 
 | 檔名 | 比例 |
 |---|---|
 | `load_default` | 2:1 |
-| `load_xiangshan` | 2:1 |
-| `load_qixing` | 2:1 |
-| `load_guanyin` | 2:1 |
-| `load_matcha` | 2:1 |
-| `load_alishan` | 2:1 |
-| `load_taiping` | 2:1 |
-| `load_hehuan` | 2:1 |
-| `load_hh_shimen` | 2:1 |
-| `load_hh_east` | 2:1 |
-| `load_hh_north` | 2:1 |
-| `load_hh_west` | 2:1 |
-| `load_jiaming` | 2:1 |
-| `load_xiangyang` | 2:1 |
-| `load_sancha` | 2:1 |
-| `load_xueshan` | 2:1 |
-| `load_xueshan_east` | 2:1 |
-| `load_yushan` | 2:1 |
-| `load_yushan_front` | 2:1 |
-| `load_yushan_west` | 2:1 |
-| `load_yushan_north` | 2:1 |
-| `load_yushan_east` | 2:1 |
 
 ## 第 27 批：地圖「我的位置」按鈕（放進 `06.介面`，1:1、洋紅底）
 

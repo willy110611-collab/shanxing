@@ -145,7 +145,7 @@
     const o = artOpts(name, undefined, m), sw = () => { SX.art.want(name, o); run(); };
     if (!SX.art.ready() || SX.art.isReady(name, o)) { sw(); return; }   // 開場的圖還沒載完（玩家按了「先進去看看」）：照以前直接進去，圖到了各畫面自己換上
     const my = goWait = { name };
-    const mm = m || M, pre = name === 'climb' && mm && SX.mtload ? SX.mtload.prep(mm) : null; my.pre = pre;   // 這座山的讀取圖（load_<山>）現在就開始下載
+    const mm = m || M, pre = name === 'climb' && mm && SX.mtload ? SX.mtload.prep() : null; my.pre = pre;   // 讀取圖現在就開始下載
     my.t = setTimeout(() => { if (goWait === my) my.ld = artLoader(name, m, pre); }, ART_WAIT_MS);
     SX.art.prefetch(name, o, true).then(() => { if (goWait !== my) return; goWait = null; clearTimeout(my.t); if (my.ld) my.ld.done(sw); else { if (pre) pre.cancel(); sw(); } });
   }

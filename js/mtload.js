@@ -1,8 +1,7 @@
 // 山行小日子：出發前的「小山慢慢長滿草」讀取畫面
 // 按下出發、登山畫面的圖還要等超過半秒（js/game.js 的 ART_WAIT_MS）才出現；圖一下就好了就直接進去，不會閃一下。
-// 每座山有自己的山形：照 data.js 這座山的真實資料（海拔、爬升、路線、沿路的點）畫，玉山尖、象山圓。
-// 墨線輕輕抖、米色紙底；綠色的草坡像水位一樣從山腳漲上來，頂端是緩緩起伏的波浪；漲到頂，山頂冒出一面小紅旗。
-// 有 Gemini 畫的 load_<山> 圖（2:1，左半只有線稿、右半是同一張上好色）就用圖：先放線稿，上色那半從下往上用波浪邊露出來。
+// 所有山共用一張 Gemini 畫的讀取圖 load_default（2:1，左半只有線稿、右半是同一張上好色）：先放線稿，上色那半從下往上用波浪邊露出來；漲到頂，山頂冒出一面小紅旗。
+// 圖讀不到才用程式畫：照 data.js 這座山的真實資料（海拔、爬升、路線、沿路的點）畫山形，墨線輕輕抖、米色紙底，綠色的草坡像水位一樣從山腳漲上來。
 (function(){
 'use strict';
 const SX = window.SX = window.SX || {};
@@ -19,7 +18,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 function hash(s){ let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function rng(seed){ let s = seed || 1; return () => { s = Math.imul(s ^ (s >>> 15), 2246822507) ^ Math.imul(s ^ (s >>> 13), 3266489909); s ^= s >>> 16; return (s >>> 0) / 4294967296; }; }
 
-// 這座山的山形（0～1，x 從左到右、y 往上是高）：越高越尖（玉山）、越矮越圓（象山）；
+// 讀不到圖時用的山形（0～1，x 從左到右、y 往上是高）：越高越尖（玉山）、越矮越圓（象山）；
 // 山頂偏左偏右照路線最後往哪走；沿路的點（waypoints）在左邊山坡上做出小肩膀
 function shape(m){
   const alt = m.alt || 500, gain = Math.max(30, alt - (m.startAlt || 0));
@@ -43,12 +42,11 @@ function shape(m){
   return { pts, top:pts[si][1], sx:pts[si][0], seed:hash(m.id + '/ink') };
 }
 
-// 先開始下載這座山的讀取圖（按下出發就開始；真的要蓋讀取畫面時才用）
-ML.prep = function(m){
-  // 這座山自己的 load_<山>；沒有就用 load_default（暫時大家共用的那張）；兩張都讀不到才照真實輪廓用程式畫
-  const A = SX.art, h = { bmp:null, cancelled:false }, ids = ['load_' + m.id, 'load_default'].filter(id => A && A.has(id) && A.lazyBitmap);
-  const next = i => i >= ids.length ? Promise.resolve(null) : A.lazyBitmap(ids[i]).then(b => b || next(i + 1));
-  h.p = next(0).then(b => { if (h.cancelled && b) { b.close(); return null; } h.bmp = b; return b; });
+// 先開始下載讀取圖（按下出發就開始；真的要蓋讀取畫面時才用）
+const ART_ID = 'load_default';
+ML.prep = function(){
+  const A = SX.art, h = { bmp:null, cancelled:false };
+  h.p = (A && A.has(ART_ID) && A.lazyBitmap ? A.lazyBitmap(ART_ID) : Promise.resolve(null)).then(b => { if (h.cancelled && b) { b.close(); return null; } h.bmp = b; return b; });
   h.cancel = () => { h.cancelled = true; if (h.bmp) { h.bmp.close(); h.bmp = null; } };
   return h;
 };

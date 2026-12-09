@@ -368,7 +368,7 @@ A.prefetch = function(screen, o, urgent){
 A.pets = function(key, pets){ const ids = all.filter(id => GR.petOf(id) && GR.on('climb', id, pets, rainNow)); return { ready:isReady(ids), p:need(key, ids) }; };
 // 解開進度（0～1）：登山前的小山讀取畫面用
 A.progress = function(screen, o){ const ids = A.ids(screen, o); return ids.length ? ids.filter(id => isReady([id])).length / ids.length : 1; };
-// 用到才下載的圖（例如 load_<山>）：下載、解開一張，用完由呼叫的人 close()
+// 用到才下載的圖（例如 load_default）：下載、解開一張，用完由呼叫的人 close()
 A.lazyBitmap = function(id){
   const u = urls[id]; if (!u || typeof createImageBitmap !== 'function') return Promise.resolve(null);
   return fetch(u).then(r => r.ok ? r.blob() : null).then(b => b ? decodeBlob(b) : null).catch(() => null);
