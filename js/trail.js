@@ -2146,15 +2146,23 @@ function stairSheet(){
   return null;
 }
 // 10 格爬階梯圖現在播第幾格（0～4 左腳上一階、5～9 右腳上一階）：一階的五格平均分在那一階裡，從這一階的起點（updHero 把步伐相位 STAIR_PLANT 對在一階的 STAIR_UP）開始。
-// 停下來時用「快撐直」那一格（這張圖沒有兩腳站齊的姿勢）
+// 停下來時用正在踩的那隻腳的「快撐直」那一格（這張圖沒有兩腳站齊的姿勢）
 const STAIR_PLANT = 0.75;
 // 小實驗（只有測試網址 ?lab=1 才開，玩家平常看不到）：爬階梯每一階身體先沉一下再撐上去（腳踩上去那一拍最低，LAB_DIP 公分）
 const LAB = /[?&]lab=1/.test(location.search), LAB_DIP = 3;
 const STAIR10_N = 5;
 function stairs10Frame(){
-  if (!(hero.mv > 0.3)) return STAIR10_N - 1;
   const t = hero.ph / Math.PI - STAIR_PLANT + STAIR_UP, st = Math.floor(t);
-  return Math.min(STAIR10_N - 1, Math.floor((t - st) * STAIR10_N)) + (st & 1 ? STAIR10_N : 0);
+  return (hero.mv > 0.3 ? Math.min(STAIR10_N - 1, Math.floor((t - st) * STAIR10_N)) : STAIR10_N - 1) + (st & 1 ? STAIR10_N : 0);
+}
+// 走到某個位置時，階梯步伐的相位該是多少（跟 updHero 對自己做的一樣：一階的 STAIR_UP 對在 STAIR_PLANT）；這裡不是往上的階梯回 null。
+// 隊友用：每個人照自己腳下那一階播格子，左右腳照「從登山口算起第幾階」輪流
+let stairCum = null, stairCumOf = null;
+function stairPhAt(dist){
+  const si = Math.floor(dist / SEG), rise = sAt(si) === 1 ? eAt(si + 1) - eAt(si) : 0; if (!(rise > 0)) return null;
+  if (stairCumOf !== stepF) { stairCumOf = stepF; stairCum = new Int32Array(N + 2); for (let i = 0, c = 0; i <= N; i++) { stairCum[i] = c; const r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; if (r > 0) { const n = stepsOf(r); c += n * stairSteps(n); } } }
+  const n = stepsOf(rise), u = (dist / SEG - si) * n * stairSteps(n);
+  return Math.PI * (stairCum[si] + u - STAIR_UP + STAIR_PLANT);
 }
 function gaitSheet(){
   gait.sf = false;
@@ -2400,14 +2408,15 @@ function drawMate(mt, j, f, t, fade){
   // 站在路的哪裡（公尺）：隊友照出發站位左右站開，路窄、階梯往中間收；正後方那位出發站位收完（前 FORM_FADE 公尺之後）又走到自己旁邊時才讓到右邊；同山的山友照舊
   const fl = FORM[mt.slot], lim = Math.max(0, rw - FORM_EDGE) * (onSt ? FORM_STAIR : 1);
   const lat = !fl ? (near ? 0.5 : -0.25) * rw : fl[0] ? clamp(fl[0] * FORM_LAT, -lim, lim) : near && mt.d >= FORM_FADE ? Math.min(0.5 * rw, lim) : 0;
-  const X = gx + lat * gs, Y = gy, u = gs / 100, na = clamp((gz - 1.2) / 1.6, 0, 1) * clamp((u - 0.06) / 0.04, 0, 1);   // 走到鏡頭旁邊、或遠到很小的時候慢慢淡掉，不會突然不見
+  const sph = onSt ? stairPhAt(fd) : null;   // 隊友在往上的階梯上：站在自己那一階（跟自己一樣一階一階升上去，不是沿著斜線滑），步伐對自己腳下那一階
+  const X = gx + lat * gs, Y = sph != null ? HOR - (stairLift(pW[j], pW[j + 1], true, f, !!mt.rest) - camY) * gs : gy, u = gs / 100, na = clamp((gz - 1.2) / 1.6, 0, 1) * clamp((u - 0.06) / 0.04, 0, 1);   // 走到鏡頭旁邊、或遠到很小的時候慢慢淡掉，不會突然不見
   if (Y - 200 * u > H || na <= 0) return;   // 整個人（含名牌）都在畫面下緣以外才不畫
   fade *= na * (mt.off ? MATE_OFF_A : mt.ghost ? STRANGER_A : 1);   // 離線的隊友、同山遇見的山友半透明（名牌也是）
   if (fd < d0 && !mt.ghost) fade *= lerp(FORM_BLOCK_A, 1, clamp(Math.abs(X - hero.sx) / (60 * u), 0, 1));   // 站在自己後面（離鏡頭近）又擋到自己的隊友畫淡一點（跟擋在登山客前面的樹叢變透明一樣），自己一直看得到
   const sv = { ph:hero.ph, mv:hero.mv, lean:hero.lean, py:hero.py, mga:hero.mga };
   const cols = [JK_L, JK_S, BAG_L, BAG_S, LID_L, LID_S, HAT_L, HAT_S];
   JK_L = '#5f9fd6'; JK_S = '#3c6f9e'; BAG_L = '#9ac46a'; BAG_S = '#6a9446'; LID_L = '#86b45a'; LID_S = '#5c8a3e'; HAT_L = '#f2c94c'; HAT_S = '#c49a34';
-  hero.ph = mt.d / strideOf() * TAU + 1.3; hero.mv = mt.rest || mt.still ? 0 : 1; hero.lean = mt.rest ? 0 : 0.45; hero.py = 0; hero.mga = Math.sin(t * 2) * 0.3;
+  hero.ph = sph != null ? sph : mt.d / strideOf() * TAU + 1.3; hero.mv = mt.rest || mt.still ? 0 : 1; hero.lean = mt.rest ? 0 : 0.45; hero.py = 0; hero.mga = Math.sin(t * 2) * 0.3;
   ctx.globalAlpha = fade;
   footShadow(X, Y, u, 86, 34, SCALE.hero * 100, 1, j);
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u);
