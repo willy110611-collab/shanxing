@@ -756,3 +756,94 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | 檔名 | 比例 | 內容 |
 |---|---|---|
 | `stamp_kuhanuo` `stamp_taguan` `stamp_guanshanling` `stamp_taoshan` `stamp_chiyou` `stamp_kalaye` `stamp_pintian` `stamp_bilu` `stamp_yangtou` `stamp_junda` `stamp_xiluan` | 1:1 | 洋紅底，一張一個章。Round red-ink rubber stamp impression in the same style as the existing mountain stamps, showing that peak's summit view (boulders / mountain hut / folded rock layers / tall hemlocks / Yushan range across clouds), slightly uneven ink, **no text**. |
+
+
+## 第 33 批：百岳第三階段第 5～25 批（北大武到南三段，75 座）登頂插圖＋集印章
+
+共通規則、主角設定、去背規則照最前面。檔名已定，直接照抄。一張一個對話。還沒畫之前，遊戲用登山畫面當登頂紀念照、集印帳用山群主峰的章（沒有就用程式畫的），不會擋住。
+
+### 放進 `07.奇遇`：登頂插圖（16:9，不用去背，抵達山頂時顯示）
+
+| 檔名 | 場景 |
+|---|---|
+| `summit_dawu` | Beidawu Mountain summit, a small shrine and survey marker, old cypress forest below, the southern tip of Taiwan and the sea far away |
+| `summit_nanhua` | Nanhua Mountain summit, wide golden grassland under blue sky, the Tianchi lodge tiny below |
+| `summit_qilai_s` | Qilai South Peak summit, dwarf bamboo slopes, dark Qilai main peak and Nenggao mountain in the distance |
+| `summit_zhijia` | Zhijiayang Mountain summit, steep forest ridge below, the long Xueshan west ridge across the valley |
+| `summit_daba` | Dabajian Mountain, the famous barrel-shaped rock tower rising above a grassy saddle, clouds below |
+| `summit_xiaoba` | Xiaobajian Mountain summit, sharp rocky top with chains, the barrel-shaped Dabajian right next to it |
+| `summit_yize` | Yize Mountain summit, gentle bamboo top, Dabajian rock tower on the horizon |
+| `summit_jiali` | Jiali Mountain summit, quiet forest-edge top, layers of ridges toward Dabajian |
+| `summit_qilai_m` | Qilai Main Peak summit, dark jagged ridge, swirling afternoon fog, a lone hut on the ridge below |
+| `summit_qilai_n` | Qilai North Peak summit, steep scree top, the dark Qilai ridge and cloud sea below |
+| `summit_xiugu` | Xiuguluan Mountain summit at dawn, the whole Central Range in rows, Yushan glowing gold to the west |
+| `summit_dashuiku` | Dashuiku Mountain summit, golden grassland, Xiuguluan towering nearby |
+| `summit_batong` | Batongguan Mountain summit, the old Batongguan trail grassland below, Yushan to the west |
+| `summit_pingfeng` | Pingfeng Mountain summit, steep ridge, the dark cliffs of Qilai North Peak across the valley |
+| `summit_baigu` | Baigu Mountain summit, a first-order survey marker stone, fir forest and a calm pond below |
+| `summit_liushun` | Liushun Mountain summit, quiet bamboo grassland, the Qicai lake shining below |
+| `summit_dajian` | Dajian Mountain summit, cloud pouring over the ridge, the Xueshan cirque visible to the north |
+| `summit_jiayang` | Jiayang Mountain summit, bamboo ridge line, Dajian and Jian mountains nearby |
+| `summit_jianshan` | Jian Mountain summit, rocky sword-like ridge, Jiayang Mountain behind |
+| `summit_daxue` | Daxue Mountain summit, endless sea of dwarf bamboo, the Xueshan west ridge stretching east |
+| `summit_zhongxue` | Zhongxue Mountain summit, a small top in dense forest, misty valleys around |
+| `summit_touying` | Touying Mountain summit, bamboo sea on all sides, Xueshan main peak far ahead |
+| `summit_huoshi` | Huoshi Mountain summit, rocky top, Xueshan main peak and cirque very close |
+| `summit_nenggao` | Nenggao Mountain summit, grassy ridge, the stone monument on the pass below, sea of clouds east |
+| `summit_nenggao_s` | Nenggao South Peak summit, steep scree top, long grassy ridge going south |
+| `summit_guangtou` | Guangtou Mountain summit, a round bald grassy top like a shaved head |
+| `summit_baishi` | Baishi Mountain summit, the Baishi pond below with sambar deer drinking |
+| `summit_andong` | Andongjun Mountain summit, first-order survey marker, ponds and ridges behind |
+| `summit_yushan_south` | Yushan South Peak summit, saw-tooth rocky ridge with chains, Yushan main peak beside it |
+| `summit_dongxiaonan` | Dongxiaonan Mountain summit, looking back at Yushan main peak and South Peak side by side |
+| `summit_nanyu` | Nanyu Mountain summit, long quiet southern ridge, Yushan far to the north |
+| `summit_lushan` | Lu Mountain summit, quiet forested top on the southeast edge of the Yushan range |
+| `summit_yunfeng` | Yunfeng summit, highest point of the southern ridge, cloud sea below |
+| `summit_nanshuang` | Nanshuang Mountain summit, twin grassy tops, Jiaming lake region behind |
+| `summit_lulu` | Lulu Mountain summit, grassy valley with sambar deer, long ridge both ways |
+| `summit_tafen` | Tafen Mountain summit, a small alpine pond below with deer tracks |
+| `summit_dafen` | Dafenjian Mountain, a pointed hat-shaped peak top, ridges falling away |
+| `summit_guan` | Guanshan summit, steep scree slopes, the whole southern ridge stretching away |
+| `summit_xiaoguan` | Xiaoguan Mountain summit, short forest trail top, the Taiwan Strait far to the west |
+| `summit_hainuo` | Hainuonan Mountain summit, bamboo ridge, Guanshan to the north |
+| `summit_beinan` | Beinan Main Mountain summit, first-order survey marker, hemlock forest below |
+| `summit_zhuoshe` | Zhuoshe Mountain summit, quiet old forest, nobody else around |
+| `summit_ganzhuo` | Ganzhuowan Mountain summit, bamboo ridge, misty Ganzhuowan massif |
+| `summit_mushan` | Mu Mountain summit, the Mushan pond below covered in deer tracks |
+| `summit_huoshan` | Huo Mountain summit, eastern end of the Ganzhuowan massif, layered ridges |
+| `summit_nanhu` | Nanhu Mountain summit, the huge glacial cirque below with a small lodge in it |
+| `summit_shenma` | Shenmazhen Mountain summit, wide grassland, Nanhu cirque ahead |
+| `summit_nanhu_n` | Nanhu North Mountain summit, rocky ridge, Nanhu main peak nearby |
+| `summit_nanhu_e` | Nanhu East Peak summit, the Pacific Ocean visible far to the east |
+| `summit_nanhu_s` | Nanhu South Peak summit, scree slope below Nanhu main peak |
+| `summit_baba` | Baba Mountain summit, rocky top, Zhongyangjian peak sharp to the south |
+| `summit_zhongjian` | Zhongyangjian Mountain, a sharp pointed summit reached by rope, Nanhu mountain like a castle far away |
+| `summit_mabi` | Mabishan summit, quiet eastern ridge, Nanhu East Peak behind |
+| `summit_xinkang` | Xinkang Mountain summit, the Pacific Ocean shining beyond the mountains |
+| `summit_bulake` | Bulakesang Mountain summit, deep primeval forest on all sides |
+| `summit_wuming` | Wuming Mountain summit, slippery scree top, Nanhu and Zhongyangjian far north |
+| `summit_shuan` | Shuan Mountain summit, Xueshan and Nanhu both visible |
+| `summit_lingming` | Lingming Mountain summit, short steep top above a long forest road |
+| `summit_ganshu` | Ganshu Peak summit, narrow knife-edge ridge behind |
+| `summit_xueshan_n` | Xueshan North Peak summit, the Holy Ridge stretching north to the barrel-shaped Dabajian |
+| `summit_taroko` | Taroko Mountain summit, deep cloud sea, rusty old wire along the ridge |
+| `summit_pan` | Panshi Mountain summit, Qilai North Peak dark behind, clouds below |
+| `summit_liwu` | Liwu Main Mountain summit, the Liwu river gorge far below |
+| `summit_patuolu` | Patuolu Mountain summit, eastern end of the Qilai east ridge, Pacific haze |
+| `summit_mabo` | Mabolasi Mountain summit, wide top, a long ridge of peaks marching east into clouds |
+| `summit_penju` | Penju Mountain summit, quiet northern ridge, Mabolasi behind |
+| `summit_malijia` | Malijianan Mountain summit, long ridge, a tiny hut on the east peak below |
+| `summit_maxi` | Maxi Mountain summit, eastern part of the traverse, layered blue ridges |
+| `summit_kaxi` | Kaxipanan Mountain summit, easternmost peak of the traverse, Hualien valley haze |
+| `summit_dongjun` | Dongjun Mountain summit, first-order survey marker, deep mossy forest below |
+| `summit_wushuang` | Wushuang Mountain summit, bamboo slope, Junda river valley far below |
+| `summit_dongluan` | Dongluan Mountain summit, ridge running north, cloud sea |
+| `summit_yixi` | Yixiqingmazhi Mountain summit, a summit sign crowded with six characters (no readable text), hikers laughing |
+| `summit_neiling` | Neilinger Mountain summit, quiet ridge camp below |
+| `summit_danda` | Danda Mountain summit, the last stretch of the long southern ridge, sunrise glow |
+
+### 放進 `09.集印帳`
+
+| 檔名 | 比例 | 內容 |
+|---|---|---|
+| `stamp_dawu` `stamp_nanhua` `stamp_qilai_s` `stamp_zhijia` `stamp_daba` `stamp_xiaoba` `stamp_yize` `stamp_jiali` `stamp_qilai_m` `stamp_qilai_n` `stamp_xiugu` `stamp_dashuiku` `stamp_batong` `stamp_pingfeng` `stamp_baigu` `stamp_liushun` `stamp_dajian` `stamp_jiayang` `stamp_jianshan` `stamp_daxue` `stamp_zhongxue` `stamp_touying` `stamp_huoshi` `stamp_nenggao` `stamp_nenggao_s` `stamp_guangtou` `stamp_baishi` `stamp_andong` `stamp_yushan_south` `stamp_dongxiaonan` `stamp_nanyu` `stamp_lushan` `stamp_yunfeng` `stamp_nanshuang` `stamp_lulu` `stamp_tafen` `stamp_dafen` `stamp_guan` `stamp_xiaoguan` `stamp_hainuo` `stamp_beinan` `stamp_zhuoshe` `stamp_ganzhuo` `stamp_mushan` `stamp_huoshan` `stamp_nanhu` `stamp_shenma` `stamp_nanhu_n` `stamp_nanhu_e` `stamp_nanhu_s` `stamp_baba` `stamp_zhongjian` `stamp_mabi` `stamp_xinkang` `stamp_bulake` `stamp_wuming` `stamp_shuan` `stamp_lingming` `stamp_ganshu` `stamp_xueshan_n` `stamp_taroko` `stamp_pan` `stamp_liwu` `stamp_patuolu` `stamp_mabo` `stamp_penju` `stamp_malijia` `stamp_maxi` `stamp_kaxi` `stamp_dongjun` `stamp_wushuang` `stamp_dongluan` `stamp_yixi` `stamp_neiling` `stamp_danda` | 1:1 | 洋紅底，一張一個章。Round red-ink rubber stamp impression in the same style as the existing mountain stamps, showing that peak's summit view (use the summit scene above), slightly uneven ink, **no text**. |
