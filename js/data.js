@@ -87,6 +87,12 @@ SX.MOUNTAINS = [
     theme:{ sky:['#7cb2e4','#e5eff6'], far:'#8c9ab8', mid:'#4a7558', near:'#9cb46c', trail:'dirt', wall:[1,0.35], snow:true, alpine:true } },
   { id:'yangtou', name:'羊頭山', group:'bilu', baiyue:true, area:'花蓮', lon:121.38, lat:24.209, startAlt:2370, diff:4,
     feat:'百岳俱樂部在這裡成立、一路陡上的森林、山頂看中央山脈', end:'羊頭山三角點' },
+// 郡大西巒：看玉山最漂亮的兩座展望台（郡大山、西巒大山）
+  { id:'junda', name:'郡大山', group:'junda', baiyue:true, area:'南投', lon:120.9625, lat:23.577, startAlt:2750, diff:3,
+    feat:'郡大林道、郡大山北峰、正面看玉山群峰的展望台', end:'郡大山三角點',
+    theme:{ sky:['#7ab3e6','#e8f0f4'], far:'#8a97b4', mid:'#55805e', near:'#a2b56e', trail:'dirt', wall:[0.9,0.3], alpine:true } },
+  { id:'xiluan', name:'西巒大山', group:'junda', baiyue:true, area:'南投', lon:120.947, lat:23.694, startAlt:2000, diff:4,
+    feat:'人倫林道、整片紅檜和鐵杉、山頂看玉山和秀姑巒', end:'西巒大山三角點' },
 ];
 SX.M = {}; SX.MOUNTAINS.forEach(m => SX.M[m.id] = m);
 
@@ -276,6 +282,12 @@ SX.REC = {
   yangtou: { recMin:240, recNote:'登山口到山頂約 4 小時，坡很陡', dist:3500,
     routeSrc:'osm', route:[[0.8427,0.9195],[0.8237,0.94],[0.8018,0.9364],[0.787,0.9318],[0.7714,0.9265],[0.7517,0.9212],[0.7393,0.9116],[0.725,0.8884],[0.6985,0.8569],[0.6865,0.8442],[0.6912,0.8294],[0.6698,0.8296],[0.6556,0.8043],[0.6419,0.7946],[0.6175,0.7812],[0.6229,0.759],[0.6255,0.7438],[0.6084,0.7375],[0.594,0.7472],[0.5789,0.7387],[0.5632,0.7265],[0.5476,0.6802],[0.5299,0.682],[0.5219,0.663],[0.52,0.6326],[0.4868,0.6074],[0.4846,0.5915],[0.4751,0.5745],[0.4622,0.5855],[0.4459,0.578],[0.4203,0.577],[0.4022,0.5771],[0.3784,0.5767],[0.3453,0.5411],[0.3132,0.5276],[0.2946,0.5049],[0.2865,0.4915],[0.2746,0.4497],[0.2604,0.437],[0.2687,0.4152],[0.2567,0.3839],[0.2455,0.351],[0.2554,0.3319],[0.237,0.3083],[0.2168,0.282],[0.2108,0.2586],[0.1676,0.201],[0.1573,0.1819,'稜線岔路'],[0.1585,0.1625],[0.1788,0.1554],[0.2097,0.1547],[0.2284,0.1652],[0.2686,0.1613],[0.2826,0.151],[0.3109,0.1476],[0.3271,0.1451],[0.3526,0.1329],[0.3644,0.1132],[0.378,0.1027],[0.3945,0.0995],[0.4126,0.0828],[0.4267,0.06],[0.4488,0.0692],[0.4699,0.077],[0.4936,0.0877],[0.5136,0.092],[0.5349,0.0848],[0.5604,0.083],[0.5858,0.0838],[0.577,0.0639]],
     waypoints:[{m:0,name:'羊頭山登山口'},{m:1200,name:'陡上的森林'},{m:2450,name:'稜線岔路'},{m:3500,name:'羊頭山三角點'}] },
+  junda: { recMin:150, recNote:'登山口到山頂約 2 個半小時', dist:3600,
+    routeSrc:'osm', route:[[0.2159,0.0811],[0.1854,0.0705],[0.1724,0.0664],[0.1625,0.06],[0.1487,0.0724],[0.1452,0.0838],[0.1401,0.0943],[0.1391,0.1093],[0.1508,0.1261],[0.1437,0.1558],[0.1323,0.1598],[0.1177,0.1605],[0.1181,0.1741],[0.1323,0.186],[0.1406,0.1992],[0.1513,0.2068],[0.1653,0.2114],[0.1782,0.2174],[0.1971,0.2227],[0.2463,0.254],[0.2541,0.2629],[0.2711,0.2622],[0.2911,0.2642],[0.3238,0.2679],[0.339,0.2881],[0.3504,0.2952],[0.3572,0.3044],[0.3688,0.3076],[0.3771,0.3178],[0.398,0.3232],[0.4098,0.3307],[0.417,0.3401],[0.4323,0.3407],[0.4556,0.3333],[0.4572,0.3449],[0.4952,0.3618],[0.5137,0.3734],[0.5293,0.3762],[0.5413,0.389],[0.552,0.3991],[0.5727,0.4083],[0.5822,0.419],[0.5971,0.4281],[0.6134,0.4328],[0.6222,0.4406],[0.6438,0.451,'郡大山北峰'],[0.6636,0.4742],[0.6673,0.486],[0.6781,0.5062],[0.693,0.532],[0.7058,0.5423],[0.7136,0.5531],[0.7185,0.5759],[0.7239,0.5869],[0.7322,0.5977],[0.7464,0.6155],[0.7498,0.6286],[0.7524,0.6403],[0.7517,0.6548],[0.7684,0.687],[0.7742,0.7019],[0.7833,0.7128],[0.7956,0.733],[0.7979,0.7452],[0.8023,0.7639],[0.7995,0.7847],[0.806,0.7961],[0.809,0.8139],[0.8151,0.8239],[0.8201,0.8383],[0.8283,0.8522],[0.8288,0.8664],[0.8321,0.8793],[0.8395,0.8934],[0.8615,0.9048],[0.8745,0.9048],[0.8823,0.9208],[0.8805,0.9353],[0.8795,0.94]],
+    waypoints:[{m:0,name:'郡大山登山口'},{m:1000,name:'鐵杉林'},{m:2140,name:'郡大山北峰'},{m:3600,name:'郡大山三角點'}] },
+  xiluan: { recMin:270, recNote:'登山口到山頂約 4 個半小時', dist:5800,
+    routeSrc:'osm', route:[[0.06,0.2867],[0.0726,0.2868],[0.0773,0.2916],[0.0877,0.3025],[0.095,0.3125],[0.0975,0.3228],[0.1063,0.332],[0.1173,0.3362],[0.1237,0.3366],[0.1333,0.346],[0.1394,0.3489],[0.1461,0.3582],[0.1552,0.3561],[0.163,0.361],[0.1613,0.3731],[0.1617,0.3803],[0.1677,0.3817],[0.1797,0.3845],[0.1934,0.3885],[0.1983,0.3954],[0.2079,0.4017],[0.2149,0.4052],[0.2247,0.4049],[0.2312,0.4096],[0.2382,0.4112],[0.2459,0.4179],[0.256,0.4184],[0.2682,0.4273],[0.2765,0.4264],[0.2842,0.4301],[0.2934,0.429],[0.3173,0.4343],[0.3284,0.4328],[0.3346,0.4362],[0.3476,0.442],[0.3602,0.4522],[0.3675,0.4586],[0.3787,0.4604],[0.3888,0.4589],[0.4041,0.463],[0.4139,0.4576],[0.4182,0.4656],[0.4224,0.474],[0.4307,0.4761],[0.4395,0.4801],[0.4475,0.485],[0.456,0.4837],[0.4645,0.4875],[0.4737,0.4897],[0.4818,0.493],[0.491,0.4909],[0.5002,0.4864],[0.5192,0.4776],[0.5288,0.4753],[0.535,0.4687],[0.5501,0.4677],[0.5574,0.4669],[0.5668,0.4645],[0.5768,0.4632],[0.5833,0.4583],[0.5861,0.4514],[0.5893,0.4458],[0.5945,0.4402],[0.6032,0.4382],[0.6099,0.4334],[0.6179,0.4253],[0.6371,0.4204],[0.6425,0.417],[0.6487,0.4203],[0.6618,0.4264],[0.6697,0.4297],[0.6763,0.4301],[0.6828,0.4331],[0.695,0.4319],[0.7062,0.443],[0.7158,0.4554],[0.7157,0.4659],[0.722,0.4753],[0.7319,0.4765],[0.7401,0.4788],[0.748,0.485],[0.7482,0.4927],[0.7445,0.5011],[0.7488,0.5079],[0.7511,0.5183],[0.7503,0.5264],[0.7496,0.5335],[0.7461,0.5384],[0.7484,0.5465],[0.7575,0.5489],[0.7626,0.5548],[0.7644,0.5615],[0.7721,0.5639],[0.778,0.5653],[0.7859,0.5673],[0.7907,0.5734],[0.7984,0.5786],[0.8054,0.5776],[0.8048,0.5844],[0.8089,0.5956],[0.8167,0.6051],[0.8223,0.6212],[0.8313,0.628],[0.8418,0.6359],[0.8485,0.6396],[0.8575,0.6518],[0.8629,0.6616],[0.8664,0.6679],[0.8691,0.6734],[0.8754,0.6794],[0.8827,0.6788],[0.8876,0.6842],[0.8905,0.6898],[0.8957,0.696],[0.9002,0.7033],[0.921,0.7133],[0.94,0.7127]],
+    waypoints:[{m:0,name:'西巒大山登山口'},{m:2500,name:'森林稜線'},{m:4500,name:'箭竹草坡'},{m:5800,name:'西巒大山三角點'}] },
 };
 // ===== 資料來源（設定頁「資料來源」只從這裡畫 main 和 credit；mountain 是每座山的出處紀錄，只給維護查，不放在玩家畫面；每座山一定要有一筆，網址是官方頁面，或寫「未查到」）=====
 // 步道長度、時間、海拔以官方公布為準；官方沒寫的欄位沿用山友紀錄（見 SX.REC），note 寫清楚哪些是官方、哪些不是
@@ -328,6 +340,8 @@ SX.SOURCES = {
     pintian: { url: SX.NOSRC, note:'官方沒查到單獨的距離與時間：距離取 OpenStreetMap 步道長度，時間與登山口海拔沿用山友常見說法（還沒核對）；路線形狀取自 OpenStreetMap 的步道' },
     bilu: { url: SX.NOSRC, note:'官方沒查到單獨的距離與時間：距離取 OpenStreetMap 步道長度，時間與登山口海拔沿用山友常見說法（還沒核對）；路線形狀取自 OpenStreetMap 的步道' },
     yangtou: { url: SX.NOSRC, note:'官方沒查到單獨的距離與時間：距離取 OpenStreetMap 步道長度，時間與登山口海拔沿用山友常見說法（還沒核對）；路線形狀取自 OpenStreetMap 的步道' },
+    junda: { url: SX.NOSRC, note:'官方沒查到單獨的距離與時間：距離取 OpenStreetMap 步道長度，時間與登山口海拔沿用山友常見說法（還沒核對）；路線形狀取自 OpenStreetMap 的步道' },
+    xiluan: { url: SX.NOSRC, note:'官方沒查到單獨的距離與時間：距離取 OpenStreetMap 步道長度，時間與登山口海拔沿用山友常見說法（還沒核對）；路線形狀取自 OpenStreetMap 的步道' },
   },
 };
 // 山脈（大區域，不是世界區域 SX.REGIONS）：地圖拉遠、旗子擠在一起時，同一山脈的旗子會收成一塊「山脈牌」（顯示已登頂幾座）。
@@ -352,6 +366,7 @@ SX.GROUPS = [
   { id:'taguan', range:'central_s', name:'南橫', full:'南橫三星', lead:'taguan' },
   { id:'taoshan', range:'xueshan', name:'武陵', full:'武陵四秀', lead:'taoshan' },
   { id:'bilu', range:'central_n', name:'畢祿', full:'畢祿羊頭', lead:'bilu' },
+  { id:'junda', range:'central_m', name:'郡大', full:'郡大西巒', lead:'junda' },
 ];
 SX.GROUP = {}; SX.GROUPS.forEach(g => SX.GROUP[g.id] = g);
 SX.groupOf = id => (SX.M[id] && SX.M[id].group) || id;          // 山 → 山群代號（不在山群裡的山就是自己）
@@ -376,7 +391,7 @@ SX.BAIYUE_GROUPS = [
   { name:'東台一霸', peaks:[['新康山',3339.9,'C'],['布拉克桑山',3020.9,'C']] },
   { name:'干卓萬山塊', peaks:[['干卓萬山',3281.8,'C'],['卓社大山',3368,'C'],['牧山',3239.3,'C'],['火山',3257.3,'C']] },
   { name:'玉山群峰', peaks:[['玉山主峰',3952.4,'A'],['玉山前峰',3233,'A'],['玉山西峰',3519.1,'A'],['玉山北峰',3854.9,'B'],['玉山東峰',3872.7,'C+'],['玉山南峰',3856.7,'C+'],['東小南山',3707.9,'C'],['南玉山',3380.8,'C'],['鹿山',2981.4,'C']] },
-  { name:'巒郡', peaks:[['郡大山',3277.6,'A'],['巒大山',3084.9,'C+']] },
+  { name:'巒郡', peaks:[['郡大山',3277.6,'A'],['西巒大山',3084.9,'A']] },   // 西巒大山（巒大山）：官方分級 PDF 標 C+，PDF 自己註明疑為誤植，照傳統 A 級
   { name:'雪山西南稜', peaks:[['大雪山',3529.6,'C'],['雪山主峰',3884.6,'A'],['中雪山',3172.4,'A'],['頭鷹山',3509.1,'C'],['火石山',3308.9,'C']] },
   { name:'雪北線', peaks:[['雪山東峰',3199,'A'],['雪山北峰',3703,'C+'],['志佳陽山',3290.8,'A']] },
   { name:'武陵四秀', peaks:[['桃山',3323.5,'A'],['喀拉業山',3132.5,'A'],['池有山',3300.2,'A'],['品田山',3527.9,'B']] },
@@ -557,7 +572,7 @@ SX.SEASONS = [
   { id:'firefly', name:'螢火蟲季', from:'04-01', to:'05-15', mountains:['xiangshan','qixing','guanyin','matcha'], time:['night'] },
   { id:'summer', name:'夏日雲瀑', from:'07-01', to:'08-31', mountains:['hehuan','taiping','alishan'] },
   { id:'maple', name:'楓紅芒草季', from:'10-15', to:'12-15', mountains:['qixing','matcha'] },
-  { id:'cloudsea', name:'雲海季', from:'10-01', to:'03-31', mountains:['alishan','hehuan','jiaming','xueshan','yushan'] },
+  { id:'cloudsea', name:'雲海季', from:'10-01', to:'03-31', mountains:['alishan','hehuan','jiaming','xueshan','yushan','junda'] },
 ];
 SX.SEASON = {}; SX.SEASONS.forEach(s => SX.SEASON[s.id] = s);
 SX.mdNum = s => +s.replace('-', '');   // '03-31' → 331
@@ -578,13 +593,13 @@ SX.permitNeed = function(id, date){
 // where.mountains 寫山群代號（山群裡每座山都算）；只屬於山群裡某幾座山的故事寫 where.peaks（例如只有雪山主峰會經過黑森林）
 SX.ENCOUNTERS = [
   { id:'e01', text:'迎面走來一位山友，笑著說：「加油！快到了！」', where:{}, choices:null },
-  { id:'e02', text:'草叢裡傳來窸窣聲，一隻山羌探出頭來，又飛快縮了回去。', where:{ mountains:['alishan','taiping','hehuan','jiaming','xueshan','yushan','taguan','taoshan','bilu'] }, choices:[
+  { id:'e02', text:'草叢裡傳來窸窣聲，一隻山羌探出頭來，又飛快縮了回去。', where:{ mountains:['alishan','taiping','hehuan','jiaming','xueshan','yushan','taguan','taoshan','bilu','junda'] }, choices:[
       { label:'安靜地站著等牠', result:'山羌慢慢走出來，吃了幾口草才離開，你心情好了起來。', effect:{ temp:1 } },
       { label:'拿出零食想餵牠', result:'山羌只是看了你一眼，走開了。野生動物不吃人的食物，下次記得。', effect:{ stam:-2 } } ] },
   { id:'e03', text:'樹上一群獼猴正在吃果子，牠們好奇地盯著你的背包。', where:{ mountains:['alishan','taiping','xiangshan','qixing'] }, choices:[
       { label:'保持距離，慢慢經過', result:'獼猴沒有搶東西，你輕鬆走了過去。', effect:{ temp:1 } },
       { label:'拿出零食吸引牠們', result:'一隻獼猴跳下來把你的水果搶走，你只能苦笑。', effect:{ stam:-3 } } ] },
-  { id:'e04', text:'遠方的樹枝上停著一隻帝雉，尾羽在陽光下閃閃發亮。', where:{ mountains:['alishan','taiping','hehuan','xueshan','yushan','taoshan','bilu'] }, wx:['clear','cloud'], rare:true, choices:[
+  { id:'e04', text:'遠方的樹枝上停著一隻帝雉，尾羽在陽光下閃閃發亮。', where:{ mountains:['alishan','taiping','hehuan','xueshan','yushan','taoshan','bilu','junda'] }, wx:['clear','cloud'], rare:true, choices:[
       { label:'輕輕按下快門', result:'你拍到一張漂亮的照片，帝雉慢慢走進林子裡。', effect:{ photo:true } },
       { label:'靠近一點想看清楚', result:'帝雉被嚇到飛走了，你只能看著牠的背影。', effect:{ temp:-1 } } ] },
   { id:'e05', text:'一位阿伯遞來一顆茶葉蛋：「上山要吃飽，才會有力氣。」', where:{}, choices:[
@@ -674,16 +689,16 @@ SX.ENCOUNTERS = [
       { label:'伸手接住雪花', result:'雪花在手套上停了一下才融化，你看清楚了它六個角的形狀。', effect:{ temp:-1, photo:true } },
       { label:'拉緊外套，繼續往上', result:'雪踩起來沙沙響，你一步一步走得很穩。', effect:{ stam:-4, temp:-2 } } ] },
   // 極稀有奇遇：weight 是抽中的權重（一般 1、稀有 0.3），這幾個很小，玩很久才可能遇到一次
-  { id:'e33', text:'遠遠的對面山坡上，一團黑影慢慢移動。是台灣黑熊！胸前的白色 V 字在陽光下很清楚。', where:{ minFrac:0.3, mountains:['taiping','jiaming','xueshan','yushan'] }, wx:['clear','cloud'], rare:true, weight:0.25, choices:[
+  { id:'e33', text:'遠遠的對面山坡上，一團黑影慢慢移動。是台灣黑熊！胸前的白色 V 字在陽光下很清楚。', where:{ minFrac:0.3, mountains:['taiping','jiaming','xueshan','yushan','junda'] }, wx:['clear','cloud'], rare:true, weight:0.25, choices:[
       { label:'停在原地，用相機遠遠記錄', result:'黑熊抬頭聞了聞風，慢慢走進樹林。你的手還在發抖，但心裡很感動。', effect:{ photo:true, temp:3 } },
       { label:'輕聲說話，慢慢往後退', result:'黑熊知道有人在，安靜地繞開了。山裡的鄰居，彼此尊重就好。', effect:{ temp:2 } } ] },
-  { id:'e34', text:'太陽在背後，濃霧在前方。霧裡出現你的影子，影子周圍有一圈彩虹光環，這就是傳說中的「佛光」。', where:{ minFrac:0.5, mountains:['alishan','hehuan','jiaming','xueshan','yushan','taguan','taoshan'], time:['dawn','day'] }, wx:['fog','cloud'], rare:true, weight:0.9, choices:[
+  { id:'e34', text:'太陽在背後，濃霧在前方。霧裡出現你的影子，影子周圍有一圈彩虹光環，這就是傳說中的「佛光」。', where:{ minFrac:0.5, mountains:['alishan','hehuan','jiaming','xueshan','yushan','taguan','taoshan','junda'], time:['dawn','day'] }, wx:['fog','cloud'], rare:true, weight:0.9, choices:[
       { label:'對著光環揮揮手', result:'霧裡的影子也對你揮手，彩虹跟著你一起動。這一刻好像在作夢。', effect:{ photo:true, temp:3 } },
       { label:'雙手合十，許一個願', result:'光環慢慢淡去，你覺得心裡有什麼東西被輕輕放下了。', effect:{ stam:20, temp:2 } } ] },
-  { id:'e35', text:'對面的雲海越過稜線，像瀑布一樣緩緩往山谷傾瀉，整片山都安靜了下來。', where:{ minFrac:0.4, mountains:['alishan','taiping','hehuan','matcha','xueshan','bilu'] }, wx:['cloud','fog'], rare:true, weight:0.5, choices:[
+  { id:'e35', text:'對面的雲海越過稜線，像瀑布一樣緩緩往山谷傾瀉，整片山都安靜了下來。', where:{ minFrac:0.4, mountains:['alishan','taiping','hehuan','matcha','xueshan','bilu','junda'] }, wx:['cloud','fog'], rare:true, weight:0.5, choices:[
       { label:'坐下來看雲瀑流完', result:'雲一直流、一直流，你把這一幕收進了小瓶子裡。', effect:{ item:'t_cloud_bottle', temp:2 } },
       { label:'拍下流動的雲', result:'照片裡的雲像白色的河，安安靜靜。', effect:{ photo:true } } ] },
-  { id:'e36', text:'抬頭的瞬間，一顆、兩顆、好多顆流星劃過銀河，是流星雨！', where:{ mountains:['alishan','hehuan','jiaming','xueshan','yushan','taguan','taoshan','bilu'], time:['night'] }, wx:['clear'], rare:true, weight:0.6, choices:[
+  { id:'e36', text:'抬頭的瞬間，一顆、兩顆、好多顆流星劃過銀河，是流星雨！', where:{ mountains:['alishan','hehuan','jiaming','xueshan','yushan','taguan','taoshan','bilu','junda'], time:['night'] }, wx:['clear'], rare:true, weight:0.6, choices:[
       { label:'趕快許願', result:'願望還沒說完，又一顆流星劃過去。這次你說完了。', effect:{ item:'t_starlight_stamp', temp:2 } },
       { label:'關掉頭燈，躺下來數', result:'你數到第十七顆的時候，覺得整片天空都是你的。', effect:{ stam:15, temp:3 } } ] },
   // 長期收集奇遇（第 12 批）：每座山都有自己的小故事，稀有的要碰對時段、天氣或季節
@@ -732,7 +747,7 @@ SX.ENCOUNTERS = [
   { id:'es_rime', season:'snow', text:'整排冷杉的枝葉上結滿了白白的霧淞，像是一夜之間被畫上了糖霜。', where:{ minFrac:0.4 }, wxPref:['fog','snow'], rare:true, choices:[
       { label:'拍下冰晶的特寫', result:'放大一看，每一根針葉上都長著細細的小冰花。', effect:{ item:'t_rime_photo', temp:-1 } },
       { label:'聽冰晶落下的聲音', result:'風一吹，枝頭沙沙落下亮晶晶的碎冰，好像在下小小的雪。', effect:{ temp:-2, stam:4 } } ] },
-  { id:'e50', text:'遠處的草坡上，幾隻水鹿正低頭吃草，大耳朵一轉一轉的。', where:{ mountains:['jiaming','xueshan','yushan','taoshan'], minFrac:0.4 }, time:['dawn','dusk','night'], rare:true, choices:[
+  { id:'e50', text:'遠處的草坡上，幾隻水鹿正低頭吃草，大耳朵一轉一轉的。', where:{ mountains:['jiaming','xueshan','yushan','taoshan','junda'], minFrac:0.4 }, time:['dawn','dusk','night'], rare:true, choices:[
       { label:'停在原地，遠遠看著', result:'帶頭的水鹿抬頭看了你一眼，又安心地繼續吃草。', effect:{ temp:3 } },
       { label:'不開閃光，輕輕拍一張', result:'照片裡的水鹿站在暮色裡，像一幅安靜的畫。', effect:{ photo:true } } ] },
   { id:'e51', text:'夜深了，嘉明湖的水面上浮著一輪月亮。湛藍的「天使的眼淚」，此刻正安安靜靜地抱著月光。', where:{ peaks:['jiaming'], minFrac:0.8 }, time:['night'], wx:['clear'], rare:true, weight:0.2, choices:[
@@ -820,6 +835,12 @@ SX.ENCOUNTERS = [
   { id:'e79', text:'820 林道兩旁的鐵杉又高又直，陽光從樹縫灑下來，一條一條的。', where:{ peaks:['bilu'], maxFrac:0.75 }, wx:['clear','cloud'], choices:[
       { label:'拍下林間的光', result:'照片裡的光一束一束的，好像可以摸得到。', effect:{ photo:true } },
       { label:'放慢腳步慢慢走', result:'長長的林道一點也不無聊，每一棵樹都不一樣。', effect:{ temp:2 } } ] },
+  { id:'e80', text:'霧散開的那一刻，玉山群峰整排出現在眼前，主峰、北峰、東峰清清楚楚。', where:{ peaks:['junda'], minFrac:0.85 }, wx:['clear','cloud'], choices:[
+      { label:'一座一座叫出名字', result:'你指著遠方一座一座數，有幾座你已經爬過了。', effect:{ temp:2 } },
+      { label:'拍下整排玉山', result:'這張照片是看玉山最漂亮的角度。', effect:{ photo:true } } ] },
+  { id:'e81', text:'步道旁有一棵好大的紅檜，要好幾個人手牽手才抱得住。', where:{ peaks:['xiluan'], maxFrac:0.6 }, choices:[
+      { label:'張開手抱抱它', result:'你的手只圍住一小段，樹皮聞起來香香的。', effect:{ temp:2 } },
+      { label:'站遠一點拍全身', result:'退了好幾步才把它整棵拍進去。', effect:{ photo:true } } ] },
 ];
 
 // 寶物：rarity 為 普通 / 稀有 / 傳說；drop 可為山 id 陣列或 'any'；多為照片、卡片、紀念章、拓印，不取走自然物
@@ -834,19 +855,19 @@ SX.TREASURES = [
   { id:'t_fog_note', name:'霧中便條', rarity:'普通', desc:'在濃霧裡撿到的一張便條，寫著「別怕，慢慢走」。', drop:['qixing','matcha','taiping'] },
   { id:'t_sunset_photo', name:'夕陽照片', rarity:'普通', desc:'在傍晚的步道上拍下的一張照片。', drop:['guanyin','alishan','xiangshan'] },
   { id:'t_rain_card', name:'雨後小卡', rarity:'普通', desc:'雨停後，樹葉上的水珠在陽光下閃閃發亮。', drop:'any' },
-  { id:'t_hiker_postcard', name:'舊明信片', rarity:'稀有', desc:'一張寫著「下次一起來」的老明信片，不知道是誰留下的。', drop:['yushan','xueshan','jiaming','hehuan','taguan','taoshan','bilu'] },
+  { id:'t_hiker_postcard', name:'舊明信片', rarity:'稀有', desc:'一張寫著「下次一起來」的老明信片，不知道是誰留下的。', drop:['yushan','xueshan','jiaming','hehuan','taguan','taoshan','bilu','junda'] },
   { id:'t_bird_photo', name:'藍鵲的一瞥', rarity:'稀有', desc:'藍鵲飛過枝頭的瞬間，照片裡只留下一抹藍色。', drop:['alishan','taiping','qixing','guanyin'] },
   { id:'t_cone_card', name:'玉山圓柏毬果圖鑑卡', rarity:'稀有', desc:'畫著玉山圓柏小毬果的圖鑑卡，真的毬果你一顆也沒摘。', drop:['yushan','hehuan'] },
-  { id:'t_rubbing', name:'古老三角點拓印', rarity:'稀有', desc:'用紙和鉛筆輕輕拓下三角點的文字，石頭仍留在原地。', drop:['qixing','hehuan','xueshan','taguan','bilu'] },
-  { id:'t_bird_feather_photo', name:'帝雉的尾羽照片', rarity:'稀有', desc:'帝雉尾羽在陽光下的特寫，你只用相機記下牠的美。', drop:['alishan','taiping','yushan','xueshan','taoshan','bilu'] },
-  { id:'t_deer_track_card', name:'山羌足跡拓印卡', rarity:'稀有', desc:'用紙拓下的小小蹄印，提醒你山裡還有很多住客。', drop:['jiaming','xueshan','taiping','taguan'] },
-  { id:'t_cloud_bottle', name:'雲海瓶', rarity:'稀有', desc:'把雲海的照片裝進小瓶子裡，打開就能想起那天的白色海洋。', drop:['alishan','hehuan','taiping'] },
+  { id:'t_rubbing', name:'古老三角點拓印', rarity:'稀有', desc:'用紙和鉛筆輕輕拓下三角點的文字，石頭仍留在原地。', drop:['qixing','hehuan','xueshan','taguan','bilu','junda'] },
+  { id:'t_bird_feather_photo', name:'帝雉的尾羽照片', rarity:'稀有', desc:'帝雉尾羽在陽光下的特寫，你只用相機記下牠的美。', drop:['alishan','taiping','yushan','xueshan','taoshan','bilu','junda'] },
+  { id:'t_deer_track_card', name:'山羌足跡拓印卡', rarity:'稀有', desc:'用紙拓下的小小蹄印，提醒你山裡還有很多住客。', drop:['jiaming','xueshan','taiping','taguan','junda'] },
+  { id:'t_cloud_bottle', name:'雲海瓶', rarity:'稀有', desc:'把雲海的照片裝進小瓶子裡，打開就能想起那天的白色海洋。', drop:['alishan','hehuan','taiping','junda'] },
   { id:'t_rhodo_card', name:'高山杜鵑明信卡', rarity:'稀有', desc:'杜鵑盛開時的明信卡，花朵粉粉的，好可愛。', drop:['hehuan','taiping','qixing','taoshan'] },
   { id:'t_lake_map', name:'嘉明湖湖畔地圖', rarity:'稀有', desc:'手繪的湖畔小地圖，標示著哪裡可以安靜地坐著看水。', drop:['jiaming'], peaks:['jiaming'] },
   { id:'t_angel_tear_card', name:'天使的眼淚明信片', rarity:'傳說', desc:'嘉明湖畔的美景明信片，傳說看到的人心裡會多一點溫柔。', drop:['jiaming'], peaks:['jiaming'] },
   { id:'t_starlight_stamp', name:'滿天星空紀念章', rarity:'傳說', desc:'在合歡山的夜晚拍下星空，印成一枚金色的小章。', drop:['hehuan'] },
   { id:'t_old_triangle', name:'百年三角點的回憶', rarity:'傳說', desc:'一張老照片，記下很久以前測量隊員站在山頂的樣子。', drop:['qixing','taiping','xueshan'] },
-  { id:'t_summit_dawn', name:'晨光山頂照片', rarity:'傳說', desc:'天還沒亮就登頂，等到第一道光照亮山稜線。', drop:['yushan','alishan','xueshan'] },
+  { id:'t_summit_dawn', name:'晨光山頂照片', rarity:'傳說', desc:'天還沒亮就登頂，等到第一道光照亮山稜線。', drop:['yushan','alishan','xueshan','junda'] },
   { id:'t_forest_bell', name:'林間風鈴卡', rarity:'傳說', desc:'一張畫著風鈴的卡片，風吹過時好像能聽到叮噹聲。', drop:['matcha','taiping','alishan'] },
   // 長期收集寶物（第 12 批）：多半要碰到某座山的奇遇才比較容易拿到
   { id:'t_mengxiang_card', name:'夢幻湖水韭圖鑑卡', rarity:'稀有', desc:'畫著台灣水韭的小卡，全世界只有七星山的夢幻湖找得到它。你只帶走了這張圖。', drop:['qixing'] },

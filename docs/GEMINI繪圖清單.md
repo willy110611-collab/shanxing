@@ -730,3 +730,29 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
 | `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
 | `ground_susp` `susp_tower` | 1:1／9:16 洋紅底 | 吊橋（太平山）：橋面、橋頭柱 |
+
+## 第 32 批：百岳第三階段（南橫三星、武陵四秀、畢祿羊頭、郡大西巒）登頂插圖＋集印章
+
+共通規則、主角設定、去背規則照最前面。檔名已定，直接照抄。一張一個對話。還沒畫之前，遊戲用登山畫面當登頂紀念照、集印帳用山群主峰的章（沒有就用程式畫的），不會擋住。
+
+### 放進 `07.奇遇`：登頂插圖（16:9，不用去背，抵達山頂時顯示）
+
+| 檔名 | 場景 |
+|---|---|
+| `summit_kuhanuo` | Kuhanuoxin Mountain summit, a small survey marker in dwarf bamboo, steep forested ridges dropping away, the huge Guanshan peak towering to the south |
+| `summit_taguan` | Taguan Mountain summit, big grey boulders on a narrow rocky top, the South Cross-Island Highway winding like a thin thread far below |
+| `summit_guanshanling` | Guanshanling Mountain summit, a gentle dwarf-bamboo top with a survey marker, Xiangyang Mountain and green ridges in the distance |
+| `summit_taoshan` | Taoshan summit above Wuling Farm, a small wooden mountain hut just below the top, the long Holy Ridge and Xueshan across the valley |
+| `summit_chiyou` | Chiyou Mountain summit in dwarf bamboo, facing the striking folded rock layers of Pintian Mountain nearby |
+| `summit_kalaye` | Kalaye Mountain summit at the far end of a long bamboo ridge, looking back at Taoshan, soft rolling forested mountains |
+| `summit_pintian` | Pintian Mountain summit, dramatic wavy folded rock strata like layered pastry, a steep cliff edge, the Holy Ridge peaks around |
+| `summit_bilu` | Bilu Mountain summit framed by tall old Taiwan hemlock trees, Hehuan and Qilai mountains on the horizon |
+| `summit_yangtou` | Yangtou Mountain summit, a simple survey marker on a forested ridge top, layers of Central Mountain Range ridges fading into blue |
+| `summit_junda` | Junda Mountain summit, a grassy open top facing the whole Yushan range lined up across the valley above a sea of clouds |
+| `summit_xiluan` | Xiluan Mountain summit in dwarf bamboo, Yushan and Xiuguluan mountains far away, giant red cypress forest on the slopes below |
+
+### 放進 `09.集印帳`
+
+| 檔名 | 比例 | 內容 |
+|---|---|---|
+| `stamp_kuhanuo` `stamp_taguan` `stamp_guanshanling` `stamp_taoshan` `stamp_chiyou` `stamp_kalaye` `stamp_pintian` `stamp_bilu` `stamp_yangtou` `stamp_junda` `stamp_xiluan` | 1:1 | 洋紅底，一張一個章。Round red-ink rubber stamp impression in the same style as the existing mountain stamps, showing that peak's summit view (boulders / mountain hut / folded rock layers / tall hemlocks / Yushan range across clouds), slightly uneven ink, **no text**. |
