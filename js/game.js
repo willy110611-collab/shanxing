@@ -136,7 +136,23 @@
   let goWait = null;
   function go(name, then){
     if (name === screen && !goWait) { if (then) then(); return; }
-    artWait(name, null, () => { goNow(name); if (then) then(); });
+    artWait(name, null, () => { goNow(name); if (then) then(); if (name === 'map') setTimeout(annCheck, 900); });
+  }
+  // 新山開放通知（data.js SX.ANNOUNCE）：老玩家打開地圖時跳一次，看過就記在 SV.annSeen；全新的存檔（新手引導）直接當作看過
+  function annCheck(){
+    const AN = SX.ANNOUNCE;
+    if (!AN || SV.annSeen === AN.id || screen !== 'map' || $('#modal').classList.contains('on') || (SV.guide && !SV.guide.done)) return;
+    SV.annSeen = AN.id; save();
+    const ms = AN.peaks.map(id => SX.MOUNTAINS.find(m => m.id === id)).filter(Boolean), isNew = new Set(AN.peaks);
+    const keys = [...new Set(ms.map(m => m.group || m.id))];
+    const names = keys.map(k => { const g = SX.GROUPS.find(x => x.id === k); return g ? g.name : ms.find(m => m.id === k).name; });
+    const boards = keys.filter(k => SX.MOUNTAINS.filter(m => (m.group || m.id) === k).every(m => isNew.has(m.id))).length;   // 整個山群都是新的才算新木牌（加進舊山群的不算）
+    const allBy = SX.MOUNTAINS.filter(m => m.baiyue).length === SX.BAIYUE.length;
+    modal(`<h3>${AN.title}</h3><div class="awayD"><p class="awayT">${ms.length} 座百岳開放登山${allBy ? `・百岳帳 ${SX.BAIYUE.length} 座全部可以爬了` : ''}</p>
+      <div class="annTags">${names.map(n => `<span>${n}</span>`).join('')}</div>
+      <p class="annNote">地圖上多了 ${boards} 塊新木牌，點木牌就能出發</p></div>
+      <div class="mBtns" style="margin-top:12px"><button class="cbtn" id="annOk">知道了</button><button class="cbtn go" id="annGo">去地圖看看</button></div>`);
+    $('#annOk').onclick = $('#annGo').onclick = () => { A.pop(); closeModal(); };
   }
   // 等這個畫面的圖解開好再做 run（好了就馬上做）；m：要去爬的山（還沒出發時）
   function artWait(name, m, run){
@@ -2556,7 +2572,7 @@
   function guideReplay(){ if (onTrail()) { toast('先登頂或下山，再跟柴柴走一遍'); return; } SV.guide = null; go('map', () => guideStart(0)); }
   // 開遊戲時：全新的存檔從頭開始；上次走到一半的接著來（還在地圖那幾步就從頭）
   function guideBoot(){
-    if (guideNew()) { go('map', () => guideStart(0)); return true; }
+    if (guideNew()) { if (SX.ANNOUNCE) SV.annSeen = SX.ANNOUNCE.id; go('map', () => guideStart(0)); return true; }
     const g = SV.guide; if (!g || g.done || !(g.i >= 0)) return false;
     const tr = onTrail(), at = SX.GUIDE.findIndex(x => x.id === 'fast');
     if (tr && g.i >= at) { startClimb(tr, true); guideStart(g.i); } else if (!tr) go('map', () => guideStart(0)); else { SV.guide = { done:today() }; return false; }
