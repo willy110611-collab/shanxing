@@ -628,6 +628,9 @@ input[type=range]{width:100%;accent-color:#6fb257}
 /* ───────── 離開時的日記＋路上的包裹 ───────── */
 .awayD{color:var(--ink);text-shadow:none}
 .awayT{text-align:center;font-size:13px;color:var(--wood2);margin:-4px 0 8px}
+.annTags{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:12px 4px}
+.annTags span{padding:3px 9px;border-radius:12px;background:rgba(120,90,50,.12);border:1px solid rgba(120,90,50,.35);font-size:14px}
+.annNote{font-size:14px;text-align:center;opacity:.8;margin:6px 0 0}
 .awayL{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
 .awayL li{display:flex;align-items:flex-start;gap:8px;font-size:14.5px;line-height:1.45;padding-bottom:7px;border-bottom:1.5px dashed rgba(106,78,58,.35)}
 .awayL li:last-child{border-bottom:0;padding-bottom:0}
