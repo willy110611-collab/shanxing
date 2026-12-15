@@ -2590,7 +2590,7 @@ function heroArt(c, s, t, fl, me){
   return artFrame(c, walk, /_stairs10$/.test(walk) ? stairs10Frame() : walkFrame(e && e.frames.length), 0, -Math.abs(Math.sin(hero.ph)) * 1.5 * hero.mv, SCALE.hero * 100, false, fl);
 }
 const tintFilter = k => 'hue-rotate(' + (150 + k % 3 * 60) + 'deg)';   // 美術圖版本：隊友換個衣服色調，跟自己分得出來
-// 登山客站的地面高度：階梯上身體一整階慢慢升上去（stairLift），坐下時就坐在那一階
+// 登山客站的地面高度：階梯上腳踩住不動、後腳離開才升上去（stairLift），坐下時就坐在那一階
 function heroGround(){
   const j = jhG, i = bG + j;
   return stairLift(pW[j], pW[j + 1], sAt(i) === 1, fhG, !!(curS && (curS.rest || curS.sleep)));
@@ -2685,13 +2685,17 @@ const STEP_H = 0.28;      // 一階最高幾公尺（原本 0.2；遠處橫木�
 // 每一步走到 STAIR_UP（0～1）時腳踩上下一階的踏面（第 4、8 格）；步伐相位對在這一拍（updHero）
 const STAIR_UP = 0.72;
 // 登山客腳下的高度（舊畫法、立體地面、全 3D 共用）。h0、h1：這一段起點、終點的高度；st：這一段是不是階梯；f：走到這一段的哪裡（0～1）；rest：坐著（坐在那一階上）
-// 一階之內身體整階慢慢升上去：0.5 − 0.5·cos(π·e)，起步和踩穩時慢、中間快；每一階頭尾都剛好接上，整段高度是連續的。
-// 2026-12-08 主人看過並排比較後決定（取代「腳踩上去之後才升」）。每一步多久、步頻、爬多快都沒變
+// 腳踩住就不動（2026-12-15 主人決定，取代 12-08 的「整階慢慢升」：那樣踩在下面那一階的腳會跟著身體往上飄）。
+// 爬階梯圖一階五格：前三格兩隻腳都踩著（後腳在這一階、前腳已經踩上下一階），身體不升；後兩格後腳離開、收上來，身體才升上去。
+// 圖是用最低的那隻腳對齊的，所以前三格腳下的高度不動；後兩格照 0.5 − 0.5·cos 的弧線升，一格一個高度（跟著換圖一起動，同一格裡腳不會滑）。
+// 每一階頭尾都剛好接上。每一步多久、步頻、爬多快都沒變
+const STAIR_HOLD = (STAIR10_N - 2) / STAIR10_N;
 function stairLift(h0, h1, st, f, rest){
   const rise = h1 - h0;
   if (!st || !(rise > 0)) return h0 + rise * f;
   const n = stepsOf(rise), x = f * n, k = Math.floor(x);
-  return h0 + rise * (k + (rest ? 0 : 0.5 - 0.5 * Math.cos(Math.PI * (x - k)))) / n;
+  const q = (Math.floor((x - k) * STAIR10_N) + 0.5) / STAIR10_N, u = clamp((q - STAIR_HOLD) / (1 - STAIR_HOLD), 0, 1);   // 這一格的中間走到這一階的哪裡 → 後腳離開以後升了多少
+  return h0 + rise * (k + (rest ? 0 : 0.5 - 0.5 * Math.cos(Math.PI * u))) / n;
 }
 // 一段路分成 n 階；只有一階時（很緩的長踏面）一階走兩步，其他都一步一階
 function stairSteps(n){ return n === 1 ? 2 : 1; }
