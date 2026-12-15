@@ -5083,7 +5083,7 @@ S.render = function(s){
   if (!ctx || !M || !s) return;
   if (!RAYS) S.resize();
   { const g = !!g3On(); if (g !== G3B) { G3B = g; G3C.m.clear(); } }   // 草地小起伏跟著立體地面開關（換山、退回 Canvas 2D 時）；地形快取一起清掉
-  const t = s.t || 0, dt = clamp(s.dt || 0.016, 0, 0.05), dist = Math.max(0, s.dist || 0), sp = s.speed || 0, wx = s.wx || DEFWX;
+  const t = s.t || 0, dt = s.dt === 0 ? 0 : clamp(s.dt || 0.016, 0, 0.05), dist = Math.max(0, s.dist || 0), sp = s.speed || 0, wx = s.wx || DEFWX;
   const frac = s.frac != null ? s.frac : dist / total;
   curS = s; curT = t;
   if (s.dt > 0) qualTick(s.fps, dt); else qs.last = 0;   // 拍照時重畫那一格（dt = 0）不算，下一格也不拿來比
