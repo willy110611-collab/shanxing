@@ -282,7 +282,7 @@
   const seasonNow = (date = testDate || new Date()) => SX.seasonsAt(date);
   // w、date：要判斷的天氣時段和日期（離開時的日記用「當時」的），不給就是現在
   const seasonOk = (sid, mid, w = wx, date) => { const s = seasonNow(date).find(x => x.id === sid); return !!s && s.mountains.includes(SX.groupOf(mid)) && (!s.time || s.time.includes(w.time)); };
-  const mdText = md => `${+md.slice(0, 2)}/${+md.slice(3)}`;   // '03-31' → '3/31'
+  const mdText = md => md === '02-29' ? '2 月底' : `${+md.slice(0, 2)}/${+md.slice(3)}`;   // '03-31' → '3/31'；'02-29' 寫「2 月底」（平年沒有 2/29）
   const seasonEnd = s => mdText(s.to);
   const WX_CYCLE = [{kind:'sunny',time:'day'},{kind:'cloudy',time:'day'},{kind:'fog',time:'day'},{kind:'rain',time:'day'},{kind:'snow',time:'day'},{kind:'sunny',time:'dusk'},{kind:'sunny',time:'night'},{kind:'rain',time:'night'},{kind:'sunny',time:'dawn'}];
   function cycleWx(){

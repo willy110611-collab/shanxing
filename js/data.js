@@ -1051,6 +1051,7 @@ SX.MOUNTAINS.forEach(m => {
 
 // 官方登山分級（一般季節）：need 是要先登頂過哪一級（或更難）的百岳才開放
 // 遊戲裡還沒有 need 那一級的百岳時，改看再下一級（SX.gradeNeed 算，例如還沒有 C 級的山，C+ 就先要 B 級）
+// 雪季寫到 02-29：閏年的 2/29 也算（平年沒有這天，畫面寫「2 月底」，game.js mdText）
 // snowParty：雪季（SX.SEASONS 的 snow）要幾人以上組隊才能出發（跟真實入山申請一樣；寫在這裡一個地方，SX.permitNeed 讀它）
 SX.GRADES = {
   'A':  { need:null, text:'一般健行路線：步道清楚、沒有危險地形，從當天來回到兩三天的都有' },
@@ -1079,7 +1080,7 @@ SX.PETS = [
 // mountains 是這個季節在哪幾座山；time 有寫的話只有那些時段才算（螢火蟲只在夜晚）
 // 季節限定的寶物、奇遇在自己身上寫 season:'季節代號'，只有在季節內、在這些山上才會出現；錯過就要等明年
 SX.SEASONS = [
-  { id:'snow', name:'雪季', from:'01-01', to:'02-28', mountains:['hehuan','xueshan','yushan','taoshan','bilu','zhijia','daba','qilai_m','dongjun'] },
+  { id:'snow', name:'雪季', from:'01-01', to:'02-29', mountains:['hehuan','xueshan','yushan','taoshan','bilu','zhijia','daba','qilai_m','dongjun'] },
   { id:'sakura', name:'櫻花季', from:'02-01', to:'03-31', mountains:['alishan','taiping'] },
   { id:'rhodo', name:'杜鵑季', from:'04-01', to:'05-31', mountains:['hehuan','yushan','xueshan','nanhua','zhijia','daba','qilai_m','nenggao'] },
   { id:'firefly', name:'螢火蟲季', from:'04-01', to:'05-15', mountains:['xiangshan','qixing','guanyin','matcha'], time:['night'] },
@@ -1582,13 +1583,13 @@ SX.BADGES = [
   { id:'cairn',   name:'疊石人',     glyph:'石', stat:'cairns',      unit:'座', starter:1, tiers:[5, 30, 80, 250], desc:'疊出的許願石堆' },
   { id:'treasure',name:'寶物收藏',   glyph:'寶', stat:'treasureKinds', unit:'種', starter:3, tiers:[10, 18, 'all'], desc:'蒐集到的寶物種類' },
   { id:'enc',     name:'奇遇見聞',   glyph:'遇', stat:'encKinds',    unit:'種', starter:1, tiers:[10, 20, 32, 'all'], desc:'遇過的奇遇種類' },
-  { id:'stamp',   name:'集印帳',     glyph:'印', stat:'stamps',      unit:'座', tiers:[3, 6, 'all'], desc:'集印帳蓋到章的山' },
+  { id:'stamp',   name:'集印帳',     glyph:'印', stat:'stamps',      unit:'座', tiers:[3, 10, 50, 'all'], desc:'集印帳蓋到章的山' },   // 2026-12-16 兩年模擬：原本 6 座之後直接要全部，中間補 10、50 座（已經拿到的等級不會變）
   // 山群徽章：stat 'groupPeaks' 算 group 這個山群登頂過幾座（'all' 就是山群裡全部的山）
   { id:'g_hehuan', name:'合歡群峰全制霸', glyph:'歡', stat:'groupPeaks', group:'hehuan', unit:'座', tiers:[1, 3, 'all'], desc:'合歡群峰五座百岳，登頂過幾座' },
-  // 玉山群峰一共九座，遊戲裡現在有五座：等級先寫數字，其他四座開放時再加一級 'all'（已經拿到的等級不會變）
-  { id:'g_yushan', name:'玉山群峰全制霸', glyph:'玉', stat:'groupPeaks', group:'yushan', unit:'座', tiers:[1, 3, 5], desc:'玉山群峰的百岳，登頂過幾座' },
-  // 完百之路：stat 'baiyue' 算登頂過幾座不同的百岳；之後開放更多百岳時往後加 30、50、100
-  { id:'baiyue', name:'完百之路', glyph:'岳', stat:'baiyue', unit:'座', tiers:[10], desc:'登頂過幾座不同的台灣百岳' },
+  // 玉山群峰九座都開放了（百岳第三階段補上南峰、東小南山、南玉山、鹿山）：最後一級是全部九座（已經拿到的等級不會變）
+  { id:'g_yushan', name:'玉山群峰全制霸', glyph:'玉', stat:'groupPeaks', group:'yushan', unit:'座', tiers:[1, 3, 5, 'all'], desc:'玉山群峰的百岳，登頂過幾座' },
+  // 完百之路：stat 'baiyue' 算登頂過幾座不同的百岳；百岳 100 座都開放了，等級 10、30、50、100（完百）
+  { id:'baiyue', name:'完百之路', glyph:'岳', stat:'baiyue', unit:'座', tiers:[10, 30, 50, 100], desc:'登頂過幾座不同的台灣百岳' },
   // 一輩子的山友：好友好感 Lv10 的好友有幾位（好感在伺服器，social.js 拿到好友清單後算 SX.lifeMates）
   { id:'lifemate', name:'一輩子的山友', glyph:'友', stat:'lifeMates', unit:'位', tiers:[1, 3, 5], desc:'好友好感到 Lv10 的山友有幾位' },
 ];
