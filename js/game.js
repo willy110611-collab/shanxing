@@ -23,7 +23,8 @@
     bag:{}, quests:{}, titles:[], title:null, pets:['shiba'], pet:null, userPhotos:[], cairns:{}, unlockAll:false, daily:null,
     born:null,   // 開始登山的日子（個人紀錄用）
     intro:null,  // 第一次出發的玩法小卡看過的日子（只出現一次）
-    badges:{}, encSeen:{},   // 徽章：{ 徽章id: { t:等級, d:日期, s:入門級日期 } }；奇遇圖鑑：{ 奇遇id: { n:次數, first:第一次日期 } }
+    badges:{}, encSeen:{}, seenTop:{},   // seenTop：親眼登頂過的山 { 山id: 日期 }（集印帳的章多一圈金框，拿到就不會不見）
+      // 徽章：{ 徽章id: { t:等級, d:日期, s:入門級日期 } }；奇遇圖鑑：{ 奇遇id: { n:次數, first:第一次日期 } }
     gifts:{},   // 新手禮物送過了沒：{ 代號: 日期 }（代號見 FIRST_GIFTS）
     likes:{},   // 看大圖時按了「我喜歡」的照片：{ 照片代號: 時間 }（自己的記號：不會告訴拍照的人、別人看不到；有帳號時只跟著自己的雲端存檔備份）
     stats:{ walked:0, withFriends:0, notes:0, rests:0, cairns:0, fog:0, night:0, rain:0, nofast:0, away:0, deer:0, magpie:{}, fogTop:0, snowTop:0, bestStreak:0, walkSec:0 },   // walkSec：真的在走的秒數（個人紀錄用）
@@ -42,7 +43,7 @@
       try { const ri = JSON.parse(localStorage.getItem(KEY_IMG) || 'null'); if (ri) { if (Array.isArray(ri.photos)) SV.photos = ri.photos; if (Array.isArray(ri.userPhotos)) SV.userPhotos = ri.userPhotos; imgDirty = false; } } catch(e){}
       SV.set = Object.assign(b.set, o.set); SV.stats = Object.assign(b.stats, o.stats);
       ['photos','titles','pets','userPhotos'].forEach(k => { if (!Array.isArray(SV[k])) SV[k] = b[k]; });
-      ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
+      ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen','seenTop'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
       // 新手禮物出來前就玩過的存檔（有寶物或登頂過）：當作都送過了，不會突然多拿稀有寶物
       if (!o.gifts || typeof o.gifts !== 'object') SV.gifts = Object.keys(SV.bag).length || Object.keys(SV.done).length ? Object.fromEntries(Object.keys(FIRST_GIFTS).map(k => [k, '舊存檔'])) : {};
       if (!SV.stats.magpie || typeof SV.stats.magpie !== 'object') SV.stats.magpie = {};
@@ -105,7 +106,7 @@
   }
   A.on = SV.set.sound; A.vol = SV.set.vol;
 
-  const newProg = () => ({ dist:0, stam:100, temp:100, sleep:false, rest:false, last:Date.now(), ms:0, fast:false, fin:false, got:{}, stopAt:null, restType:'bench', encT:200 + Math.random() * 160, away:null, seg:null, nightSec:0, camp:false, campAt:null, glog:null, t0:Date.now(), encN:0 });   // seg：這次的小目標 { m 在哪, name }
+  const newProg = () => ({ dist:0, stam:100, temp:100, sleep:false, rest:false, last:Date.now(), ms:0, fast:false, fin:false, got:{}, stopAt:null, restType:'bench', encT:200 + Math.random() * 160, away:null, seg:null, nightSec:0, camp:false, campAt:null, glog:null, t0:Date.now(), encN:0, frontAt:0 });   // seg：這次的小目標 { m 在哪, name }
   const P = id => { const p = SV.prog[id] || (SV.prog[id] = newProg()), d = newProg(); for (const k in d) if (p[k] === undefined) p[k] = d[k]; if (!p.got || typeof p.got !== 'object') p.got = {}; ['dist','stam','temp','ms','last','encT'].forEach(k => { if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = d[k]; }); return p; };
   // 一次只能爬一座山（跟真實一樣）：onTrail＝正在爬、還沒登頂的那座；舊存檔裡同時爬到一半的別座山只留目前這座
   // 好友跟隨的那一趟（q.team）從隊長出發那一刻就算在路上（還沒打開遊戲、一步都還沒補走也是）
@@ -734,6 +735,7 @@
     const before = p.dist, total = sec;
     let naps = 0, rests = 0; p.glog = null;
     while (sec > 0 && p.dist < m.dist - 2) { const dt = Math.min(5, sec), z = p.sleep, r = p.rest; sec -= dt; simulate(p, m, dt, false, true, false, null, now - sec * 1000); if (!z && p.sleep) naps++; if (!r && p.rest) rests++; }
+    if (p.dist >= m.dist - 2) p.frontAt = now - sec * 1000;   // 你不在的時候走到山頂前的時間（親眼登頂要在 SX.TOPVIEW.WAIT_H 小時內回來）
     if (total >= 60) {
       SV.stats.away = Math.max(SV.stats.away || 0, total / 60);
       const gained = p.dist - before, sg = segsAway(p, m, before);   // 離開時自己走到的小目標
@@ -1760,10 +1762,12 @@
     const tq = st.team ? followDone(st.team) : null;   // 好友跟隨：這一趟登頂了，分到全隊寶物裡我的那幾件、告訴伺服器
     st.seg = null;   // 小目標是山頂時，登頂卡片就是它的獎勵
     save(); A.yay();
+    const seen = !(st.frontAt && Date.now() - st.frontAt > SX.TOPVIEW.WAIT_H * 3600e3), seenNew = seen && !SV.seenTop[M.id];   // 親眼登頂：一路在線走上來，或登山客在山頂前等你的時間內回來
+    if (seenNew) SV.seenTop[M.id] = today();
     const m = M, rec = topRecord(m, st, wx);
     setTimeout(() => {
       if (M !== m) return;
-      if (SX.TOPVIEW.on[m.id]) topView(m, card); else card();
+      if (seen && SX.TOPVIEW.on[m.id]) topView(m, card); else card();
     }, 1400);
     function card(){
       if (M !== m) return;
@@ -1788,6 +1792,7 @@
         ${wall.length ? `<h3>山友照片牆・山頂</h3>${wallHtml(wall)}` : ''}
         ${tq && tq.items.length ? `<p class="summitBig">隊伍的寶物袋分到 ${tq.items.length} 件：${tq.items.map(x => `「${x.name}」`).join('')}</p>` : ''}
         <p class="summitBig">集印帳蓋上新的章了！</p>
+        <p class="summitBig">${seenNew ? '你親眼看著登頂，這枚章多了一圈「親眼登頂」的金框。' : seen ? '' : `等了你 ${SX.TOPVIEW.WAIT_H} 個小時，登山客先自己登頂了。章照樣蓋上，下次早點回來一起看山頂。`}</p>
         ${coinGot ? `<p class="summitBig">${SX.art.img('icon_coin', '')}${SX.COIN.NAME} +${coinGot}</p>` : ''}
         ${fitUp ? `<p class="summitBig fitUp">${fitUp}</p>` : ''}
         ${tq ? '<p class="summitBig">先在山頂等隊友，全員登頂後隊長會選下一座山。</p>' : nxt ? `<p class="summitBig">下一座推薦：${nxt.name}（難度 ${'★'.repeat(nxt.diff)}）</p>` : ''}
@@ -2115,7 +2120,7 @@
       selM.onchange = reset; inAlt.oninput = upd; reset();
       $('#upGo').onclick = e => { A.pop(); pickUpload(selM.value, mOf(), e.currentTarget); };
     } else {
-      body.innerHTML = '<div class="stamps">' + SX.MOUNTAINS.map(m => `<div class="stampSlot">${SV.stamps[m.id] ? stampSvg(m.id, SV.stamps[m.id]) : m.name}</div>`).join('') + '</div>'; MO.stagger(body, '.stampSlot');
+      body.innerHTML = '<div class="stamps">' + SX.MOUNTAINS.map(m => `<div class="stampSlot${SV.seenTop[m.id] && SV.stamps[m.id] ? ' seen' : ''}">${SV.stamps[m.id] ? stampSvg(m.id, SV.stamps[m.id]) : m.name}</div>`).join('') + '</div>'; MO.stagger(body, '.stampSlot');
     }
   }
 

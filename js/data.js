@@ -917,7 +917,8 @@ SX.BAIYUE_GROUPS.forEach(g => g.peaks.forEach(p => SX.BAIYUE.push({ name:p[0], a
 
 // 新山開放通知：老玩家打開地圖時跳一次（game.js annCheck），id 換新的就會再跳一次。山群名稱、座數、新木牌數都從 peaks 算，不另外寫
 // 山頂時刻（試作）：登頂時先換成第一人稱看風景的山；PAN_SEC＝不動手時鏡頭自己從一邊慢慢看到另一邊要幾秒
-SX.TOPVIEW = { on:{ yushan:true }, PAN_SEC:26 };
+// WAIT_H：你不在的時候登山客走到山頂前會等你；等超過這麼多小時就自己登頂（照樣蓋章，只是沒有「親眼登頂」的金框）
+SX.TOPVIEW = { on:{ yushan:true }, PAN_SEC:26, WAIT_H:12 };
 // 登頂紀錄卡上「這座山的一句話」（還沒寫的山，卡片上就沒有這一行）
 SX.TOPLINE = { yushan:'東北亞最高的地方。風很大，雲在腳下，太陽從雲的那一邊出來。' };
 SX.ANNOUNCE = { id:'baiyue100', title:'新的山開放了', peaks:['dawu','nanhua','qilai_s','zhijia','daba','xiaoba','yize','jiali','qilai_m','qilai_n','xiugu','dashuiku','batong','pingfeng','baigu','liushun','dajian','jiayang','jianshan','daxue','zhongxue','touying','huoshi','nenggao','nenggao_s','guangtou','baishi','andong','yushan_south','dongxiaonan','nanyu','lushan','yunfeng','nanshuang','lulu','tafen','dafen','guan','xiaoguan','hainuo','beinan','zhuoshe','ganzhuo','mushan','huoshan','nanhu','shenma','nanhu_n','nanhu_e','nanhu_s','baba','zhongjian','mabi','xinkang','bulake','wuming','shuan','lingming','ganshu','xueshan_n','taroko','pan','liwu','patuolu','mabo','penju','malijia','maxi','kaxi','dongjun','wushuang','dongluan','yixi','neiling','danda'] };

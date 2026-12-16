@@ -1005,3 +1005,5 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .topRec dl>div{display:flex;justify-content:space-between;gap:6px;font-size:14px;white-space:nowrap}
 .topRec dt{color:var(--ink2)}.topRec dd{margin:0;font-weight:bold}
 .topRec p{margin:8px 0 0;font-size:14px;line-height:1.5;text-align:center}
+/* 親眼登頂：集印帳的章多一圈金框 */
+.stampSlot.seen{border:3px solid #d9a521;background:radial-gradient(circle,rgba(255,244,200,.9) 55%,rgba(245,205,95,.55));box-shadow:0 0 0 2px #fff3c4,0 0 0 4px #b8860b,0 2px 6px rgba(120,80,10,.35)}
