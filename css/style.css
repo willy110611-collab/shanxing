@@ -538,6 +538,37 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .affList{list-style:none;margin:0 0 8px;padding:0}
 .affList li{display:flex;align-items:center;gap:8px;padding:4px 2px;border-top:1px dashed rgba(58,42,32,.2);font-size:13px;color:var(--ink2);opacity:.6}
 .affList li.on{opacity:1;color:var(--ink)}
+/* 社交四項（social.js）：送禮物視窗、收到禮物、隊伍每週目標、全服排行分頁、好感最高等級的紀念日和合照相簿 */
+.gList{display:flex;flex-direction:column;gap:8px;margin:6px 0 8px}
+.gOpt{display:flex;align-items:center;gap:10px;padding:9px 10px;border:2px solid var(--ink);border-radius:var(--irrS);background:var(--paperBg);color:var(--ink);text-shadow:none;font-size:14px}
+.gOpt>i{font-style:normal;font-size:26px;width:36px;height:36px;flex:none;display:flex;align-items:center;justify-content:center}
+.gOpt>i img,.gOpt>i svg{width:36px;height:36px;object-fit:contain}
+.gOpt>span{flex:1;min-width:0;line-height:1.4}.gOpt small{display:block;color:var(--ink2);font-size:12px}
+.gOpt .cbtn{flex:none;white-space:nowrap}
+.gOpt.off{opacity:.55}
+.mCard .gNote{color:#fff7e4;opacity:1;margin-bottom:4px}
+.mCard .gH{margin-top:12px}
+.gPick{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px;margin:6px 4px}
+.mCard .gPick .pol{margin:0;transform:rotate(-1.5deg);padding:5px 5px 20px;font:inherit}.mCard .gPick .pol:nth-child(2n){transform:rotate(1.5deg)}
+.mCard .gPick .pol p{font-size:11px;bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.goal{margin-top:8px;padding:8px 10px;border:2px dashed rgba(58,42,32,.4);border-radius:12px;background:#fff8e6;font-size:13px;color:var(--ink);line-height:1.5}
+.goal .dyBar{margin:6px 0}
+.seg{display:flex;gap:6px;margin-bottom:8px}
+.rankMe{position:sticky;bottom:0;background:#fff1c8;border:2px solid var(--ink);border-radius:10px;padding:6px 10px;display:flex;gap:8px;font-size:14px;color:var(--ink)}
+.rankMe i{font-style:normal}.rankMe b{flex:1;font-weight:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.affAnn,.affAlbum{margin-top:10px}
+.annList{list-style:none;font-size:13px;color:var(--ink);margin:4px 0 2px}
+.annList li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1.5px dashed rgba(58,42,32,.25)}
+.annList li:first-child{border-top:0}.annList small{color:var(--ink2);white-space:nowrap}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin:10px 4px}
+.mCard .duoPol{margin:0;transform:rotate(-1.5deg);padding:5px 5px 20px;font:inherit;width:100%}.duo .duoPol:nth-child(2n){transform:rotate(1.5deg)}
+.mCard .duoPol p{font-size:11px;bottom:3px}
+.mCard .duoPol.big{transform:rotate(-1deg);margin:4px 8px 14px;width:auto;display:block;padding:7px 7px 24px}.mCard .duoPol.big p{font-size:13px}
+.duoPh{aspect-ratio:36/26;border:1.5px solid var(--ink);background:linear-gradient(#bfe0ee 0 55%,#8fbf7a 55%);position:relative;overflow:hidden}
+.duoPh::after{content:"";position:absolute;left:18%;right:18%;bottom:22%;height:46%;background:#6f8f64;clip-path:polygon(0 100%,45% 0,100% 100%)}
+.duoPh i{position:absolute;bottom:8%;width:9%;height:26%;border-radius:40% 40% 20% 20%;background:#d9533f;z-index:2}
+.duoPh i::before{content:"";position:absolute;left:50%;top:-48%;width:80%;aspect-ratio:1;margin-left:-40%;border-radius:50%;background:#f3d2b0;border:1px solid var(--ink)}
+.duoPh i:nth-child(1){left:36%}.duoPh i:nth-child(2){left:52%;background:#4f8f45}
 .affList li i{flex:none;width:40px;font-style:normal;font-size:12px;text-align:center;border-radius:8px;background:#e6dccb}
 .affList li.on i{background:#ffd3e0;color:#b8325f}
 .affList li span{flex:1;min-width:0}

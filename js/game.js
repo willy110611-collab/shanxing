@@ -2675,6 +2675,25 @@
       if (got.length) save();
       checkBadges();
     },
+    // 社交四項（social.js 用）：奇遇總次數（全服排行）、送禮挑東西、收到禮物、隊伍每週目標的山幣
+    encTotal:() => Object.values(SV.encSeen || {}).reduce((a, x) => a + ((x && x.n) || 0), 0),
+    giftDups:() => SX.TREASURES.filter(t => SV.bag[t.id] > 1).map(t => ({ tr:t, n:SV.bag[t.id] })),   // 多出來的寶物（第一件永遠留著）
+    giftPhotos:() => SV.photos.map((p, i) => ({ i, img:p.img, cap:p.cap, mt:p.id, from:p.from })).filter(p => p.img && !p.from).reverse(),   // 自己拍的才能寄（好友寄來的不再轉寄）
+    trImg:tr => trSvg(tr),
+    giftOut:id => { if (!(SV.bag[id] > 1)) return false; SV.bag[id]--; save(); return true; },   // 送出去一件（只剩一件時不送）
+    // 收到：supply 小補給（山幣 SX.SOCIAL.SUPPLY_COIN）、card 明信片（收進相簿，寫誰寄的）、treasure 寶物（進背包）；回傳收到了什麼（給卡片寫）
+    giftIn:list => {
+      const out = [];
+      list.forEach(g => {
+        const who = g.from_name || '山友';
+        if (g.kind === 'supply') { SV.coin = (SV.coin || 0) + SX.SOCIAL.SUPPLY_COIN; out.push(`${who}的小補給：${SX.SOCIAL.SUPPLY_COIN} ${SX.COIN.NAME}`); }
+        if (g.kind === 'card' && g.img) { SV.photos.push({ id:SX.M[g.item] ? g.item : null, m:0, img:g.img, cap:`${g.cap || '明信片'}・${who}寄的`, wx:'', date:today(), from:who }); if (SV.photos.length > 60) SV.photos.shift(); imgDirty = true; out.push(`${who}寄來的明信片，收進相簿了`); }
+        const tr = g.kind === 'treasure' && SX.TREASURES.find(t => t.id === g.item);
+        if (tr) { putInBag(tr, null); out.push(`${who}送的${tr.name}（${tr.rarity}）`); }
+      });
+      save(); checkBadges(); checkQuests(); return out;
+    },
+    coinAdd:n => { SV.coin = (SV.coin || 0) + n; save(); },
     applySave:txt => { resetting = true; localStorage.setItem(KEY, txt); location.reload(); } };
   setTimeout(() => { dailyState(); updateDailyBadge(); }, 300);
   purgeBlackPhotos();

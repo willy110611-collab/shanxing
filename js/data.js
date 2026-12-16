@@ -1618,6 +1618,9 @@ SX.qseasonOfMonth = mon => SX.QSEASONS.find(q => q.mon.includes(mon)).id;
 // 我的山屋（相簿「山屋」分頁，2026-12-16 主人照兩年模擬推薦：收集要有地方擺、山幣要有地方花）：牆上的展示格一開始 BASE 格，每次花 PRICE 山幣多 ADD 格，最多 MAX 格
 SX.HUT = { BASE:6, ADD:3, MAX:15, PRICE:1500 };
 SX.TRADE = { SELL:{ '普通':5, '稀有':20 }, SWAP:3 };   // 價錢照主人 2026-12-16 核准的規格（主控轉達）：傳說不能賣
+// 社交四項（主人 2026-12-17 照預覽核准）：收到好友的小補給給幾山幣、隊伍每週目標達成每人幾山幣、好感最高等級的紀念日每幾天一次（每年那天也算）
+// 每天能送幾件、週目標每人幾次、排行列幾名這些「次數規則」只寫在伺服器（server/src/index.js 的 GIFT、GOAL、RANK），跟著資料回來
+SX.SOCIAL = { SUPPLY_COIN:30, GOAL_COIN:200, ANNIV_DAYS:100 };
 SX.COIN = { NAME:'山幣', PER_KM:10, SUMMIT_PER_DIFF:30, DAILY:20, SIGNIN:20 };   // 怎麼賺山幣：每公里、登頂 × 難度、每日任務每個、簽到
 // RAIN_SLOW 雨天沒雨衣慢多少；REPAIR_RATE 修滿＝原價的幾成；HUT_MUL 在山屋修理打幾折（2026-12-03 主人決定：隨時能修、山屋八折）；FIRST_REPAIR 每天第一次修理打幾折；SELL_RATE 賣回幾成；BUY_CONFIRM 多少山幣以上的裝備，買要按兩次確認；
 // LOW 耐久剩多少算「快壞了」；LAST 用到剩這麼多就不再掉（撐到這趟結束）；CAMP_MAX_M 頭燈沒電後最多再走多遠找地方紮營；HUT_NEAR_M 離山屋多近算在山屋；GIFT 送的那件雨衣
