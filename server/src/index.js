@@ -726,8 +726,8 @@ export default {
           env.DB.prepare("DELETE FROM invites WHERE host = ? AND guest = ? AND status = 'pending'").bind(me.id, fid),   // 同一位好友只留最新的一張
           env.DB.prepare('INSERT INTO invites (id, host, guest, mountain, created, team) VALUES (?, ?, ?, ?, ?, ?)').bind(id, me.id, fid, '', now(), tm.id),
         ]);
+        await poke(env, fid, 'invite');   // 對方遊戲開著：馬上跳邀請小視窗（不用等他下一次來拿）。要排在手機推播前面：推播要等一秒左右
         await notify(env, fid, `${me.name} 邀你跟隨`, '打開山友大廳的「好友」，看看要不要加入隊伍一起爬。', 'invite');
-        await poke(env, fid, 'invite');   // 對方遊戲開著：馬上跳邀請小視窗（不用等他下一次來拿）
         return J(env, req, { id });
       }
       // 回覆邀請：接受＝加入隊伍。一句有條件的新增：隊伍還在、還沒滿 TEAM.MAX、這張邀請還沒回覆、我還沒在別的隊伍，才加得進去
