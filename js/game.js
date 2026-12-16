@@ -213,7 +213,7 @@
   function toast(msg, ms = 2200){ bgNote = null; MO.toast(msg, ms); }
   // 背景通知（隱藏任務完成、離開時自己走了多遠、這次的小目標）：讀取畫面還沒收、有彈出視窗、或正在跳別的提示時先排隊，
   // 等視窗關掉、上一則提示收起來才一則一則跳出來，不會蓋住「你不在的時候」這類視窗的標題。
-  // 已經跳出來的背景通知，碰到視窗打開（modal）就先收起來、排回最前面，視窗關掉再跳
+  // 已經跳出來的背景通知，碰到視窗打開（modal）或山的卡片打開就先收起來、排回最前面，關掉再跳
   const noticeQ = [];
   // mt：這則只跟某座山的步道有關（例如「✓ 到了石階平台」）：輪到它時人已經不在那座山的步道上，就不說了（過期的不說）
   function notice(msg, ms = 2800, mt){ noticeQ.push([msg, ms, mt]); pumpNotice(); }
@@ -224,7 +224,7 @@
     const diary = screen === 'climb' && st && st.away;   // 「你不在的時候」日記等一下就會打開：等它看完
     while (noticeQ.length && noticeQ[0][2] && !(screen === 'climb' && M && M.id === noticeQ[0][2])) noticeQ.shift();
     if (badgeWait && !(L && !L.classList.contains('done')) && !$('#cover').classList.contains('on') && !diary && !$('#modal').classList.contains('on') && !$('#badgePop')) { const g = badgeWait; badgeWait = null; badgePop(g); return; }
-    if (!noticeQ.length || (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || diary || $('#modal').classList.contains('on') || $('#badgePop') || $('#toast').classList.contains('on')) return;
+    if (!noticeQ.length || (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || diary || $('#modal').classList.contains('on') || $('#routeCard').classList.contains('on') || $('#badgePop') || $('#toast').classList.contains('on')) return;   // 山的卡片開著也先排隊：提示在畫面上方，會蓋住卡片的標題和返回鍵
     const n = noticeQ.shift(); toast(n[0], n[1]); bgNote = n;
   }
   function holdNotice(){ if (!bgNote || !$('#toast').classList.contains('on')) return; noticeQ.unshift(bgNote); bgNote = null; MO.toastOff(); }
@@ -369,7 +369,7 @@
       WM.start(); if (!mapInit) { mapInit = true; WM.reset(); }
     } catch(e){ console.error('worldmap', e); }
   }
-  const hideRoute = () => { $('#routeCard').classList.remove('on'); try { WM.clearSelection(); } catch(e){} };
+  const hideRoute = () => { $('#routeCard').classList.remove('on'); try { WM.clearSelection(); } catch(e){} queueMicrotask(pumpNotice); };   // 卡片收起來：排隊的背景通知（這次的小目標）再跳
   try {
     WM.init($('#mapWrap'));
     WM.onSelect(id => { A.unlock(); A.pop(); if (SX.GROUP[id]) showGroup(id); else showRoute(id); });   // 旗子是山群：先開群峰卡片
@@ -451,7 +451,7 @@
         <div class="rc-btns"><button class="cbtn go" id="rcGo">${going ? `繼續爬（${(p.dist/1000).toFixed(2)} km）` : done ? '再爬一次' : '出發登山'}</button></div>`)
       : `<div class="rc-feat"><em>還不能爬：</em>${lockText(m)}</div>
         <div class="rc-btns"><button class="cbtn go" id="rcLock" aria-disabled="true">還沒解鎖</button></div>`}`;
-    card.classList.add('on'); card.scrollTop = 0;
+    holdNotice(); card.classList.add('on'); card.scrollTop = 0;
     wxIcon($('#rcWx'), w.kind, w.time);
     if (!g) $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     if (g) $('#rcBack').onclick = e => { e.stopPropagation(); A.pop(); showGroup(g.id); };
@@ -548,7 +548,7 @@
       $('#fdList').innerHTML = L.length ? L.map(m => peakRow(m, true)).join('') : '<p class="rc-feat">沒有找到符合的山</p>';
       $$('#fdList [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); if (SX.worldmap && SX.worldmap.focus) SX.worldmap.focus(b.dataset.pk); showRoute(b.dataset.pk, () => findMt(true)); });
     };
-    card.classList.add('on'); card.scrollTop = 0; list();
+    holdNotice(); card.classList.add('on'); card.scrollTop = 0; list();
     $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     $('#fdQ').oninput = e => { findQ = e.target.value; list(); };
     $$('#routeCard [data-ft]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); findTab = b.dataset.ft; $$('#routeCard [data-ft]').forEach(x => x.classList.toggle('on', x === b)); list(); });
@@ -563,7 +563,7 @@
       ${seasonChips(gid)}
       <div class="pkList">${ps.map(m => peakRow(m)).join('')}</div>
       <div class="rc-feat"><em>小提醒：</em>點一座山看路線、出發登山。</div>`;
-    card.classList.add('on'); card.scrollTop = 0;
+    holdNotice(); card.classList.add('on'); card.scrollTop = 0;
     wxIcon($('#rcWx'), w.kind, w.time);
     $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     $$('#routeCard [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); showRoute(b.dataset.pk); });
