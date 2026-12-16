@@ -1764,6 +1764,7 @@
     SV.done[M.id] = (SV.done[M.id] || 0) + 1;
     const fit1 = SX.fitness(SV), fitUp = fit1 - fit0 > 1e-9 ? `體能 +${(fit1 - fit0).toFixed(3)}（${fit1.toFixed(3)}）` : '';
     SV.stamps[M.id] = SV.stamps[M.id] || today();
+    qsMark(M.id, Date.now());
     const S = SV.stats; if (wx.time === 'night') S.night++; if (wx.kind === 'rain') S.rain++; if (!st.fast) S.nofast++;
     if (SX.social && SX.social.party && SX.social.party.mountain === M.id) S.withFriends = (S.withFriends || 0) + 1;
     const amates = SX.social ? SX.social.affMates(M.id) : [];   // 同隊的好友（含好感等級）
@@ -1876,6 +1877,7 @@
     if (SV.done[m.id] > 0 && SX.fitCanCount(SV, m.id, day)) { SV.fitRep[m.id] = (SV.fitRep[m.id] || 0) + 1; SV.fitDay[m.id] = day; }
     SV.done[m.id] = (SV.done[m.id] || 0) + 1;
     const fresh = !SV.stamps[m.id]; SV.stamps[m.id] = SV.stamps[m.id] || date;
+    qsMark(m.id, when);
     SV.stats.withFriends = (SV.stats.withFriends || 0) + 1;
     const stamp = SX.TREASURES.find(x => x.id === SUMMIT_STAMP); if (stamp) putInBag(stamp, m.id);
     const gift = giftTreasure('summit', m.id), items = (gift ? [gift] : []).concat(teamShare(F.trips[tr.key]));
@@ -2174,20 +2176,27 @@
 
   // ───────── 百岳帳（相簿分頁）：100 座百岳照 23 個山群排，登頂過的蓋章、遊戲裡還沒有的變淡 ─────────
   const byPlay = r => SX.MOUNTAINS.find(m => m.by === r);   // 百岳排名 → 遊戲裡的山（連結只寫在山身上的 by）
+  // 四季登頂（data.js SX.QSEASONS）：SV.qs[山 id][季節] = 第一次在那個季節登頂的日期（台灣時間）
+  function qsMark(id, ts){ const t = new Date(ts + 8 * 36e5), q = SX.qseasonOfMonth(t.getUTCMonth() + 1); SV.qs = SV.qs || {}; const o = SV.qs[id] = SV.qs[id] || {}; if (!o[q]) o[q] = SX.twDay(ts); }
+  const qsCount = id => SV.qs && SV.qs[id] ? SX.QSEASONS.filter(q => SV.qs[id][q.id]).length : 0;
+  const qsDots = id => `<span class="qsDots">${SX.QSEASONS.map(q => `<i class="${SV.qs && SV.qs[id] && SV.qs[id][q.id] ? 'on' : ''}"></i>`).join('')}</span>`;
+  // 舊存檔：以前登頂過的山，照集印帳的日期補上那一季（日期寫法有 2026-12-16 和 2026/12/16 兩種）
+  if (!SV.qs) { SV.qs = {}; for (const id in SV.stamps) { const mm = /^\d{4}\D(\d{1,2})\D/.exec(SV.stamps[id] || ''); if (mm && SX.M[id]) SV.qs[id] = { [SX.qseasonOfMonth(+mm[1])]:SV.stamps[id] }; } }
   function renderBaiyue(body){
     const isDone = r => { const m = byPlay(r); return !!(m && SV.done[m.id]); };
     const n = SX.BAIYUE.filter(p => isDone(p.rank)).length;
     if (n >= SX.BAIYUE.length && !SV.cert100) { SV.cert100 = today(); save(); }   // 完百的日期（第一次看到 100 座都登頂的那天）
-    body.innerHTML = `<div class="colHead">百岳 <b>${n}</b>／${SX.BAIYUE.length}</div><div class="byShare">${SV.cert100 ? '<button class="cbtn sm go" id="byCert">完百證書</button>' : ''}${n ? '<button class="cbtn sm" id="byMap">分享我的百岳地圖</button>' : ''}</div>` + SX.BAIYUE_GROUPS.map(g => {
+    const q4 = SX.MOUNTAINS.filter(m => m.by && qsCount(m.id) === SX.QSEASONS.length).length;
+    body.innerHTML = `<div class="colHead">百岳 <b>${n}</b>／${SX.BAIYUE.length}${n ? `・四季都登頂 <b>${q4}</b> 座` : ''}</div><div class="byShare">${SV.cert100 ? '<button class="cbtn sm go" id="byCert">完百證書</button>' : ''}${n ? '<button class="cbtn sm" id="byShareMap">分享我的百岳地圖</button>' : ''}</div>` + SX.BAIYUE_GROUPS.map(g => {
       const rs = g.peaks.map(p => SX.BYNAME[p[0]]);
       return `<div class="grp byG">${g.name}<small>${rs.filter(p => isDone(p.rank)).length}／${rs.length}</small></div><div class="byGrid">` + rs.map(p => {
         const s = isDone(p.rank) ? 'done' : byPlay(p.rank) ? 'open' : 'soon';
-        return `<button class="byCell ${s}" data-by="${p.rank}"><b>${p.name}</b><span class="byMeta"><small>${p.alt.toLocaleString('en-US')} m</small>${gradeChip(p.grade)}</span>${s === 'soon' ? '<em>敬請期待</em>' : ''}${s === 'done' ? '<i class="byStamp">登頂</i>' : ''}</button>`;
+        return `<button class="byCell ${s}" data-by="${p.rank}"><b>${p.name}</b><span class="byMeta"><small>${p.alt.toLocaleString('en-US')} m</small>${gradeChip(p.grade)}</span>${s === 'soon' ? '<em>敬請期待</em>' : ''}${s === 'done' ? '<i class="byStamp">登頂</i>' + qsDots(byPlay(p.rank).id) : ''}</button>`;
       }).join('') + '</div>';
     }).join('');
     MO.stagger(body, '.byG, .byCell');
     $$('#albumBody [data-by]').forEach(el => el.onclick = () => { A.pop(); openBaiyue(+el.dataset.by); });
-    if ($('#byMap')) $('#byMap').onclick = () => { A.pop(); shareByMap(); };
+    if ($('#byShareMap')) $('#byShareMap').onclick = () => { A.pop(); shareByMap(); };
     if ($('#byCert')) $('#byCert').onclick = () => { A.pop(); openCert(); };
   }
   // 百岳地圖：台灣粗略海岸線（data.js SX.TW_COAST）上，登頂過的百岳蓋紅點、還沒的淡淡一點；完百了右下角蓋「完百」大章
@@ -2230,7 +2239,8 @@
         <div><span>官方分級</span><b>${gradeChip(p.grade)}</b></div>
         <p>${p.grade} 級：${G.text}。${G.need ? `要先登頂 ${SX.GRADE_NEED_N} 座 ${G.need} 級以上的百岳才能申請。` : '不用先有百岳經驗。'}</p>
         <div><span>山群</span><b>${p.group}</b></div>
-        <div><span>狀態</span><b>${state}</b></div></div>
+        <div><span>狀態</span><b>${state}</b></div>
+        ${m ? `<div><span>四季登頂</span><b class="qsRow">${SX.QSEASONS.map(q => `<i class="${SV.qs && SV.qs[m.id] && SV.qs[m.id][q.id] ? 'on' : ''}">${q.name}</i>`).join('')}</b></div>` : ''}</div>
       <div class="mBtns" style="margin-top:12px">${m ? '<button class="cbtn" id="byMap">到地圖看看</button>' : ''}</div>`);
     $('#byOk').onclick = () => { A.pop(); closeModal(); };
     if (m) $('#byMap').onclick = () => { A.pop(); closeModal(); go('map', () => { try { WM.focus(SX.groupOf(m.id)); } catch(e){} showRoute(m.id); }); };
@@ -2265,7 +2275,8 @@
       case 'stamps': return SX.MOUNTAINS.filter(m => SV.stamps[m.id]).length;
       case 'groupPeaks': return SX.peaksOf(b.group).filter(m => SV.done[m.id]).length;   // 山群徽章：這個山群登頂過幾座
       case 'lifeMates': return SX.lifeMates();   // 一輩子的山友：好感 Lv10 的好友有幾位（好感在伺服器，social.js 拿好友清單時算）
-      case 'baiyue': return SX.MOUNTAINS.filter(m => m.by && SV.done[m.id]).length;   // 完百之路：登頂過幾座不同的百岳
+      case 'baiyue': return SX.MOUNTAINS.filter(m => m.by && SV.done[m.id]).length;
+      case 'fourSeasons': return SX.MOUNTAINS.filter(m => qsCount(m.id) === SX.QSEASONS.length).length;   // 完百之路：登頂過幾座不同的百岳
     }
     return 0;
   }
