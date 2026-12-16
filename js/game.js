@@ -1144,6 +1144,20 @@
     if (mt && tr.name.includes('紀念章')) SV.stats.magpie[mt] = 1;
     save();
   }
+  // 重複的寶物（data.js SX.TRADE）：一定留一件。多的可以換山幣，或湊 SWAP 件換一件還沒有的同稀有度寶物（季節限定的不換）
+  const swapPool = tr => SX.TREASURES.filter(x => x.rarity === tr.rarity && !x.season && !(SV.bag[x.id] > 0));
+  function tradeHtml(tr){
+    const n = SV.bag[tr.id] || 0; if (n < 2) return '';
+    const sell = SX.gearOn ? `<button class="cbtn sm" id="tdSell">換山幣 +${SX.TRADE.SELL[tr.rarity] || 0}</button>` : '';
+    const swap = n - 1 >= SX.TRADE.SWAP && swapPool(tr).length ? `<button class="cbtn sm go" id="tdSwap">${SX.TRADE.SWAP} 件換 1 件新的${tr.rarity}寶物</button>` : '';
+    return `<div class="tdRow"><small>多出來的 ${n - 1} 件可以：</small>${sell}${swap}${swap || n - 1 >= SX.TRADE.SWAP ? '' : `<small>湊到多 ${SX.TRADE.SWAP} 件可以換一件新的</small>`}</div>`;
+  }
+  function tradeBind(tr, again, bagScroll){
+    const s = $('#tdSell'), w = $('#tdSwap');
+    if (s) s.onclick = () => { if (!(SV.bag[tr.id] > 1)) return; A.pop(); SV.bag[tr.id]--; SV.coin = (SV.coin || 0) + (SX.TRADE.SELL[tr.rarity] || 0); save(); toast(`換到 ${SX.TRADE.SELL[tr.rarity]} ${SX.COIN.NAME}`); again(); };
+    if (w) w.onclick = () => { const L = swapPool(tr); if (!(SV.bag[tr.id] - 1 >= SX.TRADE.SWAP) || !L.length) return;
+      SV.bag[tr.id] -= SX.TRADE.SWAP; const nt = L[Math.floor(Math.random() * L.length)]; putInBag(nt, null); checkBadges(); showTreasure(nt, { label:'收進背包', after:null }); const b = $('#trOk'); if (b) b.onclick = () => { A.pop(); closeModal(); checkQuests(); openBag(bagScroll); }; };
+  }
   // 寶物卡（寶物已經在背包裡了，這裡只負責給玩家看）
   function showTreasure(tr, after){
     A.sparkle(); if (tr.rarity === '傳說') A.chime();
@@ -1550,6 +1564,7 @@
         <p class="tzTags"><span class="chip" style="background:${RAR_COL[tr.rarity] || '#fff'}">${tr.rarity}</span><span class="chip">× ${SV.bag[tr.id]}</span>${tr.season ? `<span class="chip" style="background:#ffd9e4">季節限定・${SX.SEASON[tr.season].name}</span>` : ''}${many ? `<small>${i + 1} / ${owned.length}</small>` : ''}</p>
         <p class="tzDesc">${tr.desc}</p>
         ${log && log.first ? `<p class="tzFirst">第一次拿到：${log.first}${mt ? `・${mt.name}` : ''}</p>` : ''}
+        ${tradeHtml(tr)}
         <div class="mBtns tzBtns">${many ? '<button class="cbtn tzArr" id="tzPrev" aria-label="上一件">‹</button>' : ''}${many ? '<button class="cbtn tzArr" id="tzNext" aria-label="下一件">›</button>' : ''}</div>`);
       const wrap = $('#tzWrap'), stage = $('#tzStage');
       const step = d => { A.pop(); i = (i + d + owned.length) % owned.length; show(d); };
@@ -1573,6 +1588,7 @@
       wrap.onpointerleave = () => { if (!p0) untilt(); };
       if (many) { $('#tzPrev').onclick = () => step(-1); $('#tzNext').onclick = () => step(1); }
       $('#tzBack').onclick = () => { A.pop(); const f = $('#mCard .tzFrame'); openBag(bagScroll, { id:owned[i].id, rect:f && f.getBoundingClientRect() }); };
+      tradeBind(owned[i], () => treasureCard(owned[i].id, bagScroll), bagScroll);
     };
     show(0);
     if (fromRect) { MO.flip($('#mCard .tzFrame'), fromRect); MO.fadeIn($$('#mCard h3, #mCard .tzTags, #mCard .tzDesc, #mCard .tzFirst, #mCard .tzBtns')); }

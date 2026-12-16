@@ -621,6 +621,8 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .tzTags small{font-size:12px;opacity:.7}
 .tzDesc{text-align:center;font-size:15px;line-height:1.6;padding:0 6px}
 .tzFirst{text-align:center;font-size:13px;margin-top:8px;opacity:.75}
+.tdRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:10px 0 0}
+.tdRow small{width:100%;text-align:center;font-size:13px;opacity:.8}
 .tzBtns{margin-top:14px;align-items:stretch;justify-content:space-between}
 .tzBtns .tzArr{flex:none}   /* 左右箭頭固定寬，不跟「回背包」平分（平分會把「回背包」擠到被切掉） */
 .tzArr{width:48px;padding:6px 0;font-size:24px;line-height:1}
