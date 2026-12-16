@@ -105,7 +105,7 @@
   }
   A.on = SV.set.sound; A.vol = SV.set.vol;
 
-  const newProg = () => ({ dist:0, stam:100, temp:100, sleep:false, rest:false, last:Date.now(), ms:0, fast:false, fin:false, got:{}, stopAt:null, restType:'bench', encT:200 + Math.random() * 160, away:null, seg:null, nightSec:0, camp:false, campAt:null, glog:null });   // seg：這次的小目標 { m 在哪, name }
+  const newProg = () => ({ dist:0, stam:100, temp:100, sleep:false, rest:false, last:Date.now(), ms:0, fast:false, fin:false, got:{}, stopAt:null, restType:'bench', encT:200 + Math.random() * 160, away:null, seg:null, nightSec:0, camp:false, campAt:null, glog:null, t0:Date.now(), encN:0 });   // seg：這次的小目標 { m 在哪, name }
   const P = id => { const p = SV.prog[id] || (SV.prog[id] = newProg()), d = newProg(); for (const k in d) if (p[k] === undefined) p[k] = d[k]; if (!p.got || typeof p.got !== 'object') p.got = {}; ['dist','stam','temp','ms','last','encT'].forEach(k => { if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = d[k]; }); return p; };
   // 一次只能爬一座山（跟真實一樣）：onTrail＝正在爬、還沒登頂的那座；舊存檔裡同時爬到一半的別座山只留目前這座
   // 好友跟隨的那一趟（q.team）從隊長出發那一刻就算在路上（還沒打開遊戲、一步都還沒補走也是）
@@ -771,7 +771,7 @@
       for (let i = 0; i < n; i++) {
         const ts = a.t0 + Math.random() * (a.t1 - a.t0), f = (a.from + Math.random() * (a.to - a.from)) / m.dist;
         const e = pickEncounterAt(m.id, f, calcWx(m.id, ts, f), a.enc, new Date(ts), true);   // 季節、時段、天氣照「當時」和那時走到的位置算
-        if (e) { a.enc.push(e.id); noteEncounterSeen(e.id); }
+        if (e) { a.enc.push(e.id); noteEncounterSeen(e.id); p.encN = (p.encN || 0) + 1; }
       }
     }
     a.marks.filter(k => !a.shot.includes(k)).slice(-AWAY_SHOTS).forEach(k => { const n = SV.photos.length; takePhoto(k, true); a.shot.push(k); if (SV.photos.length > n) a.pics = (a.pics || 0) + 1; });
@@ -1760,8 +1760,12 @@
     const tq = st.team ? followDone(st.team) : null;   // 好友跟隨：這一趟登頂了，分到全隊寶物裡我的那幾件、告訴伺服器
     st.seg = null;   // 小目標是山頂時，登頂卡片就是它的獎勵
     save(); A.yay();
-    const m = M;
+    const m = M, rec = topRecord(m, st, wx);
     setTimeout(() => {
+      if (M !== m) return;
+      if (SX.TOPVIEW.on[m.id]) topView(m, card); else card();
+    }, 1400);
+    function card(){
       if (M !== m) return;
       const img = SC.snapshot();
       if (img) { SV.photos.push({ id:M.id, m:M.dist, alt:M.alt, img, cap:`${M.name}・登頂`, wx:wxText(wx) || '晴', date:today() }); imgDirty = true; save(); }
@@ -1775,6 +1779,7 @@
       const nx = recommendNext(), nxt = nx && nx.id !== M.id ? nx : null;   // 登頂後推薦下一座
       modal(`${SX.art.img(groupArt('summit_', M.id), '', 'artImg summitArt')}<h3>抵達終點！</h3>
         <div class="summitBig"><b>${M.name} ${M.alt.toLocaleString('en-US')} m</b>${M.end}</div>
+        ${rec}
         ${img ? `<div class="pol"${photoAttrs(SV.photos[SV.photos.length - (duoImg ? 2 : 1)])}><img src="${img}"><p>${M.name}・登頂紀念</p></div>` : ''}
         ${duoImg ? `<div class="pol"${photoAttrs(SV.photos[SV.photos.length - 1])}><img src="${duoImg}"><p>和${escH(duoF.name)}的合照</p></div>` : ''}
         ${carved.length ? `<p class="summitBig carved">山頂的石頭上刻著：${escH(me)} ＆ ${carved.map(escH).join(' ＆ ')}</p>` : ''}
@@ -1796,7 +1801,42 @@
       // 留在山頂：收起卡片、留在登山畫面看風景（這趟一樣算完成；想走了用底部「地圖」）
       if ($('#aStay')) $('#aStay').onclick = () => { A.pop(); closeModal(); if (SV.cur === m.id) SV.cur = null; save(); unpark(); };
       checkQuests();
-    }, 1400);
+    }
+  }
+  // 登頂紀錄卡：這趟花多久、爬升、天氣、遇到幾次奇遇、這座山的一句話（舊存檔沒有出發時間就不寫花多久）
+  function topRecord(m, p, w){
+    const min = p.t0 ? Math.max(1, Math.round((Date.now() - p.t0) / 60000)) : 0, d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), mm = min % 60;
+    const dur = min ? (d ? d + ' 天 ' : '') + (h ? h + ' 小時 ' : '') + (d ? '' : mm + ' 分') : '';
+    const rows = [dur && ['花了', dur.trim()], ['爬升', Math.round(m.alt - altAt(m, 0)).toLocaleString('en-US') + ' 公尺'], ['天氣', wxText(w)], ['奇遇', (p.encN || 0) + ' 次']].filter(Boolean);
+    const line = SX.TOPLINE[m.id];
+    return `<div class="topRec"><h4>登頂紀錄</h4><dl>${rows.map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl>${line ? `<p>${line}</p>` : ''}</div>`;
+  }
+  // 山頂時刻：登頂後先換成第一人稱看出去（登頂插圖放大成整個畫面）。不動手時鏡頭自己慢慢左右看；手指拖就是轉頭；可以拍一張；看夠了再出登頂卡片
+  function topView(m, done){
+    const u = SX.art.url(groupArt('summit_', m.id)); if (!u) { done(); return; }
+    paused = true;
+    const el = document.createElement('div'); el.id = 'topView'; el.className = 'tv-' + wx.time + ' tv-' + wx.kind;
+    el.innerHTML = `<img alt="" draggable="false" src="${u}"><i></i><p><b>${m.name}</b>${m.alt.toLocaleString('en-US')} m</p><div><button class="cbtn" id="tvShot">拍一張</button><button class="cbtn go" id="tvDone">看夠了</button></div>`;
+    $('#app').appendChild(el);
+    const im = el.querySelector('img'); let f = 0.5, drag = null, shots = 0;
+    const span = () => Math.max(0, im.offsetWidth - el.clientWidth);
+    const place = () => { im.style.transform = `translateX(${-f * span()}px)`; };
+    let stop = MO.drift(SX.TOPVIEW.PAN_SEC, v => { f = v; place(); });
+    im.onload = place; MO.veil(el, true);
+    el.onpointerdown = e => { if (e.target.closest('button')) return; stop(); drag = { x:e.clientX, f }; el.setPointerCapture(e.pointerId); };
+    el.onpointermove = e => { if (drag && span()) { f = clamp(drag.f - (e.clientX - drag.x) / span(), 0, 1); place(); } };
+    el.onpointerup = el.onpointercancel = () => { drag = null; };
+    el.querySelector('#tvShot').onclick = () => {
+      // 拍下現在看到的這一塊（比例跟拍立得相框一樣）
+      const ih = im.naturalHeight, iw = im.naturalWidth, k = ih / im.offsetHeight, cw0 = Math.min(iw, ih * SC.PHOTO_AR), cx = clamp((f * span() + el.clientWidth / 2) * k, cw0 / 2, iw - cw0 / 2);
+      const c = document.createElement('canvas'); c.width = 600; c.height = Math.round(600 / SC.PHOTO_AR);
+      c.getContext('2d').drawImage(im, cx - cw0 / 2, (ih - cw0 / SC.PHOTO_AR) / 2, cw0, cw0 / SC.PHOTO_AR, 0, 0, c.width, c.height);
+      let img = ''; try { img = c.toDataURL('image/jpeg', 0.85); } catch(e){ console.error('topView', e); }
+      if (!img) return;
+      SV.photos.push({ id:m.id, m:m.dist, alt:m.alt, img, cap:`${m.name}・山頂看出去`, wx:wxText(wx) || '晴', date:today() }); if (SV.photos.length > 60) SV.photos.shift(); imgDirty = true; save();
+      A.pop(); MO.flash(el); toast(++shots > 1 ? '又拍了一張，收進相簿了' : '拍好了，收進相簿了');
+    };
+    el.querySelector('#tvDone').onclick = () => { stop(); MO.veil(el, false).then(() => { el.remove(); done(); }); };
   }
 
   // ───────── 好友跟隨（隊伍）─────────
@@ -2191,7 +2231,7 @@
   // 遇到奇遇時記進圖鑑（記錄方式只在 noteEncounterSeen 一個地方；第一次遇到才跳提示）
   function noteEnc(e){
     const first = !SV.encSeen[e.id];
-    noteEncounterSeen(e.id);
+    noteEncounterSeen(e.id); if (st) st.encN = (st.encN || 0) + 1;
     if (first) toast(e.rare ? '難得的奇遇，記進奇遇圖鑑了！' : '奇遇圖鑑多了一頁');
   }
   // 徽章數值：每個 stat 都要在這裡算（tools/check.js 會檢查 data.js 的 SX.BADGES 用到的 stat 這裡都有）

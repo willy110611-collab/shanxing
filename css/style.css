@@ -985,3 +985,23 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .summitBig>img{height:1.15em;width:auto;vertical-align:-3px;margin-right:4px}   /* 登頂卡片「山幣 +N」的小錢幣 */
 #scrClimb #restSheet #rsDown{position:absolute;right:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時想下山：木牌右上角，按兩次 */
 #restSheet h4{padding:0 64px}   /* 右上角留給「下山」 */
+
+/* ───────── 山頂時刻：登頂後第一人稱看出去（登頂插圖放大成整個畫面，可以左右轉頭） ───────── */
+#topView{position:absolute;inset:0;z-index:60;overflow:hidden;background:#1d2433;opacity:0;touch-action:none;cursor:grab}
+#topView>img{position:absolute;left:0;top:0;height:100%;width:auto;max-width:none;will-change:transform;pointer-events:none}
+#topView>i{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(20,26,40,.28),transparent 22%,transparent 70%,rgba(20,26,40,.45))}
+#topView.tv-night>i{background:linear-gradient(rgba(8,14,44,.78),rgba(14,22,60,.62));mix-blend-mode:multiply}
+#topView.tv-dusk>i{background:linear-gradient(rgba(190,80,40,.3),rgba(60,30,60,.4));mix-blend-mode:multiply}
+#topView.tv-fog>i,#topView.tv-rain>i,#topView.tv-snow>i{background:linear-gradient(rgba(226,232,238,.72),rgba(226,232,238,.5))}
+#topView>p{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 64px);margin:0;text-align:center;color:#fff7e4;text-shadow:var(--txo);font-size:15px;pointer-events:none}
+#topView>p>b{display:block;font-family:var(--fontT,inherit);font-size:26px;letter-spacing:.08em}
+#topView>div{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);display:flex;justify-content:center;gap:14px}
+#topView>div .cbtn{white-space:nowrap;min-width:112px}
+.mFlash{position:absolute;inset:0;background:#fff;pointer-events:none;opacity:0}
+/* 登頂紀錄卡（抵達終點視窗裡） */
+.topRec{margin:10px 0;padding:10px 12px;border:2px dashed var(--ink2);border-radius:12px;background:rgba(255,250,232,.7);text-align:left}
+.topRec h4{margin:0 0 6px;font-size:16px;text-align:center}
+.topRec dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.topRec dl>div{display:flex;justify-content:space-between;gap:6px;font-size:14px;white-space:nowrap}
+.topRec dt{color:var(--ink2)}.topRec dd{margin:0;font-weight:bold}
+.topRec p{margin:8px 0 0;font-size:14px;line-height:1.5;text-align:center}

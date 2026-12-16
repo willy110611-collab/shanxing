@@ -5167,6 +5167,7 @@ S.nearby = function(){
 S.charPos = function(){ return { x:hero.sx, y:hero.top }; };
 // 拍立得的比例（寬 / 高）：要跟 css 的 .pol img aspect-ratio 一樣（check 會檢查）
 const PHOTO_AR = 36 / 26;
+S.PHOTO_AR = PHOTO_AR;   // 山頂時刻拍的照片用同一個比例（game.js topView）
 // 構圖：lens 鏡頭焦距倍數（小於 1 是廣角，登山客變小、拍進更多風景）、zw 取景寬度（佔畫面寬的比例）、
 //       fx 登山客在照片左右的位置、fy 腳底在照片上下的位置（0 頂、1 底）
 const PHOTO_COMPS = [
