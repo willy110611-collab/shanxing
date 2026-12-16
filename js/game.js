@@ -2067,6 +2067,7 @@
     if (albumTab === 'badges') return renderBadges(body);
     if (albumTab === 'enc') return renderEncLog(body);
     if (albumTab === 'baiyue') return renderBaiyue(body);
+    if (albumTab === 'hut') return renderHut(body);
     if (albumTab === 'photos') {
       if (!SV.photos.length) { body.innerHTML = '<div class="empty">還沒有照片。<br>每走 500 公尺自動拍一張拍立得，<br>在長椅和觀景台也能自己拍。</div>'; return; }
       const nLike = SV.photos.filter(p => SV.likes[photoKey(p)]).length;
@@ -2182,6 +2183,28 @@
   const qsDots = id => `<span class="qsDots">${SX.QSEASONS.map(q => `<i class="${SV.qs && SV.qs[id] && SV.qs[id][q.id] ? 'on' : ''}"></i>`).join('')}</span>`;
   // 舊存檔：以前登頂過的山，照集印帳的日期補上那一季（日期寫法有 2026-12-16 和 2026/12/16 兩種）
   if (!SV.qs) { SV.qs = {}; for (const id in SV.stamps) { const mm = /^\d{4}\D(\d{1,2})\D/.exec(SV.stamps[id] || ''); if (mm && SX.M[id]) SV.qs[id] = { [SX.qseasonOfMonth(+mm[1])]:SV.stamps[id] }; } }
+  // 我的山屋（data.js SX.HUT）：牆上的展示格擺自己的寶物；SV.hut = { n:幾格, s:[寶物 id 或 null] }。花山幣可以多開格子
+  const hutSave = () => { SV.hut = SV.hut || { n:SX.HUT.BASE, s:[] }; return SV.hut; };
+  function renderHut(body){
+    const H = hutSave(), more = H.n < SX.HUT.MAX, coin = Math.floor(SV.coin || 0);
+    body.innerHTML = '<div class="colHead">我的山屋・點格子擺上寶物</div><div class="hutWall">' + Array.from({ length:H.n }, (_, i) => {
+      const t = H.s[i] && SX.TREASURES.find(x => x.id === H.s[i] && SV.bag[x.id] > 0);
+      return '<button class="hutSlot' + (t ? ' on' : '') + '" data-hs="' + i + '">' + (t ? trSvg(t) + '<small>' + t.name + '</small>' : '<i>＋</i>') + '</button>';
+    }).join('') + '</div>'
+      + (more ? '<div class="hutMore"><button class="cbtn sm' + (coin >= SX.HUT.PRICE ? ' go' : '') + '" id="hutAdd"' + (coin >= SX.HUT.PRICE ? '' : ' disabled') + '>多開 ' + SX.HUT.ADD + ' 格（' + SX.HUT.PRICE.toLocaleString('en-US') + ' ' + SX.COIN.NAME + '）</button><small>現在有 ' + coin.toLocaleString('en-US') + ' ' + SX.COIN.NAME + '</small></div>' : '<div class="hutMore"><small>山屋的牆已經全部打開了</small></div>');
+    MO.stagger(body, '.hutSlot');
+    $$('#albumBody [data-hs]').forEach(el => el.onclick = () => { A.pop(); hutPick(+el.dataset.hs); });
+    if ($('#hutAdd')) $('#hutAdd').onclick = () => { if ((SV.coin || 0) < SX.HUT.PRICE || H.n >= SX.HUT.MAX) return; A.pop(); SV.coin -= SX.HUT.PRICE; H.n = Math.min(SX.HUT.MAX, H.n + SX.HUT.ADD); save(); renderHut(body); };
+  }
+  function hutPick(i){
+    const H = hutSave(), own = SX.TREASURES.filter(x => SV.bag[x.id] > 0);
+    modal('<button class="cbtn sm mBack" id="hpX">← 返回</button><h3>擺哪一件？</h3>' + (own.length ? '<div class="bag">' + own.map(x => '<button class="slot' + (x.rarity !== '普通' ? ' rare' : '') + ' ' + (RAR_CLS[x.rarity] || '') + '" data-hp="' + x.id + '" style="' + (RAR_BG[x.rarity] || '') + '">' + trSvg(x) + '</button>').join('') + '</div>' : '<p class="summitBig">背包裡還沒有寶物，爬山時撿到就能擺上來。</p>')
+      + '<div class="mBtns">' + (H.s[i] ? '<button class="cbtn" id="hpClear">拿下來</button>' : '') + '</div>');
+    const back = () => { closeModal(); renderHut($('#albumBody')); };
+    $('#hpX').onclick = () => { A.pop(); back(); };
+    if ($('#hpClear')) $('#hpClear').onclick = () => { A.pop(); H.s[i] = null; save(); back(); };
+    $$('#mCard [data-hp]').forEach(el => el.onclick = () => { A.pop(); H.s[i] = el.dataset.hp; save(); back(); });
+  }
   function renderBaiyue(body){
     const isDone = r => { const m = byPlay(r); return !!(m && SV.done[m.id]); };
     const n = SX.BAIYUE.filter(p => isDone(p.rank)).length;

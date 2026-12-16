@@ -630,6 +630,10 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .certSeal{position:absolute;right:12px;top:12px;width:64px;height:64px;line-height:64px;border:3px solid #c0392b;border-radius:50%;color:#c0392b;font-style:normal;font-size:20px;transform:rotate(-12deg)}
 .qsDots{position:absolute;left:6px;bottom:5px;display:flex;gap:3px}.qsDots i{width:6px;height:6px;border-radius:50%;background:rgba(90,70,50,.2)}.qsDots i.on{background:#c0392b}
 .qsRow{display:flex;gap:6px}.qsRow i{font-style:normal;width:26px;height:26px;line-height:24px;text-align:center;border:2px solid rgba(90,70,50,.3);border-radius:50%;color:rgba(90,70,50,.4);font-size:14px}.qsRow i.on{border-color:#c0392b;color:#c0392b}
+.hutWall{box-sizing:border-box;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border-radius:10px;background:repeating-linear-gradient(90deg,#9a6a3e 0 46px,#8a5c33 46px 48px);box-shadow:inset 0 0 0 4px #6e4826}
+.hutSlot{min-width:0;box-sizing:border-box;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:3px solid #5a3a1e;border-radius:6px;background:#f4ead4;font:inherit;color:#5a4030;padding:4px}
+.hutSlot i{font-style:normal;font-size:26px;opacity:.35}.hutSlot small{font-size:11px;line-height:1.2;text-align:center}.hutSlot .artImg,.hutSlot svg{width:70%;height:auto}
+.hutMore{display:flex;flex-direction:column;align-items:center;gap:4px;margin:12px 0}.hutMore small{font-size:13px;opacity:.8}
 .tzBtns{margin-top:14px;align-items:stretch;justify-content:space-between}
 .tzBtns .tzArr{flex:none}   /* 左右箭頭固定寬，不跟「回背包」平分（平分會把「回背包」擠到被切掉） */
 .tzArr{width:48px;padding:6px 0;font-size:24px;line-height:1}
@@ -652,7 +656,7 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .awayParcel b{font-size:18px;color:#c0602a}
 @keyframes awWiggle{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(-8deg)}84%{transform:rotate(7deg)}92%{transform:rotate(-4deg)}}
 /* ───── 相簿第二排分頁、徽章、奇遇圖鑑 ───── */
-.tabs.tabsGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}   /* 相簿 6 個分頁：一排 3 個、兩排，375 寬也不會擠成兩行字 */
+.tabs.tabsGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}   /* 相簿 7 個分頁：一排 4 個、兩排（2026-12-16 加山屋），375 寬也不會擠成兩行字 */
 .tabsGrid .tab{white-space:nowrap;min-width:0}
 @media (max-width:389px){.tabsGrid .tab{font-size:14px}}
 .colHead{margin:4px 0 10px;text-align:center;font-size:15px;color:#fff7e4;text-shadow:var(--txo)}

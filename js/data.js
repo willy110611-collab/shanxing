@@ -1615,6 +1615,8 @@ SX.TW_COAST = [[121.54,25.30],[121.74,25.15],[122.0,25.01],[121.85,24.85],[121.8
 // 四季登頂（2026-12-16 主人照兩年模擬推薦：完百以後的第二輪）：每座山在春夏秋冬各登頂一次，百岳帳那座山蓋上季節章
 SX.QSEASONS = [{ id:'spring', name:'春', mon:[3, 4, 5] }, { id:'summer', name:'夏', mon:[6, 7, 8] }, { id:'autumn', name:'秋', mon:[9, 10, 11] }, { id:'winter', name:'冬', mon:[12, 1, 2] }];
 SX.qseasonOfMonth = mon => SX.QSEASONS.find(q => q.mon.includes(mon)).id;
+// 我的山屋（相簿「山屋」分頁，2026-12-16 主人照兩年模擬推薦：收集要有地方擺、山幣要有地方花）：牆上的展示格一開始 BASE 格，每次花 PRICE 山幣多 ADD 格，最多 MAX 格
+SX.HUT = { BASE:6, ADD:3, MAX:15, PRICE:1500 };
 SX.TRADE = { SELL:{ '普通':15, '稀有':50, '傳說':200 }, SWAP:3 };
 SX.COIN = { NAME:'山幣', PER_KM:10, SUMMIT_PER_DIFF:30, DAILY:20, SIGNIN:20 };   // 怎麼賺山幣：每公里、登頂 × 難度、每日任務每個、簽到
 // RAIN_SLOW 雨天沒雨衣慢多少；REPAIR_RATE 修滿＝原價的幾成；HUT_MUL 在山屋修理打幾折（2026-12-03 主人決定：隨時能修、山屋八折）；FIRST_REPAIR 每天第一次修理打幾折；SELL_RATE 賣回幾成；BUY_CONFIRM 多少山幣以上的裝備，買要按兩次確認；
