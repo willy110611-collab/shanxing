@@ -1148,7 +1148,7 @@
   const swapPool = tr => SX.TREASURES.filter(x => x.rarity === tr.rarity && !x.season && !(SV.bag[x.id] > 0));
   function tradeHtml(tr){
     const n = SV.bag[tr.id] || 0; if (n < 2) return '';
-    const sell = SX.gearOn ? `<button class="cbtn sm" id="tdSell">換山幣 +${SX.TRADE.SELL[tr.rarity] || 0}</button>` : '';
+    const sell = SX.gearOn && SX.TRADE.SELL[tr.rarity] ? `<button class="cbtn sm" id="tdSell">換山幣 +${SX.TRADE.SELL[tr.rarity] || 0}</button>` : '';
     const swap = n - 1 >= SX.TRADE.SWAP && swapPool(tr).length ? `<button class="cbtn sm go" id="tdSwap">${SX.TRADE.SWAP} 件換 1 件新的${tr.rarity}寶物</button>` : '';
     return `<div class="tdRow"><small>多出來的 ${n - 1} 件可以：</small>${sell}${swap}${swap || n - 1 >= SX.TRADE.SWAP ? '' : `<small>湊到多 ${SX.TRADE.SWAP} 件可以換一件新的</small>`}</div>`;
   }
