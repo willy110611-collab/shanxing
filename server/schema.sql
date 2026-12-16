@@ -13,7 +13,9 @@ CREATE TABLE IF NOT EXISTS players (
   banned INTEGER DEFAULT 0,
   login TEXT,                          -- 換手機用的登入名（設密碼時才有；不分大小寫、不重複）
   pw_hash TEXT, pw_salt TEXT, pw_iter INTEGER,  -- 密碼的 PBKDF2-SHA256 雜湊、隨機鹽、次數（不存密碼本身）
-  unlocks TEXT                         -- 能爬的山 { 山 id: 關著遊戲自己走上去要幾分鐘 }（好友跟隨選山取交集用）
+  unlocks TEXT,                        -- 能爬的山 { 山 id: 關著遊戲自己走上去要幾分鐘 }（好友跟隨選山取交集用）
+  enc INTEGER DEFAULT 0,               -- 奇遇總次數（全服排行）
+  sm_wk INTEGER DEFAULT 0, sm_base INTEGER DEFAULT 0  -- 本週登頂的起點（隊伍每週目標 = summits - sm_base）
 );
 CREATE UNIQUE INDEX IF NOT EXISTS players_login ON players (login);
 -- 用登入名＋密碼登入的手機：每支手機自己的登入碼雜湊
@@ -85,6 +87,7 @@ CREATE TABLE IF NOT EXISTS affinity (
   tops INTEGER NOT NULL DEFAULT 0,                -- 一起登頂幾次
   day TEXT NOT NULL DEFAULT '',                   -- 下面幾個「今天」的數字是哪一天（台灣日期）
   d_walk INTEGER NOT NULL DEFAULT 0, d_like INTEGER NOT NULL DEFAULT 0, d_top INTEGER NOT NULL DEFAULT 0, d_tot INTEGER NOT NULL DEFAULT 0,
+  lv10 TEXT,                                      -- 到 Lv10 那天（台灣日期）
   PRIMARY KEY (lo, hi), CHECK (lo < hi)
 );
 -- 一起登頂：同一對、同一天、同一座山一列；兩人都回報登頂了才加分（granted 只會從 0 變 1 一次）
@@ -119,3 +122,21 @@ CREATE INDEX IF NOT EXISTS team_runs_player ON team_runs (player);
 CREATE INDEX IF NOT EXISTS team_runs_open ON team_runs (summited, eta);
 -- 維修模式（migrate8）：只有一列，start 幾點開始、eta 預計幾點好；沒有這一列＝沒有維修
 CREATE TABLE IF NOT EXISTS maint (id INTEGER PRIMARY KEY CHECK (id = 1), start INTEGER NOT NULL, eta INTEGER NOT NULL);
+-- 實景照片（migrate11）：看過、喜歡、開拓者
+CREATE TABLE IF NOT EXISTS photo_views (photo TEXT NOT NULL, player TEXT NOT NULL, week TEXT NOT NULL, PRIMARY KEY (photo, player, week));
+CREATE TABLE IF NOT EXISTS photo_likes (photo TEXT NOT NULL, player TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (photo, player));
+CREATE TABLE IF NOT EXISTS pioneers (mountain TEXT NOT NULL, slot INTEGER NOT NULL, season TEXT NOT NULL, player TEXT NOT NULL, photo TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (mountain, slot, season));
+CREATE INDEX IF NOT EXISTS pioneers_player ON pioneers (player);
+-- 社交四項（migrate10）：送禮、全服排行、隊伍每週目標、好感 Lv10 的紀念日和合照相簿
+-- 好友送禮：kind＝supply 小補給／card 明信片／treasure 寶物；item＝寶物 id；img、cap＝明信片的圖和說明（收下後清掉圖）
+CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, frm TEXT NOT NULL, dst TEXT NOT NULL, kind TEXT NOT NULL, item TEXT, img TEXT, cap TEXT, day TEXT NOT NULL, at INTEGER NOT NULL, taken INTEGER NOT NULL DEFAULT 0);
+-- 小補給和明信片：每人每天對同一位好友只能送一樣（兩支手機同時送也擋得住）
+CREATE UNIQUE INDEX IF NOT EXISTS gifts_daily ON gifts (frm, dst, day) WHERE kind != 'treasure';
+CREATE INDEX IF NOT EXISTS gifts_dst ON gifts (dst, taken);
+CREATE INDEX IF NOT EXISTS gifts_frm ON gifts (frm, day);
+CREATE INDEX IF NOT EXISTS players_summits ON players (summits);
+CREATE INDEX IF NOT EXISTS players_enc ON players (enc);
+-- 隊伍每週目標：誰哪一週領過獎勵（一人一週一次）
+CREATE TABLE IF NOT EXISTS team_goal_claims (player TEXT NOT NULL, week INTEGER NOT NULL, team TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, week));
+-- 合照相簿：每一對好友每次一起登頂一列，一直留著（aff_tops 只留三天）
+CREATE TABLE IF NOT EXISTS aff_album (lo TEXT NOT NULL, hi TEXT NOT NULL, day TEXT NOT NULL, mountain TEXT NOT NULL, PRIMARY KEY (lo, hi, day, mountain));

@@ -72,13 +72,14 @@ const affPair = (a, b) => a < b ? [a, b] : [b, a];
 // 一位好友的好感（好友清單用）：r 是 LEFT JOIN affinity 的欄位（還沒有這列就是 0）
 function affPub(r, day){
   const pts = r.a_pts || 0, lv = affLv(pts);
-  return { pts, lv, next: lv < AFF.LV.length ? AFF.LV[lv] : null, km: Math.round(Math.min(r.a_mlo || 0, r.a_mhi || 0) / 10) / 100, tops: r.a_tops || 0, today: r.a_day === day ? r.a_dtot || 0 : 0 };
+  return { pts, lv, next: lv < AFF.LV.length ? AFF.LV[lv] : null, km: Math.round(Math.min(r.a_mlo || 0, r.a_mhi || 0) / 10) / 100, tops: r.a_tops || 0, today: r.a_day === day ? r.a_dtot || 0 : 0, lv10: r.a_lv10 || null, since: r.f_created || null };   // lv10、since：好感最高等級的紀念日（到 Lv10 那天、成為好友那天）
 }
-// 加好感：一句有條件的 UPDATE 做完（讀舊值、換日歸零、算這次能加幾點、夾在這種事件和整天的上限內、寫回），兩支手機同時送也不會超過上限
+// 加好感：一句有條件的 UPDATE 做完（讀舊值、換日歸零、算這次能加幾點、夾在這種事件和整天的上限內、寫回；第一次到最高等級（?12）記下那天 lv10，紀念日用），兩支手機同時送也不會超過上限
 // kind：walk（meters＝我這邊回報跟他一起走的公尺數；一起走的距離取兩人回報較小的那個，單方面亂報加不了分）／top／like
 const AFF_SQL = `UPDATE affinity SET pts = pts + c.g, day = ?3,
   d_walk = c.dw + CASE WHEN ?4 = 'walk' THEN c.g ELSE 0 END, d_like = c.dl + CASE WHEN ?4 = 'like' THEN c.g ELSE 0 END,
   d_top = c.dp + CASE WHEN ?4 = 'top' THEN c.g ELSE 0 END, d_tot = c.dt + c.g,
+  lv10 = CASE WHEN lv10 IS NULL AND pts + c.g >= ?12 THEN ?3 ELSE lv10 END,
   m_lo = c.mlo, m_hi = c.mhi, w_units = CASE WHEN ?4 = 'walk' THEN c.wu ELSE w_units END, tops = tops + CASE WHEN ?4 = 'top' THEN 1 ELSE 0 END
   FROM (SELECT x.*, MAX(0, MIN(x.raw, ?8 - x.used, ?9 - x.dt)) AS g FROM (SELECT
     CASE WHEN day = ?3 THEN d_walk ELSE 0 END AS dw, CASE WHEN day = ?3 THEN d_like ELSE 0 END AS dl,
@@ -94,7 +95,7 @@ async function affGain(env, me, mate, kind, day, meters = 0){
   const kindCap = kind === 'walk' ? AFF.WALK_CAP : kind === 'like' ? AFF.LIKE_CAP : AFF.DAY_CAP;
   // 只有好友才有這一列（第一次加分時才建）；不是好友就什麼都不做
   await env.DB.prepare('INSERT INTO affinity (lo, hi) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM friends WHERE a = ?1 AND b = ?2) ON CONFLICT(lo, hi) DO NOTHING').bind(lo, hi).run();
-  return env.DB.prepare(AFF_SQL).bind(lo, hi, day, kind, mine ? m : 0, mine ? 0 : m, fixed, kindCap, AFF.DAY_CAP, AFF.WALK_M, AFF.WALK_PTS).first();
+  return env.DB.prepare(AFF_SQL).bind(lo, hi, day, kind, mine ? m : 0, mine ? 0 : m, fixed, kindCap, AFF.DAY_CAP, AFF.WALK_M, AFF.WALK_PTS, AFF.LV[AFF.LV.length - 1]).first();
 }
 // 一起登頂：兩人各自回報；第二個人回報時（兩邊都登頂了）才加分，granted 從 0 變 1 只會成功一次，同一座山一天只加一次
 async function affTop(env, me, mate, mountain, day){
@@ -103,7 +104,10 @@ async function affTop(env, me, mate, mountain, day){
     .bind(lo, hi, day, mountain, mine ? 1 : 0, mine ? 0 : 1).first();
   if (!r || !r.by_lo || !r.by_hi || r.granted) return;
   const g = await env.DB.prepare('UPDATE aff_tops SET granted = 1 WHERE lo = ? AND hi = ? AND day = ? AND mountain = ? AND granted = 0').bind(lo, hi, day, mountain).run();
-  if (g.meta.changes) await affGain(env, me, mate, 'top', day);
+  if (g.meta.changes) {
+    await env.DB.prepare('INSERT OR IGNORE INTO aff_album (lo, hi, day, mountain) VALUES (?, ?, ?, ?)').bind(lo, hi, day, mountain).run();   // 合照相簿：一起登頂一張，一直留著
+    await affGain(env, me, mate, 'top', day);
+  }
 }
 // 同一隊：同一支隊伍、同一趟（同一座山）一起出發的兩個人（team_runs 有兩人的那一趟；離開隊伍後，之前一起走完的那幾趟照樣算）
 // 個人通知：往這位玩家的個人房間（u:玩家 id）送一句，他開著遊戲就馬上收到；沒開著就沒人收，不影響原本的流程
@@ -128,6 +132,45 @@ const TEAM = {
   UNLOCK_KEYS: 200, UNLOCK_MIN_MAX: 3 * 24 * 60,   // 能爬的山最多收幾座、自己走上去最多記幾分鐘
 };
 const teamLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('team:' + me.id, now(), TEAM.RL_WINDOW).first(); return !!r && r.n > TEAM.RL_MAX; };
+
+// ───────── 實景照片：看過、喜歡、開拓者 ─────────
+// 規則只寫在這裡；GET /api/photos/stats 會把 slot、seasons 回給遊戲端（拍立得牆「這裡還沒有○天的照片」照同一格、同一套季節算），遊戲端不另外寫
+// SLOT：開拓者的「這裡」＝步道每幾公尺一格；SEASONS：台灣的季節（照片沒有拍攝日期，用上傳日期的台灣月份）
+// SEEN_MAX：一次最多記幾張看過；SEEN_RL_*：每人多久內最多送幾次看過（擋亂送）；VIEWS_KEEP_DAYS：看過的紀錄留幾天
+const PHOTO = { SLOT: 100, SEASONS: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] }, SEEN_MAX: 30, SEEN_RL_WINDOW: 10 * 60 * 1000, SEEN_RL_MAX: 60, VIEWS_KEEP_DAYS: 35 };
+const twSeason = t => { const mo = new Date(t + 8 * 3600e3).getUTCMonth() + 1; return Object.keys(PHOTO.SEASONS).find(k => PHOTO.SEASONS[k].includes(mo)); };
+const twWeek = t => twDay(t - ((new Date(t + 8 * 3600e3).getUTCDay() + 6) % 7) * 864e5);   // 台灣時間那週的週一
+const seenLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('seen:' + me.id, now(), PHOTO.SEEN_RL_WINDOW).first(); return !!r && r.n > PHOTO.SEEN_RL_MAX; };
+// 開拓者：照片審核通過時，這座山這一格這一季還沒有人就給拍照的人（主鍵擋住第二位；之後照片收起、刪掉也不拿走）
+const pioneerStmt = (env, p) => env.DB.prepare('INSERT OR IGNORE INTO pioneers (mountain, slot, season, player, photo, at) VALUES (?, ?, ?, ?, ?, ?)').bind(p.mountain, Math.floor(p.m / PHOTO.SLOT), twSeason(p.created), p.owner, p.id, now());
+
+// ───────── 社交四項（migrate10）：好友送禮、隊伍每週目標、全服排行 ─────────
+// 規則（每天能送幾件、週目標每人幾次、排行列幾名）只寫在這裡，跟著資料回給遊戲端；收到時給多少山幣寫在 js/data.js 的 SX.SOCIAL（山幣是遊戲端的東西）
+// 送禮：小補給（supply）和明信片（card）每位好友每天選一樣（gifts_daily 唯一索引擋）；多出來的寶物（treasure）所有好友加起來每天 TREASURE_DAY 件
+// 收下：POST /api/gifts/ack 只回這次真的從「沒收」變「收了」的那幾件，遊戲端照這份給東西（兩支手機同時收也只給一次）
+const GIFT = {
+  TREASURE_DAY: 3,                      // 多出來的寶物每天最多送幾件（所有好友加起來）
+  IMG_MAX: 160 * 1024,                  // 明信片圖（遊戲端拍的拍立得，data:image 字串）最大幾個字
+  LIST: 20,                             // 一次最多回幾份還沒收的禮物
+  KEEP_DAYS: 30,                        // 送禮紀錄留幾天（收下後圖先清掉）
+  KINDS: ['supply', 'card', 'treasure'],
+  RL_WINDOW: 10 * 60 * 1000, RL_MAX: 40, // 每人 10 分鐘最多送 40 次
+};
+const GOAL = { PER: 3, MIN: 2 };          // 隊伍每週目標：每位隊員 PER 次登頂（目標＝PER×人數）；至少 MIN 人的隊伍才有目標
+const RANK = { TOP: 50, CACHE_MS: 10 * 60 * 1000, BY: { summits: 'summits', enc: 'enc' } };   // 全服排行：前幾名、多久重算一次、可以照哪一欄排
+const rankCache = {};                     // { 排哪一欄: { t, rows } }：同一台伺服器 10 分鐘內共用（不同台各算各的，最多差 10 分鐘）
+const TREASURE_ID = /^t_[a-z0-9_]{1,40}$/;
+const giftLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('gift:' + me.id, now(), GIFT.RL_WINDOW).first(); return !!r && r.n > GIFT.RL_MAX; };
+// 本週登頂次數（players 的 sm_wk 不是這週＝這週還沒回報過＝0）
+const weekTops = p => p.sm_wk === weekNo() ? Math.max(0, (p.summits || 0) - (p.sm_base || 0)) : 0;
+// 隊伍每週目標（隊伍畫面資料用）：目前隊員這週各自的登頂加起來
+async function teamGoal(env, team, me){
+  const mem = (await env.DB.prepare('SELECT p.id, p.summits, p.sm_wk, p.sm_base FROM team_members m JOIN players p ON p.id = m.player WHERE m.team = ?').bind(team).all()).results;
+  if (mem.length < GOAL.MIN) return null;
+  const wk = weekNo(), per = mem.map(p => ({ id: p.id, n: weekTops(p) }));
+  const claimed = !!await env.DB.prepare('SELECT 1 FROM team_goal_claims WHERE player = ? AND week = ?').bind(me, wk).first();
+  return { need: GOAL.PER * mem.length, have: per.reduce((a, x) => a + x.n, 0), per, week: wk, claimed };
+}
 // 遊戲端回報「我能爬哪幾座山」：{ 山 id: 關著遊戲自己從登山口走到山頂要幾分鐘 }（遊戲端照自己的解鎖規則和體能算；伺服器只收乾淨的數字）
 function cleanUnlocks(o){
   if (!o || typeof o !== 'object') return null;
@@ -203,6 +246,7 @@ async function teamPayload(env, me, t){
     members: mem.map(p => ({ id: p.id, name: p.name, mountain: p.mountain, dist: p.dist, gear: gearRead(p.gear), run: (cur && runs.find(r => r.trip === cur.trip && r.player === p.id)) || null })),
     trips: trips.map(x => ({ trip: x.trip, mountain: x.mountain, day: x.day, started: x.started, done: x.done, members: JSON.parse(x.members || '[]'), mine: runs.find(r => r.trip === x.trip && r.player === me.id) || null })),
     pick: tm.leader === me.id && (!cur || cur.done) ? teamPick(mem) : null,   // 隊長要選下一座山時才算
+    goal: await teamGoal(env, tm.id, me.id),   // 隊伍每週目標（人數不到 GOAL.MIN 是 null）
   }, invites, max: TEAM.MAX, now: t, handover };
 }
 
@@ -342,8 +386,9 @@ export default {
     }
     await env.DB.prepare('DELETE FROM push_queue WHERE created < ?').bind(now() - 3 * 864e5).run();
     await env.DB.prepare('DELETE FROM login_fails WHERE first < ?').bind(now() - LOGIN_WINDOW).run();   // 猜密碼紀錄過了時間就清掉
+    await env.DB.prepare('DELETE FROM gifts WHERE at < ?').bind(now() - GIFT.KEEP_DAYS * 864e5).run();   // 好友送禮：太久以前的紀錄（沒收的明信片圖也一起清掉）
     const old = twDay(now() - 3 * 864e5);   // 入園名額：三天前的紀錄用不到了
-    await env.DB.batch([env.DB.prepare('DELETE FROM quota_spots WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM quota_count WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM rate_limits WHERE first < ?').bind(now() - Math.max(QUOTA_RL_WINDOW, AFF.RL_WINDOW, TEAM.RL_WINDOW)), env.DB.prepare('DELETE FROM aff_tops WHERE day < ?').bind(old)]);   // 一起登頂的紀錄也只留三天
+    await env.DB.batch([env.DB.prepare('DELETE FROM quota_spots WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM quota_count WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM rate_limits WHERE first < ?').bind(now() - Math.max(QUOTA_RL_WINDOW, AFF.RL_WINDOW, TEAM.RL_WINDOW, PHOTO.SEEN_RL_WINDOW, GIFT.RL_WINDOW)), env.DB.prepare('DELETE FROM aff_tops WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM photo_views WHERE week < ?').bind(twDay(now() - PHOTO.VIEWS_KEEP_DAYS * 864e5))]);   // 一起登頂的紀錄也只留三天
     // 好友跟隨：關著遊戲的隊員預估時間到了就算登頂 → 全員登頂的隊伍通知隊長 → 隊長太久沒上線的交接；很久以前走完的那幾趟清掉
     const t = now();
     await env.DB.prepare('UPDATE team_runs SET summited = eta WHERE summited = 0 AND eta > 0 AND eta <= ?').bind(t).run();
@@ -430,7 +475,17 @@ export default {
           if (b.status === 'delete') { await env.DB.batch([env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(m[1]), env.DB.prepare('DELETE FROM photo_blobs WHERE id = ?').bind(m[1])]); return J(env, req, { ok: true }); }
           if (!['ok', 'hidden', 'pending'].includes(b.status)) return E(env, req, 'bad status');
           await env.DB.prepare('UPDATE photos SET status = ?, reports = CASE WHEN ? = \'ok\' THEN 0 ELSE reports END WHERE id = ?').bind(b.status, b.status, m[1]).run();
+          const ph = b.status === 'ok' && await env.DB.prepare('SELECT id, owner, mountain, m, created FROM photos WHERE id = ?').bind(m[1]).first();
+          if (ph) await pioneerStmt(env, ph).run();
           return J(env, req, { ok: true });
+        }
+        // 開拓者補算：已經通過的照片照上傳先後，每格每季給最早那位（已經有人的不動；跑幾次都一樣）
+        if (path === '/api/admin/pioneers/backfill' && M === 'POST') {
+          const r = await env.DB.prepare("SELECT id, owner, mountain, m, created FROM photos WHERE status = 'ok' ORDER BY created ASC").all();
+          const L = r.results.map(p => pioneerStmt(env, p));
+          let n = 0;
+          for (let i = 0; i < L.length; i += 50) for (const x of await env.DB.batch(L.slice(i, i + 50))) n += x.meta.changes;
+          return J(env, req, { ok: true, photos: L.length, added: n });
         }
         if ((m = path.match(/^\/api\/admin\/ban\/([0-9a-f]+)$/)) && M === 'POST') {
           await env.DB.prepare('UPDATE players SET banned = 1 WHERE id = ?').bind(m[1]).run();
@@ -520,9 +575,11 @@ export default {
         // 累積距離只會往上加（避免換手機、清存檔把排行洗掉）；換週時把本週起點設成上週結束時的累積值
         const walked = Math.max(me.walked || 0, Math.min(+b.walked || 0, 5e7)), summits = Math.max(me.summits || 0, Math.min(+b.summits || 0, 1e5));
         const wk = weekNo(), wkBase = me.wk === wk ? (me.wk_base || 0) : (me.walked || 0);
+        // 全服排行的奇遇總次數（只增不減，舊版遊戲端不帶就不變）；隊伍每週目標：換週時把本週登頂起點設成上週結束時的登頂次數；第一次回報（還沒有起點）從現在開始算，以前的登頂不算進這週
+        const enc = Math.max(me.enc || 0, Math.min(+b.enc || 0, 1e6)), smBase = me.sm_wk === wk ? (me.sm_base || 0) : me.sm_wk ? (me.summits || 0) : summits;
         // unlocks：我能爬的山（好友跟隨的隊長選山時取全隊交集），遊戲端有變才帶
-        await env.DB.prepare('UPDATE players SET name = ?, mountain = ?, dist = ?, pet = ?, seen = ?, walked = ?, summits = ?, wk = ?, wk_base = ?, unlocks = COALESCE(?, unlocks) WHERE id = ?')
-          .bind(name, b.mountain === undefined ? me.mountain : (b.mountain ? String(b.mountain).slice(0, 24) : null), +b.dist >= 0 ? +b.dist : me.dist, b.pet === undefined ? me.pet : (b.pet ? String(b.pet).slice(0, 16) : null), now(), walked, summits, wk, wkBase, cleanUnlocks(b.unlocks), me.id).run();
+        await env.DB.prepare('UPDATE players SET name = ?, mountain = ?, dist = ?, pet = ?, seen = ?, walked = ?, summits = ?, wk = ?, wk_base = ?, enc = ?, sm_wk = ?, sm_base = ?, unlocks = COALESCE(?, unlocks) WHERE id = ?')
+          .bind(name, b.mountain === undefined ? me.mountain : (b.mountain ? String(b.mountain).slice(0, 24) : null), +b.dist >= 0 ? +b.dist : me.dist, b.pet === undefined ? me.pet : (b.pet ? String(b.pet).slice(0, 16) : null), now(), walked, summits, wk, wkBase, enc, wk, smBase, cleanUnlocks(b.unlocks), me.id).run();
         return J(env, req, { ok: true, name, week: Math.round(walked - wkBase) });
       }
 
@@ -573,7 +630,7 @@ export default {
       // 好友
       if (path === '/api/friends' && M === 'GET') {
         // 每位好友的好感一起回（一對好友一列 affinity：lo＝id 小的、hi＝大的）；aff＝規則（等級門檻、怎麼加），遊戲端照這個畫「還差多少」
-        const r = await env.DB.prepare(`SELECT p.*, a.pts AS a_pts, a.m_lo AS a_mlo, a.m_hi AS a_mhi, a.tops AS a_tops, a.day AS a_day, a.d_tot AS a_dtot
+        const r = await env.DB.prepare(`SELECT p.*, a.pts AS a_pts, a.m_lo AS a_mlo, a.m_hi AS a_mhi, a.tops AS a_tops, a.day AS a_day, a.d_tot AS a_dtot, a.lv10 AS a_lv10, f.created AS f_created
           FROM friends f JOIN players p ON p.id = f.b LEFT JOIN affinity a ON a.lo = MIN(f.a, f.b) AND a.hi = MAX(f.a, f.b)
           WHERE f.a = ? AND p.banned = 0 ORDER BY p.seen DESC`).bind(me.id).all();
         const day = twDay(clock(env, req));
@@ -632,6 +689,7 @@ export default {
         const b = await req.json().catch(() => ({}));
         if (await affLimited(env, me)) return E(env, req, '按太快了，等幾分鐘再試', 429);
         const pid = String(b.photo || '').replace(/[^0-9a-f]/g, '').slice(0, 40), ph = pid && await env.DB.prepare("SELECT owner FROM photos WHERE id = ? AND status = 'ok'").bind(pid).first();
+        if (ph && ph.owner !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO photo_likes (photo, player, created) VALUES (?, ?, ?)').bind(pid, me.id, now()).run();   // 實景照片：每週告訴拍照的人有幾位按了喜歡（不分是不是好友）
         if (!ph || ph.owner === me.id || !await env.DB.prepare('SELECT 1 FROM friends WHERE a = ? AND b = ?').bind(me.id, ph.owner).first()) return J(env, req, { ok: true, counted: false });
         const ins = await env.DB.prepare('INSERT OR IGNORE INTO aff_likes (player, photo, created) VALUES (?, ?, ?)').bind(me.id, pid, now()).run();
         if (ins.meta.changes) await affGain(env, me.id, ph.owner, 'like', twDay(clock(env, req)));
@@ -822,6 +880,96 @@ export default {
         else if (url.searchParams.get('mine')) r = await env.DB.prepare('SELECT id, mountain, m, alt, band, caption, status, created FROM photos WHERE owner = ? ORDER BY created DESC LIMIT 100').bind(me.id).all();
         else r = await env.DB.prepare('SELECT band, COUNT(*) AS n FROM photos WHERE mountain = ? AND status = \'ok\' GROUP BY band').bind(mt).all();
         return J(env, req, { photos: r.results });
+      }
+      // ───── 好友送禮（規則在上面的 GIFT）─────
+      // 今天我送了誰什麼（送禮視窗畫「今天送過了」「寶物還能送幾件」）
+      const giftSent = async day => {
+        const r = (await env.DB.prepare('SELECT dst, kind FROM gifts WHERE frm = ? AND day = ?').bind(me.id, day).all()).results;
+        return { daily: r.filter(x => x.kind !== 'treasure').map(x => x.dst), treasure: r.filter(x => x.kind === 'treasure').length, max: GIFT.TREASURE_DAY };
+      };
+      if (path === '/api/gifts' && M === 'GET') {
+        const day = twDay(clock(env, req));
+        const g = (await env.DB.prepare('SELECT g.id, g.frm, g.kind, g.item, g.img, g.cap, g.at, p.name AS from_name FROM gifts g JOIN players p ON p.id = g.frm WHERE g.dst = ? AND g.taken = 0 ORDER BY g.at LIMIT ?').bind(me.id, GIFT.LIST).all()).results;
+        return J(env, req, { gifts: g, sent: await giftSent(day) });
+      }
+      // { to, kind, item（寶物 id；明信片是哪座山的山 id）, img、cap（明信片）}：對方要是好友；送的東西遊戲端先檢查（寶物一定留一件），伺服器擋次數
+      if (path === '/api/gift' && M === 'POST') {
+        const b = await req.json().catch(() => ({}));
+        if (await giftLimited(env, me)) return E(env, req, '送太快了，等幾分鐘再試', 429);
+        const to = String(b.to || ''), kind = String(b.kind || ''), day = twDay(clock(env, req));
+        if (!GIFT.KINDS.includes(kind) || to === me.id || !await env.DB.prepare('SELECT 1 FROM friends WHERE a = ? AND b = ?').bind(me.id, to).first()) return E(env, req, '只能送給好友');
+        const id = rid(8), t = now();
+        if (kind === 'treasure') {
+          const item = String(b.item || '');
+          if (!TREASURE_ID.test(item)) return E(env, req, '這件寶物不能送');
+          // 一句 SQL 數今天送了幾件再寫入：兩支手機同時送也不會超過
+          const r = await env.DB.prepare("INSERT INTO gifts (id, frm, dst, kind, item, day, at) SELECT ?1, ?2, ?3, 'treasure', ?4, ?5, ?6 WHERE (SELECT COUNT(*) FROM gifts WHERE frm = ?2 AND day = ?5 AND kind = 'treasure') < ?7")
+            .bind(id, me.id, to, item, day, t, GIFT.TREASURE_DAY).run();
+          if (!r.meta.changes) return E(env, req, `今天的寶物送完了（每天 ${GIFT.TREASURE_DAY} 件），明天再送`, 409);
+        } else {
+          const img = kind === 'card' ? String(b.img || '') : null;
+          if (kind === 'card' && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > GIFT.IMG_MAX)) return E(env, req, '這張明信片寄不出去，換一張試試');
+          try { await env.DB.prepare('INSERT INTO gifts (id, frm, dst, kind, item, img, cap, day, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').bind(id, me.id, to, kind, kind === 'card' && /^[a-z0-9_]{1,24}$/.test(String(b.item || '')) ? String(b.item) : null, img, kind === 'card' ? cleanText(b.cap).slice(0, 40) : null, day, t).run(); }
+          catch (e) { if (!/UNIQUE/i.test(String(e && e.message))) throw e; return E(env, req, '今天已經送過他了，明天再送', 409); }
+        }
+        poke(env, to, 'gift');   // 對方開著遊戲就馬上跳「收到禮物」
+        return J(env, req, { ok: true, sent: await giftSent(day) });
+      }
+      // 收下：{ ids }；只回這次真的收下的那幾件（遊戲端照這份給東西，兩支手機同時按也只給一次）；收下後明信片的圖在伺服器清掉
+      if (path === '/api/gifts/ack' && M === 'POST') {
+        const b = await req.json().catch(() => ({}));
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^[0-9a-f]{16}$/.test(x)).slice(0, GIFT.LIST);
+        if (!ids.length) return J(env, req, { ok: true, ids: [] });
+        const r = await env.DB.prepare(`UPDATE gifts SET taken = 1, img = NULL WHERE dst = ? AND taken = 0 AND id IN (${ids.map(() => '?').join(',')}) RETURNING id`).bind(me.id, ...ids).all();
+        return J(env, req, { ok: true, ids: r.results.map(x => x.id) });
+      }
+      // ───── 隊伍每週目標：達成後每位隊員各領一次（一人一週一次；山幣在遊戲端給）─────
+      if (path === '/api/team/goal/claim' && M === 'POST') {
+        const tm = await myTeam(env, me.id), g = tm && await teamGoal(env, tm.id, me.id);
+        if (!g || g.have < g.need) return E(env, req, '這週的隊伍目標還沒達成', 409);
+        const r = await env.DB.prepare('INSERT OR IGNORE INTO team_goal_claims (player, week, team, at) VALUES (?, ?, ?, ?)').bind(me.id, g.week, tm.id, now()).run();
+        return J(env, req, { ok: true, granted: !!r.meta.changes, week: g.week });
+      }
+      // ───── 全服排行：?by=summits（登頂次數）／enc（奇遇次數），都是累積總數 ─────
+      if (path === '/api/rank' && M === 'GET') {
+        const by = RANK.BY[url.searchParams.get('by')] ? url.searchParams.get('by') : 'summits', col = RANK.BY[by], t = now();
+        let c = rankCache[by];
+        if (!c || t - c.t > RANK.CACHE_MS) {
+          const rows = (await env.DB.prepare(`SELECT id, name, ${col} AS n FROM players WHERE banned = 0 AND ${col} > 0 ORDER BY ${col} DESC, created LIMIT ?`).bind(RANK.TOP).all()).results;
+          rows.forEach((x, i) => x.rank = i && x.n === rows[i - 1].n ? rows[i - 1].rank : i + 1);   // 一樣多的同名次
+          c = rankCache[by] = { t, rows };
+        }
+        const mine = me[col] || 0, above = mine ? (await env.DB.prepare(`SELECT COUNT(*) AS k FROM players WHERE banned = 0 AND ${col} > ?`).bind(mine).first()).k : null;
+        return J(env, req, { by, top: c.rows.map(x => ({ rank: x.rank, name: x.name, n: x.n, me: x.id === me.id })), me: { n: mine, rank: mine ? above + 1 : null }, max: RANK.TOP, every: RANK.CACHE_MS });
+      }
+      // ───── 好感最高等級：合照相簿（兩人每次一起登頂一張；aff_album 從這版開始記）─────
+      if (path === '/api/friends/album' && M === 'GET') {
+        const fid = String(url.searchParams.get('id') || '');
+        if (!await env.DB.prepare('SELECT 1 FROM friends WHERE a = ? AND b = ?').bind(me.id, fid).first()) return E(env, req, '只能看好友的');
+        const [lo, hi] = affPair(me.id, fid);
+        const r = (await env.DB.prepare('SELECT day, mountain FROM aff_album WHERE lo = ? AND hi = ? ORDER BY day DESC LIMIT 200').bind(lo, hi).all()).results;
+        const first = await env.DB.prepare('SELECT day, mountain FROM aff_album WHERE lo = ? AND hi = ? ORDER BY day LIMIT 1').bind(lo, hi).first();
+        return J(env, req, { album: r, first: first || null });
+      }
+      // 實景照片：打開拍立得牆看到的照片記「看過」（只記審核通過、不是自己的；同一人同一張一週一次）
+      if (path === '/api/photos/seen' && M === 'POST') {
+        const b = await req.json().catch(() => ({}));
+        const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(x => String(x).replace(/[^0-9a-f]/g, '').slice(0, 40)).filter(Boolean))].slice(0, PHOTO.SEEN_MAX);
+        if (!ids.length) return J(env, req, { ok: true, n: 0 });
+        if (await seenLimited(env, me)) return E(env, req, '按太快了，等幾分鐘再試', 429);
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO photo_views (photo, player, week) SELECT p.id, ?1, ?2 FROM photos p WHERE p.id IN (SELECT value FROM json_each(?3)) AND p.status = 'ok' AND p.owner != ?1").bind(me.id, twWeek(clock(env, req)), JSON.stringify(ids)).run();
+        return J(env, req, { ok: true, n: r.meta.changes });
+      }
+      // 實景照片：我的照片某一週（不給就是上週）有幾位山友看過、幾位按了喜歡（只有人數，不說是誰），和我拿到的開拓者
+      if (path === '/api/photos/stats' && M === 'GET') {
+        const q = url.searchParams.get('week') || '', wk = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : twWeek(clock(env, req) - 7 * 864e5);
+        const from = Date.parse(wk + 'T00:00:00+08:00');
+        const r = await env.DB.prepare(`SELECT * FROM (SELECT p.id, p.mountain, p.m, p.caption,
+            (SELECT COUNT(*) FROM photo_views v WHERE v.photo = p.id AND v.week = ?2) AS views,
+            (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes
+          FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 ORDER BY views + likes DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
+        const pi = await env.DB.prepare('SELECT mountain, slot, season, at FROM pioneers WHERE player = ? ORDER BY at').bind(me.id).all();
+        return J(env, req, { week: wk, photos: r.results, pioneers: pi.results, slot: PHOTO.SLOT, seasons: PHOTO.SEASONS });
       }
       if ((m = path.match(/^\/api\/photos\/([0-9a-f]+)\/report$/)) && M === 'POST') {
         const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (photo, reporter, created) VALUES (?, ?, ?)').bind(m[1], me.id, now()).run();
