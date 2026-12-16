@@ -10,9 +10,9 @@ const G = SX.ART_GROUPS = {};
 G.WARM = /^hiker_(step8|stairs16)$/;
 // 也會在網頁上顯示（<img>、樣式表、日記小圖示、新手教學）的圖：裁掉透明邊的版本只做一次存起來，
 // 不在這個畫面也拿得到（js/art.js 的 A.url）。新的圖要放進網頁（SX.art.img / url）就加在這裡（tools/check.js 會檢查）
-G.HTML = /^(gear_|gearme_|icon_coin$|face_|pet_[a-z]+_face$|emo_|wx_|icon_lock$|cairn$|hut_|note_|deck_view$|bench$|treasure_box$|hiker_walk$|sign_wood$|summit_marker$|map_pin$)/;
+G.HTML = /^(gear_|gearme_|icon_coin$|face_|pet_[a-z]+_face$|emo_|wx_|icon_lock$|cairn$|hut_|note_|deck_view$|bench$|treasure_box$|hiker_walk$|sign_wood$|summit_marker$|map_pin$|zk_|item_)/;   // zk_ 圖鑑小圖、item_ 收集品（樹枝、紅檜香枝、緞帶、營火）
 // 不畫在畫布上的圖：開遊戲的讀取畫面小柴犬（css 直接用檔案）、寵物大頭照（只在網頁上）
-G.NONE = /^(shiba_run$|pet_[a-z]+_face$)/;
+G.NONE = /^(shiba_run$|pet_[a-z]+_face$|zk_|item_cedar$)/;   // zk_ 圖鑑小圖、紅檜香枝只在背包、圖鑑頁
 // 地圖：立體地圖、雲、路標、鎖頭、右上天氣小圖、登山口的人（下雨穿雨衣）＋帶著的寵物走路圖
 const MAP = /^(map_|icon_lock$|wx_|hiker_(rain_)?walk$)/;
 // 山友大廳：廣場背景、面向鏡頭／往旁邊走的人、坐下和打招呼的動作、頭上的表情
@@ -46,6 +46,7 @@ const MT = [
   [/^ground_rail$/, m => !!TR('RAILBED')[m.id]], [/^chain_post$/, m => !!TR('CHAIN')[m.id]],   // 舊鐵道枕木路、鐵鍊
   [/^ground_bridge$/, m => surf(m, 'bridge') || surf(m, 'stream')], [/^(ground_stream|stream_bridge)$/, m => surf(m, 'stream')],   // 特殊路面
   [/^ground_boulder$/, m => surf(m, 'boulder')], [/^ground_susp$/, m => surf(m, 'susp')],
+  [/^(redgirl_back|item_ribbon)$/, m => SX.REDGIRL.mountains.includes(SX.groupOf(m.id))],   // 紅衣小女孩：只在她出現的那幾座山
   [/^(hut_[a-z0-9]+|shrine_small|weather_station|rail_axle|rail_broken|ridge_rock|boulder_[abc]|stream_rocks|susp_tower|log_cross2?)$/, lmArt]   // 只當路旁地標用的圖
 ];
 // 這張是不是「只有某些山才畫」的圖

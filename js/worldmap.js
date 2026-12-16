@@ -433,7 +433,7 @@ function drawWalkers(c, t){
   if (!pet) return;
   const pa = petWalkArt(pet);
   if (pa){ contactShadow(c, px, y, MAP_PET_H * 1.1); A.drawFrame(c, pa, fr, px, y, MAP_PET_H); }
-  else drawShiba(c, px, y, t);
+  else if (pet === 'shiba') drawShiba(c, px, y, t);   // 別的夥伴還沒有地圖走路圖（例如紅衣小女孩）：先不畫，不要畫成柴柴
 }
 // 正在爬的山：登山客頭上一塊會輕輕上下浮動的羊皮紙小牌「登山中」，下面一個小三角指著人
 function drawClimbTag(c, x, by){

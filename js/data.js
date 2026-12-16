@@ -1183,12 +1183,13 @@ SX.gradeNeed = id => {
   return n;
 };
 
-// 寵物：柴柴起始即有，其餘為未來解鎖
+// 寵物：柴柴起始即有，其餘為未來解鎖；hidden：還沒解鎖前名字、說明、解鎖條件都不給看
 SX.PETS = [
   { id:'shiba', name:'柴柴', desc:'毛茸茸的柴犬，最愛在涼亭曬太陽，腳步比你還穩。', unlocked:true },
   { id:'bear', name:'台灣黑熊', desc:'溫和的森林居民，果子、嫩葉、小蟲子都會吃。牠不會來搶你的午餐，你也別留食物給牠喔。', unlocked:false, unlockText:'累計登頂 5 次' },
   { id:'leopardcat', name:'石虎', desc:'夜行的小獵人，尾巴很長，眼睛會在草叢裡一閃一閃。', unlocked:false, unlockText:'在夜晚或清晨的步道上遇見過山羌' },
   { id:'magpie', name:'藍鵲', desc:'嗓門很大的報告員，遇到牠就知道前面有好天氣。', unlocked:false, unlockText:'在三座以上不同的山上撿到過紀念章' },
+  { id:'redgirl', name:'紅衣小女孩', desc:'迷路的山中小女孩，穿著紅色雨衣，有點怕生。走在你後面一點，偶爾一閃不見，又從前面冒出來。', unlocked:false, hidden:true },   // 超級隱藏任務（SX.REDGIRL）：沒解鎖前背包和夥伴頁只顯示「？」，不給提示
 ];
 
 // 季節限定：照真實日期（台灣時間 UTC+8），from / to 是「月-日」，可以跨年（例如 10-01 到 03-31）
@@ -1730,7 +1731,8 @@ SX.QSEASONS = [{ id:'spring', name:'春', mon:[3, 4, 5] }, { id:'summer', name:'
 SX.qseasonOfMonth = mon => SX.QSEASONS.find(q => q.mon.includes(mon)).id;
 // 我的山屋（相簿「山屋」分頁，2026-12-16 主人照兩年模擬推薦：收集要有地方擺、山幣要有地方花）：牆上的展示格一開始 BASE 格，每次花 PRICE 山幣多 ADD 格，最多 MAX 格
 SX.HUT = { BASE:6, ADD:3, MAX:15, PRICE:1500 };
-SX.TRADE = { SELL:{ '普通':5, '稀有':20 }, SWAP:3 };   // 價錢照主人 2026-12-16 核准的規格（主控轉達）：傳說不能賣
+// 賣東西換山幣的價錢全部只寫在這裡（背包「收集品」頁）：SELL 重複寶物照稀有度（主人 2026-12-16 核准，傳說不能賣）；ITEM 樹枝、紅檜香枝（主人 2026-12-16 核准）；ZUKAN 圖鑑重複看到的動物植物昆蟲（建議價，等主人定）
+SX.TRADE = { SELL:{ '普通':5, '稀有':20 }, ITEM:{ twig:2, cedar:30 }, ZUKAN:{ '普通':3, '稀有':12 }, SWAP:3 };
 // 社交四項（主人 2026-12-17 照預覽核准）：收到好友的小補給給幾山幣、隊伍每週目標達成每人幾山幣、好感最高等級的紀念日每幾天一次（每年那天也算）
 // 每天能送幾件、週目標每人幾次、排行列幾名這些「次數規則」只寫在伺服器（server/src/index.js 的 GIFT、GOAL、RANK），跟著資料回來
 SX.SOCIAL = { SUPPLY_COIN:30, GOAL_COIN:200, ANNIV_DAYS:100 };
@@ -1821,6 +1823,98 @@ SX.campSpot = (m, dist) => { const lim = Math.min(dist + SX.GEAR_RULE.CAMP_MAX_M
 
 // ───────── 步道上「哪座山的哪一段」有什麼（位置和地標；怎麼畫在 js/trail.js）─────────
 // 只寫在這裡：js/trail.js 照它放，js/artgroups.js 照它決定每座山要解開哪些圖（那座山沒有的地形、地標，圖就不解開）
+// ───────── 路上撿樹枝（2026-12-16 主人核准）─────────
+// 路面平均每 every 公尺掉一根（第一根在 first 公尺內、之後每 gap 之間），要點一下才撿得到（只有開著遊戲才撿得到，關掉時走過的不算）；每天最多 day 根
+// cedarP：撿到的是紅檜香枝的機率（約 30 根出一根）；fire：休息時生一次小營火要幾根一般樹枝；fireRest：生了營火，休息恢復體力快幾倍
+// 樹枝只會增加，不會自己消失（生火、賣掉是玩家自己決定）
+SX.TWIG = { first:[300, 2000], gap:[1500, 2500], day:6, cedarP:1 / 30, fire:3, fireRest:1.15 };
+// 收集品（背包「收集品」頁）：不在山上或走到山屋時才能賣，價錢都在 SX.TRADE
+SX.COLLECT = [
+  { id:'twig', name:'樹枝', desc:'路上撿到的乾樹枝。休息時 3 根可以生一次小營火。' },
+  { id:'cedar', name:'紅檜香枝', desc:'帶著淡淡檜木香的紅檜枝，很少見。' },
+];
+
+// ───────── 紅衣小女孩（超級隱藏任務 → 夥伴；2026-12-16 主人核准「紅衣可照做」）─────────
+// 療癒版：怕生、迷路的山中小女孩，穿紅色雨衣。只在 mountains（山群代號）出現。
+// 第一段：起霧（wx.kind fog）的黃昏或晚上（time）、一個人爬（沒有隊伍）、開著遊戲，每走 tryS 秒有 p 的機會在前方 ahead 公尺出現紅色小背影，走到 near 公尺內就不見；一天最多看見一次
+// 第二段：不同天看見 seeDays 次以後，這幾座山的休息點長椅出現紅色小緞帶，旁邊可以用樹枝生小營火（SX.TWIG.fire 根）
+// 第三段：在緞帶旁生過營火 → 她跟著走，解鎖夥伴 redgirl（背包和夥伴頁沒解鎖前只顯示「？」，不給提示）
+SX.REDGIRL = { mountains:['taiping', 'alishan', 'matcha'], kind:'fog', time:['dusk', 'night'], tryS:50, p:0.35, ahead:[12, 18], near:6, seeDays:3 };
+
+// ───────── 圖鑑（2026-12-16 主人核准；奇遇圖鑑不動）─────────
+// 動物、植物、昆蟲：開著遊戲走路時，每 gap 秒（跟其他小事至少隔 SC.calm 的間隔）有一隻從畫面邊探出來，出現前先有一聲鳥叫或窸窣聲，停在畫面上 show 秒，點一下就記進圖鑑；沒點到不罰，登山客只說一句「剛剛好像有隻…跑過去」；
+//   普通的關掉遊戲也會記到（離開時的日記，每走 offEvery 秒一次機會 offP，一次日記最多 offMax 種）；稀有的只有開著遊戲才遇得到（rareP：遇到時是稀有的機會）
+//   alt：出現的海拔（公尺）；mon：月份（台灣日期，可以跨年，例如 [10, 2]）；time：時段（dawn 清晨、day 白天、dusk 黃昏、night 晚上）。沒寫就不限
+// 步道類型、地標：走過就自動記（不在線也記），只記一次、不能賣
+// 重複看到的動物植物昆蟲可以賣，價錢在 SX.TRADE.ZUKAN
+SX.ZUKAN = {
+  gap:[100, 160], show:12, rareP:0.3, offEvery:900, offP:0.5, offMax:3,
+  CATS:[{ id:'animal', name:'動物' }, { id:'plant', name:'植物' }, { id:'bug', name:'昆蟲' }, { id:'trail', name:'步道' }, { id:'mark', name:'地標' }],
+  LIST:[
+    // 動物
+    { id:'macaque', cat:'animal', name:'台灣獼猴', rar:'普通', alt:[0, 3200], desc:'台灣唯一的野生猴子，常一群在樹上吃果子。不要餵牠們喔。' },
+    { id:'muntjac', cat:'animal', name:'山羌', rar:'普通', alt:[0, 3000], desc:'小小的鹿，叫聲像狗吠，所以也叫「吠鹿」。' },
+    { id:'squirrel', cat:'animal', name:'赤腹松鼠', rar:'普通', alt:[0, 2200], desc:'肚子紅紅的松鼠，在樹枝間跳來跳去，很愛吵架。' },
+    { id:'bluemagpie', cat:'animal', name:'台灣藍鵲', rar:'普通', alt:[0, 1200], desc:'長尾巴的藍色大鳥，常常一隻接一隻排隊飛過山谷。' },
+    { id:'barbet', cat:'animal', name:'五色鳥', rar:'普通', alt:[0, 2000], time:['dawn', 'day'], desc:'頭上有五種顏色，「咯、咯、咯」像在敲木魚。' },
+    { id:'whitebrow', cat:'animal', name:'金翼白眉', rar:'普通', alt:[2000, 3950], desc:'高山上最親人的鳥，常在山屋和步道旁邊跳來跳去。' },
+    { id:'rosefinch', cat:'animal', name:'酒紅朱雀', rar:'普通', alt:[2000, 3950], desc:'公鳥全身酒紅色，常停在箭竹上。' },
+    { id:'mikado', cat:'animal', name:'帝雉', rar:'稀有', alt:[1800, 3300], time:['dawn', 'day'], desc:'台灣特有的「迷霧中的王者」，清晨會在步道上慢慢走。' },
+    { id:'swinhoe', cat:'animal', name:'藍腹鷴', rar:'稀有', alt:[100, 2000], time:['dawn', 'dusk'], desc:'白色羽冠、藍色身體的台灣特有雉雞，害羞，清晨黃昏才出來。' },
+    { id:'sambar', cat:'animal', name:'台灣水鹿', rar:'稀有', alt:[2200, 3800], time:['dusk', 'night', 'dawn'], desc:'台灣最大的鹿，晚上常到山屋附近的草坡吃草。' },
+    { id:'marten', cat:'animal', name:'黃喉貂', rar:'稀有', alt:[1000, 3500], desc:'喉嚨一片亮黃色，動作很快，常常兩三隻一起出現。' },
+    { id:'flyingsquirrel', cat:'animal', name:'白面鼯鼠', rar:'稀有', alt:[1000, 3000], time:['night'], desc:'晚上張開皮膜在樹之間滑翔，眼睛圓圓大大的。' },
+    // 植物
+    { id:'pine', cat:'plant', name:'台灣二葉松', rar:'普通', alt:[700, 3000], desc:'兩根針葉一束，向陽的山坡常常整片都是。' },
+    { id:'juniper', cat:'plant', name:'玉山圓柏', rar:'普通', alt:[3000, 3950], desc:'台灣長得最高的樹種之一，在山頂被風吹成彎彎曲曲的樣子。' },
+    { id:'fir', cat:'plant', name:'台灣冷杉', rar:'普通', alt:[2800, 3800], desc:'台灣海拔最高的森林，毬果直直地朝上長。' },
+    { id:'cypress', cat:'plant', name:'紅檜', rar:'普通', alt:[1500, 2500], desc:'會長成千年神木的大樹，樹皮紅褐色，有淡淡的香味。' },
+    { id:'bamboo', cat:'plant', name:'玉山箭竹', rar:'普通', alt:[1800, 3950], desc:'高山草坡上一整片的矮竹子，風一吹像綠色的海浪。' },
+    { id:'silvergrass', cat:'plant', name:'台灣芒', rar:'普通', alt:[0, 3000], desc:'秋天開出銀白色的花穗，整片山坡亮亮的。' },
+    { id:'treefern', cat:'plant', name:'筆筒樹', rar:'普通', alt:[0, 1500], desc:'長得像樹的蕨類，從恐龍時代就有了。' },
+    { id:'rhodo', cat:'plant', name:'玉山杜鵑', rar:'稀有', alt:[2800, 3950], mon:[4, 5], desc:'四五月開滿粉白色的花，是高山最熱鬧的時候。' },
+    { id:'lily', cat:'plant', name:'台灣百合', rar:'稀有', alt:[0, 3500], mon:[5, 8], desc:'從海邊到高山都開的白色喇叭花，很香。' },
+    { id:'sakura', cat:'plant', name:'山櫻花', rar:'稀有', alt:[300, 2200], mon:[1, 3], desc:'冬天尾巴開的桃紅色櫻花，花朵像小鈴鐺往下垂。' },
+    { id:'maple', cat:'plant', name:'台灣紅榨槭', rar:'稀有', alt:[1200, 2600], mon:[10, 12], desc:'台灣特有的楓樹，秋天葉子轉成一片紅。' },
+    { id:'edelweiss', cat:'plant', name:'玉山薄雪草', rar:'稀有', alt:[3000, 3950], mon:[6, 9], desc:'夏天在高山岩縫開的小白花，毛茸茸像一層薄雪。' },
+    // 昆蟲
+    { id:'leafbutterfly', cat:'bug', name:'枯葉蝶', rar:'普通', alt:[0, 1500], desc:'翅膀合起來像一片枯葉，打開卻是藍色和橘色。' },
+    { id:'cicada', cat:'bug', name:'蟬', rar:'普通', alt:[0, 1800], mon:[5, 9], desc:'夏天的樹林裡最大聲的就是牠。' },
+    { id:'dragonfly', cat:'bug', name:'紅蜻蜓', rar:'普通', alt:[0, 3000], mon:[6, 10], desc:'停在草尖上的紅蜻蜓，夏末會飛到高山上。' },
+    { id:'firefly', cat:'bug', name:'黑翅螢', rar:'稀有', alt:[0, 1000], mon:[4, 5], time:['night'], desc:'春天晚上的低海拔山路，一閃一閃的小燈。' },
+    { id:'beetle', cat:'bug', name:'獨角仙', rar:'稀有', alt:[0, 1500], mon:[6, 8], time:['dusk', 'night'], desc:'頭上一根大角的甲蟲，夏天晚上愛吃樹汁。' },
+    { id:'swallowtail', cat:'bug', name:'台灣寬尾鳳蝶', rar:'稀有', alt:[1000, 2000], mon:[5, 7], time:['day'], desc:'台灣特有、很珍貴的蝴蝶，尾巴又寬又長。' },
+    { id:'longarm', cat:'bug', name:'台灣長臂金龜', rar:'稀有', alt:[800, 2000], mon:[6, 9], time:['night'], desc:'前腳特別長的綠色大金龜，是保育類，看看就好。' },
+    // 步道類型（走過就記）：theme＝這座山的路面；stair＝爬到階梯；run＝SX.TRAIL 那幾種路段（走到起點就記）
+    { id:'t_dirt', cat:'trail', name:'泥土山徑', theme:'dirt', desc:'最常見的山路，踩起來軟軟的，下雨會有一點滑。' },
+    { id:'t_wood', cat:'trail', name:'木棧道', theme:'wood', desc:'架在地上的木頭步道，保護底下的植物，也好走。' },
+    { id:'t_scree', cat:'trail', name:'碎石坡', theme:'scree', desc:'滿地碎石的高山坡，一步一步踩穩再走。' },
+    { id:'t_steps', cat:'trail', name:'階梯', stair:true, desc:'陡的地方都鋪了木頭或石頭階梯，一階一階往上。' },
+    { id:'t_bridge', cat:'trail', name:'棧橋', run:'bridge', desc:'架在山壁旁邊的木橋，底下是空的。' },
+    { id:'t_boulder', cat:'trail', name:'石瀑', run:'boulder', desc:'大石頭一塊一塊堆成的坡，像石頭做的瀑布。' },
+    { id:'t_stream', cat:'trail', name:'溪上小木橋', run:'stream', desc:'過小溪的木橋，聽得到底下的水聲。' },
+    { id:'t_susp', cat:'trail', name:'吊橋', run:'susp', desc:'掛在山谷上的橋，走起來會輕輕搖。' },
+    { id:'t_rail', cat:'trail', name:'舊鐵道枕木路', run:'rail', desc:'以前運木頭的森林鐵道，現在變成步道。' },
+    { id:'t_ridge', cat:'trail', name:'稜線步道', run:'ridge', desc:'走在山的背脊上，兩邊都是山谷和風。' },
+    { id:'t_tunnel', cat:'trail', name:'箭竹隧道', run:'tunnel', desc:'比人還高的箭竹從兩邊包起來，像一條綠色隧道。' },
+    { id:'t_log', cat:'trail', name:'倒木橫路', run:'log', desc:'倒下來的大樹橫在路上，跨過去就好。' },
+    { id:'t_chain', cat:'trail', name:'鐵鍊路段', run:'chain', desc:'陡峭的岩壁旁邊拉著鐵鍊，抓著慢慢上去。' },
+    // 地標（走過就記）：wp＝路線地標名字符合這個規則；summit＝登頂；view＝在觀景台休息
+    { id:'m_summit', cat:'mark', name:'三角點', summit:true, desc:'山頂那顆刻著字的石頭，測量地圖用的，摸一下才算登頂。' },
+    { id:'m_view', cat:'mark', name:'觀景台', view:true, wp:/觀景台/, desc:'走累了停下來看風景的地方。' },
+    { id:'m_hut', cat:'mark', name:'山屋', hut:true, desc:'山上過夜的小屋，有床位，有時候還有熱水。' },
+    { id:'m_camp', cat:'mark', name:'營地', wp:/營地$/, desc:'可以搭帳篷的平地，通常旁邊有水源。' },
+    { id:'m_lake', cat:'mark', name:'高山湖泊', wp:/^[^山]*[湖池]$/, desc:'高山上的小湖，像天空掉下來的一面鏡子。' },
+    { id:'m_tree', cat:'mark', name:'神木', wp:/神木/, desc:'活了上千年的大樹，要好幾個人才抱得住。' },
+    { id:'m_paiyun', cat:'mark', name:'排雲山莊', wp:/^排雲山莊$/, desc:'玉山主峰前最有名的山屋，凌晨從這裡出發看日出。' },
+    { id:'m_369', cat:'mark', name:'369 山莊', wp:/^369 山莊$/, desc:'雪山東峰下的黃屋頂山莊，前面就是一大片草坡。' },
+    { id:'m_jiaming', cat:'mark', name:'嘉明湖避難山屋', wp:/^嘉明湖避難山屋$/, desc:'往「天使的眼淚」嘉明湖路上的小山屋。' },
+    { id:'m_tianchi', cat:'mark', name:'天池山莊', wp:/^天池山莊$/, desc:'能高越嶺古道上的山莊，旁邊有一個小水池。' },
+    { id:'m_nanhu', cat:'mark', name:'南湖山莊', wp:/^南湖山莊$/, desc:'南湖圈谷裡的山莊，四周被南湖群峰圍著。' },
+  ],
+};
+SX.ZK = {}; SX.ZUKAN.LIST.forEach(z => SX.ZK[z.id] = z);
+
 { const T = SX.TRAIL = {};
 T.LANDMARK = {
   hut:{ art:'hut_paiyun', wp:['排雲山莊', '向陽山屋'], side:-1, clear:9 },

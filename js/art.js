@@ -43,6 +43,7 @@ const SHEETS = [
   [/^pet_shiba(_rain)?_step8$/, 8, 1, { order:PET_ORDER.shiba, air:true, wide:true }],
   [/^pet_bear(_rain)?_step8$/, 8, 1, { order:PET_ORDER.bear, air:true, wide:true }],
   [/^pet_leopardcat(_rain)?_step8$/, 8, 1, { order:PET_ORDER.leopardcat, air:true, wide:true }],
+  [/^pet_redgirl_step8$/, 8, 1, { order:PET_ORDER.shiba, air:true, wide:true }],   // 紅衣小女孩（順序等圖到了再照實際畫的調）
   [/^pet_magpie(_rain)?_fly12$/, 6, 2, { order:PET_ORDER.magpie, air:true, wide:true }],
   [/_step8$/, 8, 1, { order:STEP8 }],    // hiker_step8、hiker_rain_step8
   [/_stairs10$/, 10, 1], // hiker_stairs10（雨衣版還沒畫：下雨天照舊用 hiker_rain_stairs16）

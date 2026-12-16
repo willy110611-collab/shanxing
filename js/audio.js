@@ -131,4 +131,10 @@
   A.yay     = () => play('sfx_win', { g:0.6 }) || [523,659,784,1047].forEach((f,i) => tone(f, 0.35, 0.07, i*0.09, 'triangle'));
   A.paper   = () => play('sfx_paper', { g:0.7 });
   A.yawn    = () => play('sfx_yawn', { g:0.5 });
+  // 圖鑑：路邊有東西出現前的提醒（合成音）：bird 兩三聲鳥叫、rustle 草叢窸窣、buzz 小蟲振翅、wind 一陣風吹過葉子
+  A.critter = kind => { if (!A.on) return;
+    if (kind === 'bird') { const f = 2400 + Math.random() * 1200, n = 2 + (Math.random() * 2 | 0); for (let i = 0; i < n; i++) tone(f * (1 + 0.14 * (i % 2)), 0.1, 0.05, i * 0.16); }
+    else if (kind === 'buzz') { tone(220, 0.5, 0.02, 0, 'sawtooth'); noiseBurst(0.4, 3200, 4, 0.03); }
+    else if (kind === 'wind') noiseBurst(0.9, 900, 0.5, 0.06);
+    else { noiseBurst(0.12, 1500, 1, 0.12); noiseBurst(0.1, 1300, 1, 0.1, 0.18); noiseBurst(0.14, 1700, 1, 0.1, 0.36); } };
 })();
