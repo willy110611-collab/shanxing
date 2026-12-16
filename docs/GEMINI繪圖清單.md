@@ -144,9 +144,9 @@ The same dog in every image: a small cute red shiba inu with cream underside, cu
 | `rarity_common` `rarity_rare` `rarity_legend` | 1:1 | Three empty item-slot frames: plain wood / silver-blue with small gems / gold with sparkles. |
 | `encounter_frame` | 9:16 | An empty storybook-style illustrated frame with leaves and flowers around the edges for event cards, parchment center, no text. |
 | `title_logo` | 16:9 | A title logo plate: wooden sign with carved Chinese characters 「森呼吸」, small mountain and cloud decorations. （這張可以有字；舊的「山行小日子」木牌已經不用，畫好新的才會出現在地圖左上角） |
-| `cover_portrait` | 9:16 | 不用洋紅底。直版封面（開遊戲讀取完顯示，輕點進入）：森呼吸標題在上方三分之一、登山客和柴犬背影在下方、最下面 12% 只有草和步道（遊戲在那裡放一行字）。提示詞見 `_交付/封面與好友圖示繪圖包/提示詞.md`。 |
+| `cover_portrait` | 9:16 | 不用洋紅底。直版封面（開遊戲讀取完顯示，輕點進入）：森呼吸標題在上方三分之一、登山客和柴犬背影在下方、最下面 12% 只有草和步道（遊戲在那裡放一行字）。（已完成） |
 | `cover_key` | 16:9 | 不用洋紅底。橫版封面（森呼吸主視覺），電腦或橫放的螢幕用。 |
-| `mist_tl` `mist_tr` `mist_bl` `mist_br` | 3:4 | 洋紅底。點封面後「在雲霧裡、雲往四面散開」的四團雲（左上、右上、左下、右下）：雲占滿那個角落約七成、靠畫面中間那邊是蓬鬆不規則的雲邊，其餘洋紅。提示詞見 `_交付/封面與好友圖示繪圖包/提示詞.md` 第 3 段。 |
+| `mist_tl` `mist_tr` `mist_bl` `mist_br` | 3:4 | 洋紅底。點封面後「在雲霧裡、雲往四面散開」的四團雲（左上、右上、左下、右下）：雲占滿那個角落約七成、靠畫面中間那邊是蓬鬆不規則的雲邊，其餘洋紅。（已完成） |
 
 ## 第七批：奇遇插圖（之後再畫也可以）
 
@@ -639,7 +639,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 
 ## 第 28 批：山腰步道兩種（泥土小徑、碎石路＋石壁；放進 `02.素材`）
 
-一邊約 45 度陡降、看得到山谷遠山，另一邊約 40 度陡升。路面貼圖整張是路面、不用洋紅底；其他三張洋紅底，左右要能無縫接續。完整提示詞在 `_交付/山腰土徑繪圖包/提示詞.md`。
+一邊約 45 度陡降、看得到山谷遠山，另一邊約 40 度陡升。路面貼圖整張是路面、不用洋紅底；其他三張洋紅底，左右要能無縫接續。（已完成）
 
 | 檔名 | 比例 | 底 |
 |---|---|---|
@@ -700,7 +700,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 |---|---|---|
 | `icon_daily` | 1:1 | 洋紅底。附 icon_bag 原圖。Keep the exact same round copper badge, lighting, ink outline and painting style as the attached icon. Replace only the backpack with a small paper daily checklist pinned to a wooden clipboard, three short lines with a green check mark on the top one, and a tiny mountain doodle in the corner. Solid magenta (#FF00FF) background outside the badge. |
 
-## 第 30 批：第二輪改善（2026-12-08 主人同意；詳細提示詞在 `_交付/第二輪改善_2026-12-08/Gemini繪圖包.md`）
+## 第 30 批：第二輪改善（2026-12-08 主人同意；繪圖包已完成）
 
 一張一個對話，附圖照繪圖包寫的。檔名在這裡登記，art/process.ps1 才認得。
 
@@ -714,7 +714,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `tree_juniper` `tree_snag` | `02.素材` | 高山：玉山圓柏、白木林 |
 | `rope_post` `chain_post` `rope_bar` | `02.素材` | 拉繩、鐵鍊路段的木樁和繩子（rope_bar 可做可不做） |
 
-**重畫（2026-12-09 主人決定）**：`hk_stairs_1`～`4`、`hk_stairs_6`～`9` 抬起的腳踩在屁股外側、腳尖朝外，爬階梯看起來外八。八張各自附原圖重畫：腳收到屁股正下方、兩腳平行、腳尖朝前，其他不變（第 5、10 張不用）。提示詞和附圖在主資料夾 `_交付/爬階梯外八重畫`。
+**重畫（2026-12-09 主人決定）**：`hk_stairs_1`～`4`、`hk_stairs_6`～`9` 抬起的腳踩在屁股外側、腳尖朝外，爬階梯看起來外八。八張各自附原圖重畫：腳收到屁股正下方、兩腳平行、腳尖朝前，其他不變（第 5、10 張不用）。提示詞和附圖在主資料夾 `_給Gemini畫圖/2_爬階梯外八重畫`。
 
 ## 第 31 批：新的地形跨越（2026-12-08 主人同意九種分三批做；放進 `02.素材`，一張一個對話）
 
@@ -725,7 +725,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `ground_rail` | 1:1 | 舊鐵道枕木路（太平山見晴懷古步道）：俯視的枕木鐵軌路面，鐵軌由下往上 |
 | `rail_axle` `rail_broken` | 1:1／16:9，洋紅底 | 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道 |
 | `ridge_rock` | 1:1，洋紅底 | 稜線步道：稜線上的岩石 |
-| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 2026-12-09 重畫成正對著看的一片橋下支架（圖在主資料夾 `_交付/橋重畫`），還沒放進遊戲：支架要畫在橋面底下，現在路旁的東西都畫在地面上面，放了會蓋住橋面 |
+| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 2026-12-09 重畫成正對著看的一片橋下支架（繪圖包已完成），還沒放進遊戲：支架要畫在橋面底下，現在路旁的東西都畫在地面上面，放了會蓋住橋面 |
 | `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭。`stream_bridge` 2026-12-09 重畫成正對著看的橋頭（左右兩根柱子＋底下橫木，中間空的），放在小木橋兩頭；橋面用 `ground_bridge` |
 | `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
 | `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
