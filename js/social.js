@@ -86,6 +86,10 @@
       q.used++; fakeMine.push(q.id); return { ok: true, used: q.used, cap: q.cap }; }
     if (p === '/photos' && !opt.body) fakeN++;   // 照片也是：每拿一次，海拔、審核狀態變一點
     if (p === '/photos' && q.get('mine')) return { photos: [{ id: 'd1', mountain: 'xiangshan', alt: 183, status: 'ok' }, { id: 'd2', mountain: 'qixing', alt: 1020, status: fakeN % 2 ? 'ok' : 'pending' }] };
+    // 走到那裡看照片：不帶 band 是「每一段有幾張」；帶 band 是那一段的清單（每段 0.3 km 附近有一叢，看木牌和拍立得牆用）
+    if (p === '/photos' && !opt.body && q.get('band') === null) return { photos: [0, 1, 2, 3, 4, 5].map(b => ({ band: b, n: 7 })) };
+    if (p === '/photos' && !opt.body && q.get('mountain')) { const b = +q.get('band'), who = ['小溪', '阿山', '雲雀', '山羌', '登山小白', '老鷹', '阿山'], caps = ['雨後的台北，霧在 101 腰上', '', '雲海整片鋪開', '', '稜線上的風很舒服', '', ''];
+      return { photos: who.map((by, i) => ({ id: 'e' + i + b, by, owner: 'f' + (i % 6), m: b * 500 + 280 + i * 9, alt: 120 + b * 40 + i, status: 'ok', caption: caps[i], created: Date.now() - (i * 41 + b * 7) * 864e5 })) }; }
     if (p === '/photos' && !opt.body) return { photos: [{ id: 'd3', by: '阿山', alt: 160 + fakeN, status: 'ok', owner: 'f1' }, { id: 'd4', by: '雲雀', alt: 230, status: 'ok', owner: 'f3' }].slice(0, 1 + (fakeN % 2)) };
     return {};
   }
@@ -986,7 +990,7 @@
     canvas.toBlob(async blob => {
       if (!blob) return;
       try {
-        const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${rec.m}&alt=${rec.alt}`;
+        const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${rec.m}&alt=${rec.alt}${rec.cap ? `&caption=${encodeURIComponent(rec.cap)}` : ''}`;
         await api('/photos' + q, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
         toast('照片送出了，審核通過後，走到這一段的山友就看得到', 3600);
       } catch(e){ toast('分享沒成功：' + e.message, 3600); }
@@ -1008,6 +1012,24 @@
       box.querySelectorAll('[data-rep]').forEach(b => b.onclick = async () => { if (!confirm('這張照片不恰當，要檢舉嗎？')) return; try { await api(`/photos/${b.dataset.rep}/report`, { method: 'POST' }); b.textContent = '已檢舉'; b.disabled = true; } catch(e){ toast(e.message); } });
     } catch(e){ if (box.isConnected) box.innerHTML = ''; }
   }
+
+  // ───────── 走到那裡看照片：登山時跟伺服器拿這座山審核通過的照片（伺服器本來就有的兩種清單）─────────
+  // spotBands：這座山哪幾個 500 公尺區段有照片（區段＝離登山口公尺數 ÷ 500 取整數）；spotList：某一段的照片（不含自己的），拿過的記 10 分鐘
+  const SPOT_KEEP = 10 * 60e3, spotMemo = {};
+  function spotBands(mountainId){
+    if (!acct) return Promise.resolve(null);
+    return api(`/photos?mountain=${encodeURIComponent(mountainId)}`).then(d => new Set((d.photos || []).filter(r => r.n > 0).map(r => +r.band))).catch(() => null);
+  }
+  function spotList(mountainId, band){
+    const k = mountainId + ':' + band, o = spotMemo[k];
+    if (o && Date.now() - o.at < SPOT_KEEP) return o.p;
+    const pr = api(`/photos?mountain=${encodeURIComponent(mountainId)}&band=${band}`)
+      .then(d => (d.photos || []).filter(p => p.status === 'ok' && acct && p.owner !== acct.id).map(p => Object.assign({}, p, { url: photoUrl(p.id) })))
+      .catch(() => { delete spotMemo[k]; return []; });
+    spotMemo[k] = { at: Date.now(), p: pr };
+    return pr;
+  }
+  const reportPhoto = id => api(`/photos/${encodeURIComponent(id)}/report`, { method: 'POST' });
 
   // ───────── 管理金鑰（照片審核、山屋整修都用這一份）─────────
   // 第一次用時問一次、存在這支手機；伺服器說不對就清掉。存了金鑰的手機＝開發者的手機（整修中不擋，見 js/maint.js）
@@ -1147,7 +1169,7 @@
   // 還沒有帳號的人要爬有名額的山：取個暱稱就好（跟大廳一樣的帳號）
   async function quickRegister(name){ return register(name); }
 
-  SX.social = { open, close, frClose, uploadPhoto, fillWall, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
+  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    
