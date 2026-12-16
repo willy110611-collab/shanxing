@@ -1007,3 +1007,21 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .topRec p{margin:8px 0 0;font-size:14px;line-height:1.5;text-align:center}
 /* 親眼登頂：集印帳的章多一圈金框 */
 .stampSlot.seen{border:3px solid #d9a521;background:radial-gradient(circle,rgba(255,244,200,.9) 55%,rgba(245,205,95,.55));box-shadow:0 0 0 2px #fff3c4,0 0 0 4px #b8860b,0 2px 6px rgba(120,80,10,.35)}
+/* 走到那裡看照片：路邊小木牌（固定在步道右邊，不跟著物件走）、拍立得牆、看大圖的照片旁那句話和檢舉 */
+.phTag{left:auto;right:10px;top:44%;transform:none;text-align:center;line-height:1.35;white-space:nowrap}
+.spSub{text-align:center;font-size:13px;opacity:.85;margin:-4px 0 10px}
+.spGap{text-align:center;font-size:14px;color:var(--ink);background:#fff3c8;border:2px dashed #b08050;border-radius:8px;padding:6px 10px;margin:0 6px 12px}
+.spGrid .pol{margin:4px 0 10px}
+.spGrid .pol p{display:flex;justify-content:space-between;padding:0 8px}
+.spGrid .pol p span{color:#9a8070}
+.spTip{text-align:center;margin:2px 0 10px}
+.pv.pvQ .pvCap b{white-space:normal;overflow:visible}
+.pvCap small{white-space:pre-line}
+.ucTop{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}
+.ucPic{flex:none;width:110px;background:#fffdf6;padding:6px 6px 16px;border:2px solid var(--ink);box-shadow:0 3px 0 rgba(58,42,32,.5);transform:rotate(-2deg)}
+.ucPic img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.ucWhere{flex:1;min-width:0}
+.ucWhere p{font-size:15px;margin-bottom:4px}
+.ucWhere small{display:block;opacity:.85;font-size:12.5px;line-height:1.5;margin-bottom:8px}
+.ucCap{width:100%;font:inherit;font-size:15px;padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fffdf6;color:var(--ink);margin-bottom:10px}
+.ucRules{list-style:disc;padding-left:20px;margin-bottom:12px;font-size:13.5px;line-height:1.65}
