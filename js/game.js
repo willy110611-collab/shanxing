@@ -1767,7 +1767,7 @@
     const m = M, rec = topRecord(m, st, wx);
     setTimeout(() => {
       if (M !== m) return;
-      if (seen && SX.TOPVIEW.on[m.id]) topView(m, card); else card();
+      if (seen && SX.art.has('summit_' + m.id)) topView(m, card); else card();
     }, 1400);
     function card(){
       if (M !== m) return;
@@ -1818,7 +1818,7 @@
   }
   // 山頂時刻：登頂後先換成第一人稱看出去（登頂插圖放大成整個畫面）。不動手時鏡頭自己慢慢左右看；手指拖就是轉頭；可以拍一張；看夠了再出登頂卡片
   function topView(m, done){
-    const u = SX.art.url(groupArt('summit_', m.id)); if (!u) { done(); return; }
+    const u = SX.art.url('summit_' + m.id); if (!u) { done(); return; }
     paused = true;
     const el = document.createElement('div'); el.id = 'topView'; el.className = 'tv-' + wx.time + ' tv-' + wx.kind;
     el.innerHTML = `<img alt="" draggable="false" src="${u}"><i></i><p><b>${m.name}</b>${m.alt.toLocaleString('en-US')} m</p><div><button class="cbtn" id="tvShot">拍一張</button><button class="cbtn go" id="tvDone">看夠了</button></div>`;
