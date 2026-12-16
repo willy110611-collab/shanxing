@@ -119,3 +119,8 @@ CREATE INDEX IF NOT EXISTS team_runs_player ON team_runs (player);
 CREATE INDEX IF NOT EXISTS team_runs_open ON team_runs (summited, eta);
 -- 維修模式（migrate8）：只有一列，start 幾點開始、eta 預計幾點好；沒有這一列＝沒有維修
 CREATE TABLE IF NOT EXISTS maint (id INTEGER PRIMARY KEY CHECK (id = 1), start INTEGER NOT NULL, eta INTEGER NOT NULL);
+-- 實景照片（migrate11）：看過、喜歡、開拓者
+CREATE TABLE IF NOT EXISTS photo_views (photo TEXT NOT NULL, player TEXT NOT NULL, week TEXT NOT NULL, PRIMARY KEY (photo, player, week));
+CREATE TABLE IF NOT EXISTS photo_likes (photo TEXT NOT NULL, player TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (photo, player));
+CREATE TABLE IF NOT EXISTS pioneers (mountain TEXT NOT NULL, slot INTEGER NOT NULL, season TEXT NOT NULL, player TEXT NOT NULL, photo TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (mountain, slot, season));
+CREATE INDEX IF NOT EXISTS pioneers_player ON pioneers (player);
