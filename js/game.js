@@ -2177,7 +2177,8 @@
   function renderBaiyue(body){
     const isDone = r => { const m = byPlay(r); return !!(m && SV.done[m.id]); };
     const n = SX.BAIYUE.filter(p => isDone(p.rank)).length;
-    body.innerHTML = `<div class="colHead">百岳 <b>${n}</b>／${SX.BAIYUE.length}</div>` + SX.BAIYUE_GROUPS.map(g => {
+    if (n >= SX.BAIYUE.length && !SV.cert100) { SV.cert100 = today(); save(); }   // 完百的日期（第一次看到 100 座都登頂的那天）
+    body.innerHTML = `<div class="colHead">百岳 <b>${n}</b>／${SX.BAIYUE.length}</div><div class="byShare">${SV.cert100 ? '<button class="cbtn sm go" id="byCert">完百證書</button>' : ''}${n ? '<button class="cbtn sm" id="byMap">分享我的百岳地圖</button>' : ''}</div>` + SX.BAIYUE_GROUPS.map(g => {
       const rs = g.peaks.map(p => SX.BYNAME[p[0]]);
       return `<div class="grp byG">${g.name}<small>${rs.filter(p => isDone(p.rank)).length}／${rs.length}</small></div><div class="byGrid">` + rs.map(p => {
         const s = isDone(p.rank) ? 'done' : byPlay(p.rank) ? 'open' : 'soon';
@@ -2186,6 +2187,39 @@
     }).join('');
     MO.stagger(body, '.byG, .byCell');
     $$('#albumBody [data-by]').forEach(el => el.onclick = () => { A.pop(); openBaiyue(+el.dataset.by); });
+    if ($('#byMap')) $('#byMap').onclick = () => { A.pop(); shareByMap(); };
+    if ($('#byCert')) $('#byCert').onclick = () => { A.pop(); openCert(); };
+  }
+  // 百岳地圖：台灣粗略海岸線（data.js SX.TW_COAST）上，登頂過的百岳蓋紅點、還沒的淡淡一點；完百了右下角蓋「完百」大章
+  function byMapCanvas(){
+    const W = 720, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const F = getComputedStyle(document.documentElement), fT = F.getPropertyValue('--fontT').trim() || 'serif', fB = F.getPropertyValue('--fontB').trim() || 'sans-serif';
+    x.fillStyle = '#f4ead4'; x.fillRect(0, 0, W, H); x.strokeStyle = '#8a6a48'; x.lineWidth = 6; x.strokeRect(18, 18, W - 36, H - 36);
+    const lon0 = 119.9, lon1 = 122.2, lat0 = 21.8, lat1 = 25.4, P = (lo, la) => [70 + (lo - lon0) / (lon1 - lon0) * (W - 140), 170 + (lat1 - la) / (lat1 - lat0) * (H - 300)];
+    x.beginPath(); SX.TW_COAST.forEach((p, i) => { const q = P(p[0], p[1]); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.closePath();
+    x.fillStyle = '#dfe8c8'; x.fill(); x.strokeStyle = '#7d8a5a'; x.lineWidth = 3; x.stroke();
+    const by = SX.MOUNTAINS.filter(m => m.by), done = by.filter(m => SV.done[m.id]);
+    by.forEach(m => { const q = P(m.lon, m.lat), d = SV.done[m.id]; x.beginPath(); x.arc(q[0], q[1], d ? 9 : 4, 0, 7); x.fillStyle = d ? '#c0392b' : 'rgba(90,70,50,.35)'; x.fill(); });
+    x.textAlign = 'center'; x.fillStyle = '#3a2a20'; x.font = '54px ' + fT; x.fillText('我的百岳地圖', W / 2, 100);
+    x.font = '28px ' + fB; x.fillText('已登頂 ' + done.length + '／' + SX.BAIYUE.length + ' 座', W / 2, 145);
+    x.font = '24px ' + fB; x.fillStyle = '#6b5440'; x.fillText('森呼吸', W / 2, H - 50);
+    if (SV.cert100) { x.save(); x.translate(W - 150, H - 190); x.rotate(-0.2); x.strokeStyle = '#c0392b'; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 80, 0, 7); x.stroke(); x.fillStyle = '#c0392b'; x.font = '52px ' + fT; x.fillText('完百', 0, 10); x.font = '20px ' + fB; x.fillText(SV.cert100, 0, 44); x.restore(); }
+    return c;
+  }
+  async function shareCanvas(c, name, title){
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = blob && typeof File === 'function' ? new File([blob], name, { type:'image/png' }) : null;
+    try { if (file && navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file], title }); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = name; a.click(); toast('下載了一張圖，可以傳給朋友', 2800);
+  }
+  const shareByMap = () => shareCanvas(byMapCanvas(), '森呼吸-我的百岳地圖.png', '我的百岳地圖');
+  // 完百證書：完百那天（SV.cert100）、開始玩的那天（SV.born）、暱稱；可以把百岳地圖一起分享出去
+  function openCert(){
+    const nm = String((SX.social && SX.social.acct && SX.social.acct.name) || '山友').replace(/[<>&"]/g, '');
+    modal('<button class="cbtn sm mBack" id="ctX">← 返回</button><div class="cert"><h3>完百證書</h3><p class="certName">' + nm + '</p>'
+      + '<p>登頂台灣百岳 ' + SX.BAIYUE.length + ' 座<br>從 ' + (SV.born || '第一天') + ' 到 ' + SV.cert100 + '</p><i class="certSeal">完百</i></div>'
+      + '<div class="mBtns"><button class="cbtn go" id="ctShare">分享百岳地圖</button></div>', true);
+    $('#ctX').onclick = () => { A.pop(); closeModal(); };
+    $('#ctShare').onclick = () => { A.pop(); shareByMap(); };
   }
   function openBaiyue(rank){
     const p = SX.BY[rank], m = byPlay(rank), G = SX.GRADES[p.grade];
