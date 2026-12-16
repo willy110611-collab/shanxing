@@ -128,6 +128,17 @@ const TEAM = {
   UNLOCK_KEYS: 200, UNLOCK_MIN_MAX: 3 * 24 * 60,   // 能爬的山最多收幾座、自己走上去最多記幾分鐘
 };
 const teamLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('team:' + me.id, now(), TEAM.RL_WINDOW).first(); return !!r && r.n > TEAM.RL_MAX; };
+
+// ───────── 實景照片：看過、喜歡、開拓者 ─────────
+// 規則只寫在這裡；GET /api/photos/stats 會把 slot、seasons 回給遊戲端（拍立得牆「這裡還沒有○天的照片」照同一格、同一套季節算），遊戲端不另外寫
+// SLOT：開拓者的「這裡」＝步道每幾公尺一格；SEASONS：台灣的季節（照片沒有拍攝日期，用上傳日期的台灣月份）
+// SEEN_MAX：一次最多記幾張看過；SEEN_RL_*：每人多久內最多送幾次看過（擋亂送）；VIEWS_KEEP_DAYS：看過的紀錄留幾天
+const PHOTO = { SLOT: 100, SEASONS: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] }, SEEN_MAX: 30, SEEN_RL_WINDOW: 10 * 60 * 1000, SEEN_RL_MAX: 60, VIEWS_KEEP_DAYS: 35 };
+const twSeason = t => { const mo = new Date(t + 8 * 3600e3).getUTCMonth() + 1; return Object.keys(PHOTO.SEASONS).find(k => PHOTO.SEASONS[k].includes(mo)); };
+const twWeek = t => twDay(t - ((new Date(t + 8 * 3600e3).getUTCDay() + 6) % 7) * 864e5);   // 台灣時間那週的週一
+const seenLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('seen:' + me.id, now(), PHOTO.SEEN_RL_WINDOW).first(); return !!r && r.n > PHOTO.SEEN_RL_MAX; };
+// 開拓者：照片審核通過時，這座山這一格這一季還沒有人就給拍照的人（主鍵擋住第二位；之後照片收起、刪掉也不拿走）
+const pioneerStmt = (env, p) => env.DB.prepare('INSERT OR IGNORE INTO pioneers (mountain, slot, season, player, photo, at) VALUES (?, ?, ?, ?, ?, ?)').bind(p.mountain, Math.floor(p.m / PHOTO.SLOT), twSeason(p.created), p.owner, p.id, now());
 // 遊戲端回報「我能爬哪幾座山」：{ 山 id: 關著遊戲自己從登山口走到山頂要幾分鐘 }（遊戲端照自己的解鎖規則和體能算；伺服器只收乾淨的數字）
 function cleanUnlocks(o){
   if (!o || typeof o !== 'object') return null;
@@ -343,7 +354,7 @@ export default {
     await env.DB.prepare('DELETE FROM push_queue WHERE created < ?').bind(now() - 3 * 864e5).run();
     await env.DB.prepare('DELETE FROM login_fails WHERE first < ?').bind(now() - LOGIN_WINDOW).run();   // 猜密碼紀錄過了時間就清掉
     const old = twDay(now() - 3 * 864e5);   // 入園名額：三天前的紀錄用不到了
-    await env.DB.batch([env.DB.prepare('DELETE FROM quota_spots WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM quota_count WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM rate_limits WHERE first < ?').bind(now() - Math.max(QUOTA_RL_WINDOW, AFF.RL_WINDOW, TEAM.RL_WINDOW)), env.DB.prepare('DELETE FROM aff_tops WHERE day < ?').bind(old)]);   // 一起登頂的紀錄也只留三天
+    await env.DB.batch([env.DB.prepare('DELETE FROM quota_spots WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM quota_count WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM rate_limits WHERE first < ?').bind(now() - Math.max(QUOTA_RL_WINDOW, AFF.RL_WINDOW, TEAM.RL_WINDOW, PHOTO.SEEN_RL_WINDOW)), env.DB.prepare('DELETE FROM aff_tops WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM photo_views WHERE week < ?').bind(twDay(now() - PHOTO.VIEWS_KEEP_DAYS * 864e5))]);   // 一起登頂的紀錄也只留三天
     // 好友跟隨：關著遊戲的隊員預估時間到了就算登頂 → 全員登頂的隊伍通知隊長 → 隊長太久沒上線的交接；很久以前走完的那幾趟清掉
     const t = now();
     await env.DB.prepare('UPDATE team_runs SET summited = eta WHERE summited = 0 AND eta > 0 AND eta <= ?').bind(t).run();
@@ -430,7 +441,17 @@ export default {
           if (b.status === 'delete') { await env.DB.batch([env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(m[1]), env.DB.prepare('DELETE FROM photo_blobs WHERE id = ?').bind(m[1])]); return J(env, req, { ok: true }); }
           if (!['ok', 'hidden', 'pending'].includes(b.status)) return E(env, req, 'bad status');
           await env.DB.prepare('UPDATE photos SET status = ?, reports = CASE WHEN ? = \'ok\' THEN 0 ELSE reports END WHERE id = ?').bind(b.status, b.status, m[1]).run();
+          const ph = b.status === 'ok' && await env.DB.prepare('SELECT id, owner, mountain, m, created FROM photos WHERE id = ?').bind(m[1]).first();
+          if (ph) await pioneerStmt(env, ph).run();
           return J(env, req, { ok: true });
+        }
+        // 開拓者補算：已經通過的照片照上傳先後，每格每季給最早那位（已經有人的不動；跑幾次都一樣）
+        if (path === '/api/admin/pioneers/backfill' && M === 'POST') {
+          const r = await env.DB.prepare("SELECT id, owner, mountain, m, created FROM photos WHERE status = 'ok' ORDER BY created ASC").all();
+          const L = r.results.map(p => pioneerStmt(env, p));
+          let n = 0;
+          for (let i = 0; i < L.length; i += 50) for (const x of await env.DB.batch(L.slice(i, i + 50))) n += x.meta.changes;
+          return J(env, req, { ok: true, photos: L.length, added: n });
         }
         if ((m = path.match(/^\/api\/admin\/ban\/([0-9a-f]+)$/)) && M === 'POST') {
           await env.DB.prepare('UPDATE players SET banned = 1 WHERE id = ?').bind(m[1]).run();
@@ -632,6 +653,7 @@ export default {
         const b = await req.json().catch(() => ({}));
         if (await affLimited(env, me)) return E(env, req, '按太快了，等幾分鐘再試', 429);
         const pid = String(b.photo || '').replace(/[^0-9a-f]/g, '').slice(0, 40), ph = pid && await env.DB.prepare("SELECT owner FROM photos WHERE id = ? AND status = 'ok'").bind(pid).first();
+        if (ph && ph.owner !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO photo_likes (photo, player, created) VALUES (?, ?, ?)').bind(pid, me.id, now()).run();   // 實景照片：每週告訴拍照的人有幾位按了喜歡（不分是不是好友）
         if (!ph || ph.owner === me.id || !await env.DB.prepare('SELECT 1 FROM friends WHERE a = ? AND b = ?').bind(me.id, ph.owner).first()) return J(env, req, { ok: true, counted: false });
         const ins = await env.DB.prepare('INSERT OR IGNORE INTO aff_likes (player, photo, created) VALUES (?, ?, ?)').bind(me.id, pid, now()).run();
         if (ins.meta.changes) await affGain(env, me.id, ph.owner, 'like', twDay(clock(env, req)));
@@ -822,6 +844,26 @@ export default {
         else if (url.searchParams.get('mine')) r = await env.DB.prepare('SELECT id, mountain, m, alt, band, caption, status, created FROM photos WHERE owner = ? ORDER BY created DESC LIMIT 100').bind(me.id).all();
         else r = await env.DB.prepare('SELECT band, COUNT(*) AS n FROM photos WHERE mountain = ? AND status = \'ok\' GROUP BY band').bind(mt).all();
         return J(env, req, { photos: r.results });
+      }
+      // 實景照片：打開拍立得牆看到的照片記「看過」（只記審核通過、不是自己的；同一人同一張一週一次）
+      if (path === '/api/photos/seen' && M === 'POST') {
+        const b = await req.json().catch(() => ({}));
+        const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(x => String(x).replace(/[^0-9a-f]/g, '').slice(0, 40)).filter(Boolean))].slice(0, PHOTO.SEEN_MAX);
+        if (!ids.length) return J(env, req, { ok: true, n: 0 });
+        if (await seenLimited(env, me)) return E(env, req, '按太快了，等幾分鐘再試', 429);
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO photo_views (photo, player, week) SELECT p.id, ?1, ?2 FROM photos p WHERE p.id IN (SELECT value FROM json_each(?3)) AND p.status = 'ok' AND p.owner != ?1").bind(me.id, twWeek(clock(env, req)), JSON.stringify(ids)).run();
+        return J(env, req, { ok: true, n: r.meta.changes });
+      }
+      // 實景照片：我的照片某一週（不給就是上週）有幾位山友看過、幾位按了喜歡（只有人數，不說是誰），和我拿到的開拓者
+      if (path === '/api/photos/stats' && M === 'GET') {
+        const q = url.searchParams.get('week') || '', wk = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : twWeek(clock(env, req) - 7 * 864e5);
+        const from = Date.parse(wk + 'T00:00:00+08:00');
+        const r = await env.DB.prepare(`SELECT * FROM (SELECT p.id, p.mountain, p.m, p.caption,
+            (SELECT COUNT(*) FROM photo_views v WHERE v.photo = p.id AND v.week = ?2) AS views,
+            (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes
+          FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 ORDER BY views + likes DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
+        const pi = await env.DB.prepare('SELECT mountain, slot, season, at FROM pioneers WHERE player = ? ORDER BY at').bind(me.id).all();
+        return J(env, req, { week: wk, photos: r.results, pioneers: pi.results, slot: PHOTO.SLOT, seasons: PHOTO.SEASONS });
       }
       if ((m = path.match(/^\/api\/photos\/([0-9a-f]+)\/report$/)) && M === 'POST') {
         const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (photo, reporter, created) VALUES (?, ?, ?)').bind(m[1], me.id, now()).run();

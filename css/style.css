@@ -1003,3 +1003,11 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .ucWhere small{display:block;opacity:.85;font-size:12.5px;line-height:1.5;margin-bottom:8px}
 .ucCap{width:100%;font:inherit;font-size:15px;padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fffdf6;color:var(--ink);margin-bottom:10px}
 .ucRules{list-style:disc;padding-left:20px;margin-bottom:12px;font-size:13.5px;line-height:1.65}
+/* 實景照片：每週「你的照片幫了山友」、開拓者小卡、集印帳的金色章框 */
+.hpL{list-style:none;background:#fff3c8;border:2px solid #b08050;border-radius:10px;padding:8px 12px;margin:0 4px 10px;font-size:14.5px;line-height:1.6}
+.hpL li{margin-bottom:6px}.hpL li b{display:block;font-weight:normal}.hpL li span{display:block;padding-left:1.6em}
+.hpL li.hpN{font-size:12px;opacity:.75;margin:2px 0 0}
+.pioC{display:flex;gap:14px;align-items:center;margin:4px 4px 14px}
+.pioC p{flex:1;font-size:14.5px;line-height:1.7}
+.pioS{flex:none;width:96px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:#fffaf0;color:#b8322a;font-size:19px;box-shadow:0 0 0 5px #e2b64a,0 0 0 7px #a67c1e,0 3px 6px 7px rgba(58,42,32,.25)}
+.stampSlot.pio{border:3px solid #d9a93a;box-shadow:0 0 0 2px #a67c1e,inset 0 0 0 2px #f3d98a}
