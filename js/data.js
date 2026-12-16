@@ -979,7 +979,7 @@ SX.rawSpeed = m => m.dist / (m.recMin * 60);   // 山友實際紀錄的步調（
 // 每座山最多算 REPEAT_MAX 次、每天最多算一次（台灣日期）；超過的照樣算登頂（徽章、紀錄），只是不再加體能。
 // 狀態 cond：離上次打開超過 GRACE_DAYS 整天，之後每天 −DECAY_PER_DAY，最低 COND_MIN；打開遊戲的那天親自走滿 RECOVER_M 公尺就 +RECOVER（每天一次），最高 COND_MAX。離線補走不算運動。
 // 存檔欄位：done（登頂次數）、fitRep（山 id → 算數的重複次數）、fitDay（山 id → 最後一次算數的日期）、cond、lastSeen
-SX.FIT = { MAX:2, FIRST_PER_DIFF:0.001, STEP_LOW:0.001, STEP_HIGH:0.002, HIGH_DIFF:4, REPEAT_MAX:20, COND_MIN:0.6, COND_MAX:1, GRACE_DAYS:7, DECAY_PER_DAY:0.01, RECOVER:0.05, RECOVER_M:500, LIFE_PER:0.01, LIFE_MAX:0.05 };
+SX.FIT = { MAX:2, FIRST_PER_DIFF:0.001, STEP_LOW:0.001, STEP_HIGH:0.002, HIGH_DIFF:4, REPEAT_MAX:20, COND_MIN:0.6, COND_MAX:1, GRACE_DAYS:7, DECAY_PER_DAY:0, RECOVER:0.05, RECOVER_M:500, LIFE_PER:0.01, LIFE_MAX:0.05 };
 // 體能上限：MAX，再加上「一輩子的山友」（好友好感 Lv10）每位 LIFE_PER、最多 LIFE_MAX（2.000 → 2.050）；上限只在這裡算
 SX.lifeMates = () => 0;   // 好感 Lv10 的好友有幾位（social.js 拿到好友清單後換成真的）
 SX.fitMax = () => SX.FIT.MAX + Math.min(SX.FIT.LIFE_MAX, SX.FIT.LIFE_PER * Math.max(0, SX.lifeMates() | 0));
@@ -1060,6 +1060,8 @@ SX.GRADES = {
   'C+': { need:'C',  text:'高級縱走，有垂降和攀岩地形', snowParty:3 },
 };
 SX.GRADE_ORDER = ['A', 'B', 'C', 'C+'];
+// 分級解鎖要先登頂幾座上一級以上的百岳（2026-12-16 主人照兩年模擬推薦：1 座 → 3 座，比較像真的累積經驗）。已經登頂過這一級以上的山的玩家照樣算解鎖，不會被鎖回去
+SX.GRADE_NEED_N = 3;
 SX.gradeOf = id => { const m = SX.M[id], b = m && m.by && SX.BY[m.by]; return b ? b.grade : null; };   // 不是百岳的山沒有分級
 // 這座山實際要先登頂哪一級：照 need 往下找，找到遊戲裡真的有山的那一級（不然玩家永遠解不開）
 SX.gradeNeed = id => {

@@ -7,7 +7,8 @@
   const NAP = 4;              // 打瞌睡時每秒回復體力
   const BOOST = 2.2;          // 長按加速倍率
   const HOLD_MS = 180;        // 按多久算長按
-  const OFFLINE_CAP = 48 * 3600;
+  const OFFLINE_CAP = 7 * 24 * 3600;   // 關掉遊戲最多補走 7 天（2026-12-16 主人照兩年模擬推薦：48 小時 → 7 天，長程山兩天沒開不會停住）
+  const AWAY_RARE_P = 0.25;   // 關掉遊戲時補抽奇遇：每次有這個機率連稀有奇遇一起抽（2026-12-16 主人照推薦：關著也有小機率遇到稀有，記進日記）
   const KEY = 'shanxing-save-v1';
   const INK = '#3a2a20';
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -329,11 +330,12 @@
   const diffOpen = m => { const L = leadOf(m); return L.diff <= 2 || SX.MOUNTAINS.some(x => SV.done[x.id] && x.diff >= L.diff - 1); };
   const gradeRank = id => SX.GRADE_ORDER.indexOf(SX.gradeOf(id));   // 不是百岳 → -1
   const gradeNeed = m => SX.gradeNeed(m.id);   // 遊戲裡還沒有官方要求那一級的山時，data.js 會往下找一級
-  const gradeOpen = m => { const n = gradeNeed(m); return !n || SX.MOUNTAINS.some(x => SV.done[x.id] && gradeRank(x.id) >= SX.GRADE_ORDER.indexOf(n)); };
+  const gradeOpen = m => { const n = gradeNeed(m); if (!n) return true; const ok = x => SV.done[x.id] && gradeRank(x.id) >= SX.GRADE_ORDER.indexOf(n);
+    return SX.MOUNTAINS.filter(ok).length >= SX.GRADE_NEED_N || SX.MOUNTAINS.some(x => SV.done[x.id] && gradeRank(x.id) >= gradeRank(m.id)); };   // 要 3 座上一級以上；已經爬過這一級以上的山就算解鎖（舊存檔不會被鎖回去）
   const unlocked = m => SV.unlockAll || (diffOpen(m) && gradeOpen(m));
   const lockText = m => { if (!diffOpen(m)) return `登頂任一座 ${leadOf(m).diff - 1} 顆星以上的山，就能挑戰這裡。`;
     const g = SX.gradeOf(m.id), n = gradeNeed(m);
-    return `官方分級 ${g} 級：爬過任一座 ${n} 級以上的百岳，就能挑戰。`; };
+    return `官方分級 ${g} 級：爬過 ${SX.GRADE_NEED_N} 座 ${n} 級以上的百岳，就能挑戰（現在 ${SX.MOUNTAINS.filter(x => SV.done[x.id] && gradeRank(x.id) >= SX.GRADE_ORDER.indexOf(n)).length} 座）。`; };
   // 入山管制（雪季 C+ 要三人以上組隊）：規則只在 SX.permitNeed；卡片和 startClimb 都只問這裡
   // 只在「從登山口出發」時檢查：已經在路上的那座（onTrail）接著走不擋，季節結束或隊友離開都不會把人困在山上
   // 擋住時回 { reason, minParty, have }，可以出發回 null。寵物不算人數
@@ -1172,11 +1174,11 @@
   }
   const pickEncounter = () => pickEncounterAt(M.id, st.dist / M.dist, wx, [lastEnc]);
   // 依山、走到幾成、天氣時段挑一個奇遇（skip：這次不要重複的；date：哪一天，不給就是今天）
-  // away：關著遊戲時自己走的路上補抽。稀有奇遇（rare）只在玩家開著遊戲時才會遇到，關著遊戲不會抽到
+  // away：關著遊戲時自己走的路上補抽。稀有奇遇（rare）只有 AWAY_RARE_P 的機率會一起抽（開著遊戲比較容易遇到）
   function pickEncounterAt(mid, f, wx, skip, date, away){
-    const k = WXD[wx.kind];
+    const k = WXD[wx.kind], noRare = away && Math.random() >= AWAY_RARE_P;
     const pool = SX.ENCOUNTERS.filter(e => { const w = e.where || {}, ws = e.wx || w.wx, ts = e.time || w.time;
-      return !skip.includes(e.id) && !(away && e.rare) && (!e.season || seasonOk(e.season, mid, wx, date)) && (!w.mountains || w.mountains.includes(SX.groupOf(mid))) && (!w.peaks || w.peaks.includes(mid)) && (w.minFrac == null || f >= w.minFrac) && (w.maxFrac == null || f <= w.maxFrac)
+      return !skip.includes(e.id) && !(noRare && e.rare) && (!e.season || seasonOk(e.season, mid, wx, date)) && (!w.mountains || w.mountains.includes(SX.groupOf(mid))) && (!w.peaks || w.peaks.includes(mid)) && (w.minFrac == null || f >= w.minFrac) && (w.maxFrac == null || f <= w.maxFrac)
         && (!ws || ws.includes(k) || ws.includes(wx.kind)) && (!ts || ts.includes(wx.time)); });
     if (!pool.length) return null;
     const wt = e => encWeight(e) * (e.wxPref && e.wxPref.includes(wx.kind) ? WXPREF_X : 1);   // wxPref：在這種天氣比較容易遇到
@@ -2176,7 +2178,7 @@
         <div><span>百岳排名</span><b>第 ${p.rank} 名</b></div>
         <div><span>海拔</span><b>${p.alt.toLocaleString('en-US')} m</b></div>
         <div><span>官方分級</span><b>${gradeChip(p.grade)}</b></div>
-        <p>${p.grade} 級：${G.text}。${G.need ? `要先登頂 ${G.need} 級以上的百岳才能申請。` : '不用先有百岳經驗。'}</p>
+        <p>${p.grade} 級：${G.text}。${G.need ? `要先登頂 ${SX.GRADE_NEED_N} 座 ${G.need} 級以上的百岳才能申請。` : '不用先有百岳經驗。'}</p>
         <div><span>山群</span><b>${p.group}</b></div>
         <div><span>狀態</span><b>${state}</b></div></div>
       <div class="mBtns" style="margin-top:12px">${m ? '<button class="cbtn" id="byMap">到地圖看看</button>' : ''}</div>`);
