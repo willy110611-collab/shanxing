@@ -1630,7 +1630,7 @@
   // 收集品小圖：美術圖 item_<代號> 到了就用，還沒到先畫
   const colIco = id => SX.art.img('item_' + id, id === 'cedar'
     ? `<svg viewBox="0 0 60 60"><path d="M10 40L50 22" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M10 40L50 22" stroke="#9a4a32" stroke-width="3.5" stroke-linecap="round"/><path d="M36 28q4-12 14-14q-2 10-14 14zM28 32q-2-12 6-18q2 10-6 18z" fill="#6aa86a" stroke="${INK}" stroke-width="1.8"/></svg>`
-    : `<svg viewBox="0 0 60 60"><path d="M8 40L52 24M26 34l4-12M40 29l6 6" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M8 40L52 24M26 34l4-12M40 29l6 6" stroke="#8a5d3a" stroke-width="3.5" stroke-linecap="round"/></svg>`);
+    : `<svg viewBox="0 0 60 60"><path d="M8 40L52 24M26 34l4-12M40 29l6 6" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M8 40L52 24M26 34l4-12M40 29l6 6" stroke="#8a5d3a" stroke-width="3.5" stroke-linecap="round"/></svg>`, id === 'cedar' ? 'artImg glowGold' : '');
 
   // ───────── 裝備（試作：背包裡的「裝備」）─────────
   // 買、換上、修理、賣回。換裝、買、賣隨時都可以（2026-11-27 主人說換裝要打開）；修理也隨時可以，走到山屋修理打八折（2026-12-03 主人決定）；價錢都問 data.js

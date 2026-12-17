@@ -924,3 +924,14 @@ The same little girl in every image: a shy, gentle 6-year-old girl lost in the m
 | `zk_longarm` | A Formosan long-armed scarab beetle, glossy green with very long front legs. |
 
 步道類型、地標不用另外畫：圖鑑用遊戲裡已經有的路面和山屋圖。
+
+## 第 35 批：重畫長椅紅緞帶、圖鑑紅檜（2026-12-17 主人決定）
+
+第 34 批的兩張要重畫，檔名不變，畫好蓋掉舊的。一張一個新對話；先貼「共通規則」，再貼表格那一句，最後加「去背規則」那句。圖到之前遊戲照舊：緞帶用程式畫的，紅檜用現在這張。
+
+| 檔名 | 放進 | 比例 | 內容 |
+|---|---|---|---|
+| `item_ribbon` | `04.背包` | 1:1 | 洋紅底。Only one small bright red silk ribbon tied in a neat bow, the two tails gently fluttering, nothing else (no bench, no wood). |
+| `zk_cypress` | `12.圖鑑` | 1:1 | 洋紅底。A giant ancient Taiwan red cypress (Chamaecyparis formosensis), a conifer: very thick old trunk with reddish-brown bark in long vertical strips, tall narrow crown of flat scale-like evergreen sprays, shown small so the whole tree fits. Not a broadleaf tree. |
+
+上次的問題：緞帶畫成整張長椅綁緞帶（遊戲自己有長椅，只要蝴蝶結）；紅檜畫成一般闊葉大樹。
