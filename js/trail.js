@@ -302,7 +302,8 @@ function snowCap(o){
 // 霧化剪影：時段換了霧色（hazeUpd）之後第一次畫到才重做（o 是存原圖和剪影的那個物件）
 function hzOf(sp){ return sp.o ? hazed(sp.o) : sp.h; }
 function artSpr(id, hm){
-  const o = keep('spr:' + id, function(){ const c0 = ART.crop(id); if (!c0) return null; const k = 1 - (SINK[id] || 0), c = sunk(c0, SINK[id] || 0); groundShade(c); if (SOFT_BASE[id]) softBase(c, hashStr(id)); return { c:c, k:k }; });
+  const sv = SEASON_VEG[seasonId], vt = VEG_TINT[id];
+  const o = keep('spr:' + id + (sv && vt ? ':' + seasonId : ''), function(){ const c0 = ART.crop(id); if (!c0) return null; const k = 1 - (SINK[id] || 0), c = sunk(c0, SINK[id] || 0); if (sv && vt) seasonTint(c, sv[0], sv[1] * vt); groundShade(c); if (SOFT_BASE[id]) softBase(c, hashStr(id)); return { c:c, k:k }; });
   return o ? { c:o.c, h:hazed(o), o:o, w:hm * o.k * o.c.width / o.c.height, hm:hm * o.k, ax:0.5, shared:true } : null;   // shared：換山時不能釋放；埋進土裡的那截不算高度，寬度照原比例
 }
 // 左右鏡射的美術圖貼圖（長椅背面左右各一張，都朝前方）：做一次存起來
@@ -466,8 +467,8 @@ function grassFlat(c0, S){
 }
 function grassTex(){
   if (!ctx) return null;
-  const T = keep('texg:ground_grass', function(){
-    const cr = ART.crop('ground_grass'); if (!cr || !patOK()) return null;
+  const T = keep('texg:ground_grass' + seasonKey(), function(){
+    const cr = grassCrop(); if (!cr || !patOK()) return null;
     const S = GRASS_TILE, W2 = S * 2, a = mk(W2, W2), b = mk(W2, W2), ga = a.getContext('2d'), gb = b.getContext('2d'), ox = S * 0.5, oy = S * 0.37, c0 = grassFlat(cr, S);
     free(cr);
     for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) ga.drawImage(c0, x * S, y * S, S, S);
@@ -581,7 +582,7 @@ function buildTex(){
   const tr = TH.trail || 'dirt', rs = tr === 'stairs' ? RISER.stairs : tr === 'scree' ? null : RISER.wood;
   vtUsed = {};
   TEX = { road:varyTex('road:' + tr, tr === 'scree' ? mirTex(TRAIL_TEX[tr], RW * 4, [0, 0, 1, 1], true, true, 768) : mkTex(TRAIL_TEX[tr], RW * 2), tr !== 'stairs'),   // 石板路有方向（石塊順著路排），只轉 180 度、鏡射；土路、碎石路再加轉 90 度   // 碎石路那張上面亮、下面暗（上下緣差很多），每 2.4 公尺路面一條明暗分界：鏡射拼成無縫的一組
-    grass:varyTex('grass', grassTex(), false), snow:TH.snow ? varyTex('snow', mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512), true) : mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512),   // 會下雪的山雪地也打散（只有那幾座做，省記憶體）   // 雪地那張上下左右接不起來（每 2.6 公尺一條明暗分界），鏡射拼成無縫的一組
+    grass:varyTex('grass' + seasonKey(), grassTex(), false), snow:TH.snow ? varyTex('snow', mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512), true) : mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512),   // 會下雪的山雪地也打散（只有那幾座做，省記憶體）   // 雪地那張上下左右接不起來（每 2.6 公尺一條明暗分界），鏡射拼成無縫的一組
     steps:tr === 'stairs' ? null : mkTex('ground_steps', RW * 2),   // 土路、碎石路偶爾一小段很陡的階梯：木頭階梯（石階步道照舊用石板）
     moss:tr === 'stairs' && !TH.alpine ? mirTex('ground_stone_moss', RW * 4.4, [0, 0, 1, 1], true, true, 512) : null,   // 鏡射拼成的一組 5.7 公尺寬：一半就比路寬，鏡射的對稱軸不會落在踏面中間   // 森林裡的石階：踏面一階石板、一階苔蘚石塊，才不會每階都同一種鋪面
     plank:tr === 'wood' ? plankTex() : null,   // 木棧道沒有路面圖（舊畫法是程式一片一片畫木板）：立體地面用的木板路面，程式畫成一張
@@ -828,9 +829,9 @@ const TURF_NEAR = 14;     // 這段以內用近景草帶（草葉大、少），
 const TURF_R = 4;         // 每段固定 4 排（位置永遠一樣）；遠處排距很擠時，多出來的排慢慢變透明，不是突然少掉
 const TURF_RANK = [0, 2, 1, 3];   // 遠處先留第 0、2 排，第 1、3 排先淡掉
 let TURF = [];            // [近/遠][明暗 0..2] → 幾張變化
-function texAvg(id){ return keep('avg:' + id, function(){ return texAvg0(id); }); }
-function texAvg0(id){
-  const c = ART.crop(id); if (!c) return null;
+function texAvg(id){ const gr = id === 'ground_grass'; return keep('avg:' + id + (gr ? seasonKey() : ''), function(){ return texAvg0(id, gr); }); }
+function texAvg0(id, gr){
+  const c = gr ? grassCrop() : ART.crop(id); if (!c) return null;
   const t = mk(8, 8), g = t.getContext('2d'); g.drawImage(c, 0, 0, 8, 8);
   const d = g.getImageData(0, 0, 8, 8).data, s = [0, 0, 0];
   for (let k = 0; k < d.length; k += 4) { s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2]; }
@@ -1948,12 +1949,21 @@ const EDGE_SEASON = { spring:{ n:1, s:0.95, fl:3, dry:0 }, summer:{ n:1.2, s:1.1
 const EDGE_DRY = '#c9b46a', EDGE_DRY_A = 0.6, EDGE_FROST = '#eef2f4', EDGE_FROST_A = 0.3;
 const EDGE_SCREE = 0.35, EDGE_CHAIN = 0.3, EDGE_ALP_FERN = 0.3;   // 碎石坡的山、鐵鍊岩石段草叢剩幾成；高山蕨類剩幾成
 let seasonId = 'summer', ES = EDGE_SEASON.summer;
+// 地面草皮和樹也跟著四季變（2026-12-17 主人決定「一起變」）：[染成什麼顏色, 染幾成]；夏天不染。高山冬天草地帶霜色（SEASON_GROUND_ALP）
+const SEASON_GROUND = { spring:['#a8e070', 0.15], autumn:['#c9b46a', 0.3], winter:['#b9ad7c', 0.5] }, SEASON_GROUND_ALP = ['#cfd3c0', 0.55];
+const SEASON_VEG = { spring:['#b8e07a', 0.12], autumn:['#d9a441', 0.28], winter:['#b7a878', 0.4] };
+const VEG_TINT = { tree_broad:1, tree_big:1, grass_tuft:1, grass_silver:1, fern:1, hedge_fern:1, bamboo_dwarf:0.6, bamboo_tall:0.6, wish_tree:0.6, tree_pine:0.3 };   // 哪些植物美術圖跟著季節染色、染幾成（針葉樹四季常綠，只染一點）
+function seasonGround(){ return seasonId === 'winter' && TH.alpine ? SEASON_GROUND_ALP : SEASON_GROUND[seasonId] || null; }
+function seasonKey(){ return seasonGround() ? ':' + seasonId + (TH.alpine ? 'a' : '') : ''; }
+function seasonTint(c, col, a){ const g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = a; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; return c; }
+function seasonCol(col){ const s = seasonGround(); return s ? mixs(col, s[0], s[1]) : col; }
+function grassCrop(){ const c = ART.crop('ground_grass'), s = seasonGround(); return c && s ? seasonTint(c, s[0], s[1]) : c; }   // 草地美術圖：照季節染過的
 function edgeDens(i){ return ES.n * (1 - sfOf(i, 'dip')) * (TH.trail === 'scree' ? EDGE_SCREE : 1) * (chainOn(i) ? EDGE_CHAIN : 1); }   // 這一段路邊草叢多密：季節 × 橋上沒有 × 碎石坡、岩石段少
 S.setMountain = function(m, o){
   const ro = !!(o && o.rhodo), sn = (o && EDGE_SEASON[o.season]) ? o.season : 'summer';
   EXTRA = []; extraKey = '';   // 路上的小東西跟著山換（遊戲端下一次 S.extras 再放）
   if (M === m && ro === rhodoOn && sn === seasonId && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
-  M = m; rhodoOn = ro; seasonId = sn; ES = EDGE_SEASON[sn]; TH = m.theme || {}; seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
+  M = m; rhodoOn = ro; seasonId = sn; ES = EDGE_SEASON[sn]; TH = m.theme || {}; if (seasonGround()) TH = Object.assign({}, TH, { near:seasonCol(TH.near || '#86c06a'), mid:seasonCol(TH.mid || '#5a8a5f') }); seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
   N = Math.ceil((total + 320) / SEG);
   curve = new Float32Array(N + 1); elev = new Float32Array(N + 2); head = new Float64Array(N + 2); stepF = new Uint8Array(N + 1);
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
