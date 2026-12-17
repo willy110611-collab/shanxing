@@ -301,8 +301,9 @@ function snowCap(o){
 }
 // 霧化剪影：時段換了霧色（hazeUpd）之後第一次畫到才重做（o 是存原圖和剪影的那個物件）
 function hzOf(sp){ return sp.o ? hazed(sp.o) : sp.h; }
-function artSpr(id, hm){
-  const o = keep('spr:' + id, function(){ const c0 = ART.crop(id); if (!c0) return null; const k = 1 - (SINK[id] || 0), c = sunk(c0, SINK[id] || 0); groundShade(c); if (SOFT_BASE[id]) softBase(c, hashStr(id)); return { c:c, k:k }; });
+function artSpr(id, hm, v){
+  const sv = SEASON_VEG[seasonId], vt = VEG_TINT[id], sk = seasonK(), va = vt && v != null ? v : -1;
+  const o = keep('spr:' + id + (sv && vt ? ':' + seasonId + sk : '') + (va >= 0 ? ':v' + va : ''), function(){ const c0 = ART.crop(id); if (!c0) return null; const k = 1 - (SINK[id] || 0), c = sunk(c0, SINK[id] || 0); if (sv && vt) seasonTint(c, sv[0], sv[1] * vt * sk * (va >= 0 ? VEG_VAR[va].k : 1)); if (va >= 0) vegShade(c, va); groundShade(c); if (SOFT_BASE[id]) softBase(c, hashStr(id)); return { c:c, k:k }; });
   return o ? { c:o.c, h:hazed(o), o:o, w:hm * o.k * o.c.width / o.c.height, hm:hm * o.k, ax:0.5, shared:true } : null;   // shared：換山時不能釋放；埋進土裡的那截不算高度，寬度照原比例
 }
 // 左右鏡射的美術圖貼圖（長椅背面左右各一張，都朝前方）：做一次存起來
@@ -364,7 +365,7 @@ function groundShade(c){
   g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = gr; g.fillRect(0, c.height * 0.78, c.width, c.height * 0.22); g.restore();
 }
 // 有美術圖就用圖（一張），沒有就用程式畫的那組
-function artOr(id, hm, list){ const a = artSpr(id, hm); return a ? [a] : list; }
+function artOr(id, hm, list){ if (VEG_TINT[id]) { const vs = VEG_VAR.map((_, v) => artSpr(id, hm, v)); return vs[0] ? vs : list; } const a = artSpr(id, hm); return a ? [a] : list; }   // 植物：深淺幾個版本；其他一張
 // 貼近鏡頭的高樹幹：trunk_close 只畫了一小截（約 2 公尺），去掉上下切口、一截正一截倒疊成整棵樹那麼高（只做一次）
 // 樹冠在畫面上緣外面，所以只在樹幹頂端超出畫面上緣時才看得到（畫的時候依頂端位置慢慢淡入）
 const TRUNK_TILES = 11;
@@ -466,8 +467,8 @@ function grassFlat(c0, S){
 }
 function grassTex(){
   if (!ctx) return null;
-  const T = keep('texg:ground_grass', function(){
-    const cr = ART.crop('ground_grass'); if (!cr || !patOK()) return null;
+  const T = keep('texg:ground_grass' + seasonKey(), function(){
+    const cr = grassCrop(); if (!cr || !patOK()) return null;
     const S = GRASS_TILE, W2 = S * 2, a = mk(W2, W2), b = mk(W2, W2), ga = a.getContext('2d'), gb = b.getContext('2d'), ox = S * 0.5, oy = S * 0.37, c0 = grassFlat(cr, S);
     free(cr);
     for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) ga.drawImage(c0, x * S, y * S, S, S);
@@ -581,7 +582,7 @@ function buildTex(){
   const tr = TH.trail || 'dirt', rs = tr === 'stairs' ? RISER.stairs : tr === 'scree' ? null : RISER.wood;
   vtUsed = {};
   TEX = { road:varyTex('road:' + tr, tr === 'scree' ? mirTex(TRAIL_TEX[tr], RW * 4, [0, 0, 1, 1], true, true, 768) : mkTex(TRAIL_TEX[tr], RW * 2), tr !== 'stairs'),   // 石板路有方向（石塊順著路排），只轉 180 度、鏡射；土路、碎石路再加轉 90 度   // 碎石路那張上面亮、下面暗（上下緣差很多），每 2.4 公尺路面一條明暗分界：鏡射拼成無縫的一組
-    grass:varyTex('grass', grassTex(), false), snow:TH.snow ? varyTex('snow', mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512), true) : mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512),   // 會下雪的山雪地也打散（只有那幾座做，省記憶體）   // 雪地那張上下左右接不起來（每 2.6 公尺一條明暗分界），鏡射拼成無縫的一組
+    grass:varyTex('grass' + seasonKey(), grassTex(), false), snow:TH.snow ? varyTex('snow', mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512), true) : mirTex('ground_snow', RW * 4, [0, 0, 1, 1], true, true, 512),   // 會下雪的山雪地也打散（只有那幾座做，省記憶體）   // 雪地那張上下左右接不起來（每 2.6 公尺一條明暗分界），鏡射拼成無縫的一組
     steps:tr === 'stairs' ? null : mkTex('ground_steps', RW * 2),   // 土路、碎石路偶爾一小段很陡的階梯：木頭階梯（石階步道照舊用石板）
     moss:tr === 'stairs' && !TH.alpine ? mirTex('ground_stone_moss', RW * 4.4, [0, 0, 1, 1], true, true, 512) : null,   // 鏡射拼成的一組 5.7 公尺寬：一半就比路寬，鏡射的對稱軸不會落在踏面中間   // 森林裡的石階：踏面一階石板、一階苔蘚石塊，才不會每階都同一種鋪面
     plank:tr === 'wood' ? plankTex() : null,   // 木棧道沒有路面圖（舊畫法是程式一片一片畫木板）：立體地面用的木板路面，程式畫成一張
@@ -828,9 +829,9 @@ const TURF_NEAR = 14;     // 這段以內用近景草帶（草葉大、少），
 const TURF_R = 4;         // 每段固定 4 排（位置永遠一樣）；遠處排距很擠時，多出來的排慢慢變透明，不是突然少掉
 const TURF_RANK = [0, 2, 1, 3];   // 遠處先留第 0、2 排，第 1、3 排先淡掉
 let TURF = [];            // [近/遠][明暗 0..2] → 幾張變化
-function texAvg(id){ return keep('avg:' + id, function(){ return texAvg0(id); }); }
-function texAvg0(id){
-  const c = ART.crop(id); if (!c) return null;
+function texAvg(id){ const gr = id === 'ground_grass'; return keep('avg:' + id + (gr ? seasonKey() : ''), function(){ return texAvg0(id, gr); }); }
+function texAvg0(id, gr){
+  const c = gr ? grassCrop() : ART.crop(id); if (!c) return null;
   const t = mk(8, 8), g = t.getContext('2d'); g.drawImage(c, 0, 0, 8, 8);
   const d = g.getImageData(0, 0, 8, 8).data, s = [0, 0, 0];
   for (let k = 0; k < d.length; k += 4) { s[0] += d[k]; s[1] += d[k + 1]; s[2] += d[k + 2]; }
@@ -862,7 +863,10 @@ function turfSpr(core, hm, ppm, n, base, lv, r){
 // grass_clumps 切開的一叢做成路旁貼圖：染上這座山的草色、底部壓暗（每座山做一次）
 function clumpSpr(s, hm){
   const c = mk(s.width, s.height), g = c.getContext('2d');
-  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.fillStyle = VG.grassL; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.fillStyle = VG.grassL; g.fillRect(0, 0, c.width, c.height);
+  if (ES.dry > 0) { g.globalAlpha = ES.dry * EDGE_DRY_A * seasonK(); g.fillStyle = EDGE_DRY; g.fillRect(0, 0, c.width, c.height); }   // 秋冬：枯黃
+  if (seasonId === 'winter' && TH.alpine) { g.globalAlpha = EDGE_FROST_A; g.fillStyle = EDGE_FROST; g.fillRect(0, 0, c.width, c.height); }   // 高山冬天：結霜
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   groundShade(c);
   const o = { c:c };
   return { c:c, h:hazed(o), o:o, w:hm * c.width / c.height, hm:hm };
@@ -1198,7 +1202,7 @@ function buildSprites(){
   smallTab = mkTab(smallL);
   const cl = clumps(); SPR.clump = cl ? cl.slice(0, CLUMP_V).map(function(c){ return clumpSpr(c, SCALE.clump); }) : null;   // 美術圖切開的小草叢（石階邊緣、欄杆柱腳），染上這座山的草色
   stairTab = mkTab([[SPR.clump, 4], [SPR.grass, 2], [SPR.fern, al ? 0.5 : 2]].filter(e => e[0]));   // 從石階兩側長進石頭上的苔草、蕨類
-  edgeTab = mkTab([[SPR.grass, 3], [SPR.fern, al ? 0.6 : 2], [SPR.flower, 1]]);   // 蓋過路緣的矮草（不放灌木、石頭，才不會擋路）
+  edgeTab = mkTab([[SPR.grass, 3], [SPR.fern, al ? 0.6 : 2], [SPR.flower, ES.fl]].filter(e => e[1] > 0));   // 蓋過路緣的矮草（不放灌木、石頭，才不會擋路）
   // 路旁植物牆：森林是蕨類＋灌木＋箭竹擠成一道綠牆；高山是玉山箭竹＋杜鵑貼著步道
   const hedgeL = (al ? [[SPR.bamboo, 5], [SPR.bambooT, 2.5], [SPR.rhodo, 2], [SPR.rock, th.trail === 'scree' ? 1.5 : 0.6], [SPR.grass, 1], [SPR.silver, th.grass ? 1.5 : 0]]
     : [[SPR.fern, 4], [SPR.hedgeFern, 3.5], [SPR.bamboo, 1.6], [SPR.rhodo, 1.1], [SPR.silver, th.grass ? 2 : 0.4], [SPR.grass, 1], [SPR.rock, th.rocks ? 0.8 : 0.3]]).filter(e => e[0]);   // 沒有美術圖的那幾種拿掉
@@ -1939,11 +1943,39 @@ S.resize = function(){
 };
 // 路邊開花的杜鵑叢：只有杜鵑季（SX.SEASONS 的 rhodo 那段日期）才放；花季以外不放，位置讓給箭竹、石頭、草。o.rhodo 由遊戲傳進來
 let rhodoOn = false;
+// 路邊長進步道的草叢跟著四季變（o.season 由遊戲傳進來：spring／summer／autumn／winter，照台灣時間的月份）。
+//   n：多密（乘在出現機率上）、s：多大、fl：小花佔幾倍、dry：草叢染成枯黃幾成；高山冬天再蓋一層霜（EDGE_FROST）
+const EDGE_SEASON = { spring:{ n:1, s:0.95, fl:3, dry:0 }, summer:{ n:1.2, s:1.1, fl:1, dry:0 }, autumn:{ n:0.8, s:1, fl:0.3, dry:0.4 }, winter:{ n:0.6, s:0.85, fl:0, dry:0.7 } };
+const EDGE_DRY = '#c9b46a', EDGE_DRY_A = 0.6, EDGE_FROST = '#eef2f4', EDGE_FROST_A = 0.3;
+const EDGE_SCREE = 0.35, EDGE_CHAIN = 0.3, EDGE_ALP_FERN = 0.3;   // 碎石坡的山、鐵鍊岩石段草叢剩幾成；高山蕨類剩幾成
+let seasonId = 'summer', ES = EDGE_SEASON.summer;
+// 地面草皮和樹也跟著四季變（2026-12-17 主人決定「一起變」）：[染成什麼顏色, 染幾成]；夏天不染。高山冬天草地帶霜色（SEASON_GROUND_ALP）
+const SEASON_GROUND = { spring:['#a8e070', 0.15], autumn:['#c9b46a', 0.3], winter:['#b9ad7c', 0.5] }, SEASON_GROUND_ALP = ['#cfd3c0', 0.55];
+const SEASON_VEG = { spring:['#b8e07a', 0.12], autumn:['#d9a441', 0.28], winter:['#b7a878', 0.4] };
+const VEG_TINT = { tree_broad:1, tree_big:1, grass_tuft:1, grass_silver:1, fern:1, hedge_fern:1, bamboo_dwarf:0.6, bamboo_tall:0.6, wish_tree:0.6, tree_pine:0.3 };   // 哪些植物美術圖跟著季節染色、染幾成（針葉樹四季常綠，只染一點）
+function seasonGround(){ const s = seasonId === 'winter' && TH.alpine ? SEASON_GROUND_ALP : SEASON_GROUND[seasonId]; return s ? [s[0], s[1] * seasonK()] : null; }
+function seasonKey(){ return seasonGround() ? ':' + seasonId + (TH.alpine ? 'a' : '') + seasonK() : ''; }
+// 染色只換色相和鮮豔度、明暗照原圖（'color' 混色）：深的地方還是深、淺的還是淺，不會整片蓋成同一個顏色。透明的地方用原圖的形狀切回來
+function seasonTint(c, col, a){
+  if (!(a > 0)) return c;
+  const m = mk(c.width, c.height); m.getContext('2d').drawImage(c, 0, 0);
+  const g = c.getContext('2d'); g.globalCompositeOperation = 'color'; g.globalAlpha = Math.min(1, a); g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-over'; free(m); return c;
+}
+// 同一種樹、同一種草有深有淺（主人 2026-12-17：森林裡的樹都是綠色但有深有淺）：每種植物美術圖做 VEG_VAR.length 個版本，種的時候隨機挑。
+//   k：季節染色乘幾倍；col、a：再疊一層很淡的深綠或黃綠（四季都有，夏天也是）
+const VEG_VAR = [{ k:0.45, col:'#1f3a2a', a:0.16 }, { k:1, col:null, a:0 }, { k:1.45, col:'#e6f08a', a:0.12 }];
+const WINTER_LOW = 0.3, WINTER_MID = 0.6, ALT_MID = 1000, ALT_HIGH = 2500;   // 冬天變色的力道：低山（不到 ALT_MID 公尺）只變一點、中海拔六成、高山全變（主人 2026-12-17）
+function seasonK(){ if (seasonId !== 'winter') return 1; const alt = (M && M.alt) || 0; return TH.alpine || alt >= ALT_HIGH ? 1 : alt >= ALT_MID ? WINTER_MID : WINTER_LOW; }
+function vegShade(c, v){ const V = VEG_VAR[v]; if (!V || !V.col) return c; const g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = V.a; g.fillStyle = V.col; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; return c; }
+function seasonCol(col){ const s = seasonGround(); return s ? mixs(col, s[0], s[1]) : col; }
+function grassCrop(){ const c = ART.crop('ground_grass'), s = seasonGround(); return c && s ? seasonTint(c, s[0], s[1]) : c; }   // 草地美術圖：照季節染過的
+function edgeDens(i){ return ES.n * (1 - sfOf(i, 'dip')) * (TH.trail === 'scree' ? EDGE_SCREE : 1) * (chainOn(i) ? EDGE_CHAIN : 1); }   // 這一段路邊草叢多密：季節 × 橋上沒有 × 碎石坡、岩石段少
 S.setMountain = function(m, o){
-  const ro = !!(o && o.rhodo);
+  const ro = !!(o && o.rhodo), sn = (o && EDGE_SEASON[o.season]) ? o.season : 'summer';
   EXTRA = []; extraKey = '';   // 路上的小東西跟著山換（遊戲端下一次 S.extras 再放）
-  if (M === m && ro === rhodoOn && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
-  M = m; rhodoOn = ro; TH = m.theme || {}; seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
+  if (M === m && ro === rhodoOn && sn === seasonId && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
+  M = m; rhodoOn = ro; seasonId = sn; ES = EDGE_SEASON[sn]; TH = m.theme || {}; if (seasonGround()) TH = Object.assign({}, TH, { near:seasonCol(TH.near || '#86c06a'), mid:seasonCol(TH.mid || '#5a8a5f') }); seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
   N = Math.ceil((total + 320) / SEG);
   curve = new Float32Array(N + 1); elev = new Float32Array(N + 2); head = new Float64Array(N + 2); stepF = new Uint8Array(N + 1);
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
@@ -3672,7 +3704,7 @@ const SE_ROCK_J = 14;                  // 石頭側面只畫到幾段（再遠�
 const SE_EXT = [0.05, 0.13];            // 石頭側面伸出踏面外多少（公尺）
 const SEG_G = new Float32Array(7);     // 這段地面的近端、遠端（給石階邊的草皮貼圖對齊）
 const SEQ_N = 12, SEQ = new Float32Array(SEQ_N * 4);   // 這段每一階：近端 x、y、半寬、比例，遠端 x、y（踏面）、立面上緣 y、半寬、比例，近端、遠端踏面、立面上緣的右端往下幾像素（彎道，stairTilt；左端相反）
-const SE_PLANT_J = 18, SE_PLANT_P = 0.5, SE_FAR = 0.6;   // 石階邊的苔草：幾段以內畫、每階每邊長一叢的機率、最遠那幾段縮到幾成大
+const SE_PLANT_J = 18, SE_PLANT_P = 0.9, SE_FAR = 0.6;   // 石階邊的苔草：幾段以內畫、每階每邊長一叢的機率、最遠那幾段縮到幾成大
 const SE_LEAF = 3, SE_LEAF_J = 22;     // 石階每段多撒幾片落葉、松針；幾段以內才撒（再遠只剩一個像素）
 const CLUMP_V = 4;                     // 小草叢只用前幾種（每種是一張貼圖，種類越多 WebGL 越常要換圖）
 function stoneSE(){ return TH.trail === 'stairs' && snowAmt < 0.5; }
@@ -3686,7 +3718,7 @@ const SOFT_J = 26, SOFT_FADE = 8;      // 幾段以內畫（最後幾段淡入�
 const SOFT_IN = [0.01, 0.12];           // 土邊吃進路面多少（公尺）
 const SOFT_SPILL = 0.3;                // 草唇蓋進路面最多多少（公尺，乘上超過 1 的部分）
 const SOFT_PEB_J = 20, SOFT_PEB_N = 3, SOFT_PEB_P = 0.45;   // 路邊小石子：幾段以內、每邊每段最多幾顆、每顆出現的機率
-const SOFT_TUFT_J = 24, SOFT_TUFT_P = 0.4, CURB_J = 10, CURB_N = 2, CURB_P = 0.42, CURB_FERN = 0.22, CQV = new Float32Array(4 * 5 * 2);                  // 長進路面的小草叢：幾段以內、每邊每段出現的機率
+const SOFT_TUFT_J = 24, SOFT_TUFT_P = 0.4, CURB_J = 16, CURB_N = 4, CURB_P = 0.75, CURB_FERN = 0.35, CQV = new Float32Array(4 * 5 * 2);                  // 長進路面的小草叢：幾段以內、每邊每段出現的機率
 function softOn(){ return TH.trail !== 'wood'; }
 const SOFT_V = 12;                     // 每個節點每邊存幾個數（見 buildSoft）
 const SOFT_FQ = 0.3;                   // 路緣寬窄起伏多快：每個節點（0.4 公尺）走雜訊的幾格（0.3 ≈ 每 1.3 公尺起伏一次）
@@ -4745,7 +4777,7 @@ function drawWorld(b, t, jHi, jLo, far){
     const eA = cleared(i, 0) && z0 > total ? 0 : fade * farA(j, EDGE_J, 8);   // 路緣草叢：最遠 8 段慢慢淡入；山頂再過去沒有
     if (eA > 0.005) for (let side = -1; side <= 1; side += 2) {
       const h0 = side < 0 ? 120 : 130;
-      if (Hh(i, h0) > EDGE_P || clrAt(i, side)) continue;
+      if (Hh(i, h0) > EDGE_P * edgeDens(i) || clrAt(i, side)) continue;
       const arr = pick(edgeTab, Hh(i, h0 + 1)), sp = arr[(Hh(i, h0 + 2) * arr.length) | 0], m = 0.75 + 0.35 * Hh(i, h0 + 3), f = Hh(i, h0 + 4);
       const xo = rw + sp.w * m * (0.5 - (0.15 + 0.1 * Hh(i, h0 + 5)));
       if (!heroDone && !benchO && j === jhG && f <= fhG) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
@@ -4758,7 +4790,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const n = stairN(j), shrink = lerp(1, SE_FAR, clamp(pZ[j] / (SE_PLANT_J * SEG), 0, 1));
       for (let q = 0; q < n; q++) for (let side = -1; side <= 1; side += 2) {
         const id = i * 8 + q, h = side < 0 ? 0 : 6;
-        if (Hh(id, 730 + h) > (stoneSE() ? SE_PLANT_P : SE_PLANT_P * 0.6) || clrAt(i, side)) continue;   // 木頭階梯兩端少一點（省效能，也不會每階都一叢）
+        if (Hh(id, 730 + h) > SE_PLANT_P * edgeDens(i) || clrAt(i, side)) continue;   // 木頭階梯兩端少一點（省效能，也不會每階都一叢）
         const arr = pick(stairTab, Hh(id, 731 + h)), sp = arr[(Hh(id, 732 + h) * arr.length) | 0], f = (q + 0.55 + 0.4 * Hh(id, 733 + h)) / n;
         const m = (0.9 + 0.6 * Hh(id, 734 + h)) * shrink, rw = rwF(i, f), xo = rw + sp.w * m * (0.5 - (0.15 + 0.1 * Hh(id, 735 + h)));
         if (!heroDone && !benchO && j === jhG && f <= fhG) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
@@ -4769,16 +4801,16 @@ function drawWorld(b, t, jHi, jLo, far){
     // 長進路面的小草叢（路緣融進草地）：每邊每段偶爾一叢，根部在路面邊緣往內 5～17 公分（蓋過路寬 10～25% 的那一圈），跟著距離變小
     // 沿著蜿蜒路緣一路長的小草叢、蕨類（2026-11-24 玩家意見：平台上一格一格的草叢）：每邊每段最多 CURB_N 叢，位置、大小、種類、離路緣多遠都不一樣，
     // 一片密一片疏（低頻雜訊），前後交錯；長在路面上的貼著路面，長在路緣外的種在那裡的地面上（plantAt）。由遠到近畫
-    const tA = (softOn() || cA > 0.5) && sAt(i) !== 1 && SPR.clump ? fade * farA(j, CURB_J, 6) * (1 - endK(i)) * (1 - snowAmt) : 0;
+    const tA = sAt(i) !== 1 && SPR.clump ? fade * farA(j, CURB_J, 6) * (1 - endK(i)) * (1 - snowAmt) : 0;
     if (tA > 0.01) {
       let nc = 0;
       for (let side = -1; side <= 1; side += 2) {
-        const sd = side > 0 ? 1 : 0, dens = CURB_P * (0.35 + 1.1 * vn(i * 0.23 + sd * 9.1, 851)), tall = clamp((Math.max(shelfCut(i, sd), shelfCut(i + 1, sd)) - 0.04) / 0.16, 0, 1);
+        const sd = side > 0 ? 1 : 0, dens = CURB_P * edgeDens(i) * (0.35 + 1.1 * vn(i * 0.23 + sd * 9.1, 851)), tall = clamp((Math.max(shelfCut(i, sd), shelfCut(i + 1, sd)) - 0.04) / 0.16, 0, 1);
         for (let q = 0; q < CURB_N; q++) {
           const h0 = 860 + sd * 16 + q * 5; if (Hh(i, h0) > dens) continue;
-          const fern = SPR.fern && Hh(i, h0 + 1) < CURB_FERN, arr = fern ? SPR.fern : SPR.clump;
-          CQV[nc * 5] = Hh(i, h0 + 2); CQV[nc * 5 + 1] = side; CQV[nc * 5 + 2] = (fern ? 0.32 + 0.25 * Hh(i, h0 + 3) : 0.45 + 0.65 * Hh(i, h0 + 3));
-          CQV[nc * 5 + 3] = lerp(-0.1, lerp(0.35, 0.04, tall), Hh(i, h0 + 4)); CQV[nc * 5 + 4] = (fern ? 1000 : 0) + ((Hh(i, h0 + 1) * 997) | 0) % arr.length; nc++;
+          const fern = SPR.fern && Hh(i, h0 + 1) < CURB_FERN * (TH.alpine ? EDGE_ALP_FERN : 1), arr = fern ? SPR.fern : SPR.clump;
+          CQV[nc * 5] = Hh(i, h0 + 2); CQV[nc * 5 + 1] = side; CQV[nc * 5 + 2] = ES.s * (fern ? 0.45 + 0.4 * Hh(i, h0 + 3) : 0.6 + 0.8 * Hh(i, h0 + 3));
+          CQV[nc * 5 + 3] = lerp(-0.3, lerp(0.3, 0.04, tall), Hh(i, h0 + 4)); CQV[nc * 5 + 4] = (fern ? 1000 : 0) + ((Hh(i, h0 + 1) * 997) | 0) % arr.length; nc++;
         }
       }
       for (let r = 0; r < nc; r++) {   // 由遠到近（f 大的先畫）

@@ -669,7 +669,7 @@
     segDoneT = 0; segEl.classList.remove('done');   // 小目標：新的一趟沒有；離開一分鐘以上回來，catchUp 會清掉重新定
     $('#routeCard').classList.remove('on'); $('#modal').classList.remove('on');
     wx = wxOverride || wxHere();
-    SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo') }); SC.setCairns(SV.cairns[id] || []);
+    SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(twDate((testDate || new Date()).getTime()).getUTCMonth() + 1) }); SC.setCairns(SV.cairns[id] || []);
     try { HUD.setRoute(M.route, M.routeM); } catch(e){ console.error('hud', e); }
     if (screen === 'climb') catchUp(); else go('climb');
     SC.resize(); A.nextDay();
