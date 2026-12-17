@@ -85,11 +85,11 @@
       if (q.used >= q.cap) return { ok: false, full: true, used: q.used, cap: q.cap };
       q.used++; fakeMine.push(q.id); return { ok: true, used: q.used, cap: q.cap }; }
     if (p === '/photos' && !opt.body) fakeN++;   // 照片也是：每拿一次，海拔、審核狀態變一點
-    if (p === '/photos' && q.get('mine')) return { photos: [{ id: 'd1', mountain: 'xiangshan', alt: 183, status: 'ok', cut: '旁邊那句話不適合，已經拿掉了，照片有放上去。' }, { id: 'd2', mountain: 'qixing', alt: 1020, status: fakeN % 2 ? 'ok' : 'pending' }, { id: 'd5', mountain: 'guanyin', alt: 420, status: 'hidden', why: '這裡只放山的風景，照片裡不能有人（自己和同伴也一樣），也不能有車牌、門牌。換一張只有風景的再傳就好。' }] };
+    if (p === '/photos' && q.get('mine')) return { photos: [{ id: 'd1', mountain: 'xiangshan', alt: 183, status: 'ok', shot: '2026-11-03', seen: 41, cut: '旁邊那句話不適合，已經拿掉了，照片有放上去。' }, { id: 'd2', mountain: 'qixing', alt: 1020, status: fakeN % 2 ? 'ok' : 'pending', seen: 6 }, { id: 'd6', mountain: 'hehuan', alt: 3417, status: 'ok', shot: '2026-10-18', seen: 12 }, { id: 'd5', mountain: 'guanyin', alt: 420, status: 'hidden', why: '這裡只放山的風景，照片裡不能有人（自己和同伴也一樣），也不能有車牌、門牌。換一張只有風景的再傳就好。' }] };
     // 走到那裡看照片：不帶 band 是「每一段有幾張」；帶 band 是那一段的清單（每段 0.3 km 附近有一叢，看木牌和拍立得牆用）
     if (p === '/photos' && !opt.body && q.get('band') === null) return { photos: [0, 1, 2, 3, 4, 5].map(b => ({ band: b, n: 7 })) };
     if (p === '/photos' && !opt.body && q.get('mountain')) { const b = +q.get('band'), who = ['小溪', '阿山', '雲雀', '山羌', '登山小白', '老鷹', '阿山'], caps = ['雨後的台北，霧在 101 腰上', '', '雲海整片鋪開', '', '稜線上的風很舒服', '', ''];
-      return { photos: who.map((by, i) => ({ id: 'e' + i + b, by, owner: 'f' + (i % 6), m: b * 500 + 280 + i * 9, alt: 120 + b * 40 + i, status: 'ok', caption: caps[i], created: Date.now() - (i * 41 + b * 7) * 864e5 })) }; }
+      return { photos: who.map((by, i) => ({ id: 'e' + i + b, by, owner: 'f' + (i % 6), m: b * 500 + 280 + i * 9, alt: 120 + b * 40 + i, status: 'ok', caption: caps[i], shot: i % 2 ? '' : '2026-11-0' + (i + 1), created: Date.now() - (i * 41 + b * 7) * 864e5 })) }; }
     // 實景照片：看過、每週「你的照片幫了山友」、開拓者（假伺服器每次給一樣的；季節、一格多寬跟真的伺服器一起回）
     if (p === '/photos/seen') return { ok: true, n: 0 };
     if (/^\/photos\/[^/]+\/thanks$/.test(p)) return { ok: true, n: 1 };
@@ -685,12 +685,26 @@
     el0.innerHTML = MO.skeletonGrid(2);
     return api('/photos?mine=1').then(d => {
       const L = d.photos || [], st = { pending: '審核中', ok: '已公開', hidden: '沒通過' }, el = $('#myPh'); if (!el) return;
+      const sh = p => p.shot ? `・${shotTxt(p.shot)}` : '';
       if ('pause' in d) pause = d.pause;
       // 沒通過的寫原因（why，點照片看大圖），看大圖時可以自己拿掉（data-sdel）；那句話被主人拿掉的也說（cut）
-      el.innerHTML = L.length ? '<div class="grid">' + L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(mName(p.mountain))}" data-pv-s="${esc(`我上傳的・海拔 ${p.alt} m・${st[p.status] || p.status}${p.why ? `\n沒通過的原因：${p.why}` : ''}${p.cut ? `\n${p.cut}` : ''}`)}" data-like="s:${esc(p.id)}"${p.status === 'hidden' ? ` data-sdel="${esc(p.id)}"` : ''}><img src="${photoUrl(p.id, true)}" loading="lazy"><p>${p.status === 'hidden' ? `<span class="myNo">沒通過</span>・點照片看原因` : `${esc(mName(p.mountain))}・${p.alt} m・${st[p.status] || p.status}`}</p></div>`).join('') + '</div>'
+      el.innerHTML = L.length ? shareMap(L) + '<div class="grid">' + L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(mName(p.mountain))}" data-pv-s="${esc(`我上傳的・海拔 ${p.alt} m${sh(p)}・${st[p.status] || p.status}${p.why ? `\n沒通過的原因：${p.why}` : ''}${p.cut ? `\n${p.cut}` : ''}`)}" data-like="s:${esc(p.id)}"${p.status === 'hidden' ? ` data-sdel="${esc(p.id)}"` : ''}><img src="${photoUrl(p.id, true)}" loading="lazy"><p>${p.status === 'hidden' ? `<span class="myNo">沒通過</span>・點照片看原因` : `${esc(mName(p.mountain))}・${p.alt} m・${st[p.status] || p.status}`}</p></div>`).join('') + '</div>'
         : '<p>還沒有上傳過。休息時按「上傳照片」，審核通過後，走到同一段的山友就看得到。</p>';
     }).catch(e => { const el = $('#myPh'); if (el) el.innerHTML = `<p>${esc(e.message)}</p>`; });
   }
+  // 我的分享地圖（鼓勵分享③）：台灣地圖上標出放過通過照片的山（📷），爬過（有章）但還沒放的山畫小圈；下面寫幾座山、幾張、一共被看過幾次
+  // 用整張地圖 jpg 的檔案（不用等地圖畫面解開）；沒有地圖圖或投影資料（SX.mapFrac 回 null）就不畫
+  function shareMap(L){
+    const ok = L.filter(p => p.status === 'ok'), u = SX.art.file(SX.MAP_ART), S = window.SXG && SXG.SV;
+    if (!ok.length || !u || !SX.mapFrac) return '';
+    const mts = [...new Set(ok.map(p => p.mountain))], seen = ok.reduce((s, p) => s + (p.seen || 0), 0);
+    const pin = (id, cls) => { const m = SX.M[id], f = m && SX.mapFrac(m.lon, m.lat); return f ? `<i class="${cls}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%"></i>` : ''; };
+    const climbed = S && S.stamps ? Object.keys(S.stamps).filter(id => !mts.includes(id)) : [];
+    return `<div class="shMap"><h4>我的分享地圖</h4><div class="shArt"><img src="${u}" alt="">${climbed.map(id => pin(id, 'shO')).join('')}${mts.map(id => pin(id, 'shP')).join('')}</div>
+      <p class="shSum">放過照片的山：<b>${mts.length} 座</b>・共 ${ok.length} 張<br>山友一共看過 <b>${seen} 次</b></p><p class="tiny shKey"><i class="shP"></i>有你的照片　<i class="shO"></i>爬過但還沒放</p></div>`;
+  }
+  // 拍攝日期（上傳的人留的紀念，YYYY-MM-DD）寫成「2026/11/3 拍的」；拍立得牆、看大圖、審核畫面都用這個
+  const shotTxt = s => `${s.slice(0, 4)}/${+s.slice(5, 7)}/${+s.slice(8, 10)} 拍的`;
   // 看大圖按過「我喜歡」的照片，格子右上角有小愛心（記號存在遊戲存檔 SV.likes）
   const likedOf = k => { const S = window.SXG && SXG.SV; return S && S.likes && S.likes[k] ? ' liked' : ''; };
 
@@ -998,7 +1012,7 @@
     canvas.toBlob(async blob => {
       if (!blob) return;
       try {
-        const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${rec.m}&alt=${rec.alt}${rec.cap ? `&caption=${encodeURIComponent(rec.cap)}` : ''}`;
+        const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${rec.m}&alt=${rec.alt}${rec.cap ? `&caption=${encodeURIComponent(rec.cap)}` : ''}${rec.shot ? `&shot=${rec.shot}` : ''}`;
         await api('/photos' + q, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
         toast('照片送出了，審核通過後，走到這一段的山友就看得到', 3600);
       } catch(e){ if (e.data && e.data.pause) { pause = e.data.pause; if (SX.game && SX.game.photoPause) return SX.game.photoPause(); } toast('分享沒成功：' + e.message, 3600); }
@@ -1016,7 +1030,7 @@
       const L = (d.photos || []).filter(p => p.status === 'ok' && p.owner !== acct.id);
       if (!box.isConnected) return;
       const mt = SX.M[mountainId], where = mt && mark >= mt.dist ? '山頂' : `${mark - 500}–${mark} m`;
-      box.innerHTML = L.length ? `<h3>其他山友在這一段拍的</h3><div class="grid">${L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(`${mName(mountainId)}・${where}`)}" data-pv-s="${esc(`${p.by || '山友'}・海拔 ${p.alt} m`)}" data-like="s:${esc(p.id)}"><img src="${photoUrl(p.id)}" loading="lazy"><p>${esc(p.by || '山友')}・${p.alt} m <button class="repBtn" data-rep="${p.id}">檢舉</button></p></div>`).join('')}</div>` : '';
+      box.innerHTML = L.length ? `<h3>其他山友在這一段拍的</h3><div class="grid">${L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(`${mName(mountainId)}・${where}`)}" data-pv-s="${esc(`${p.by || '山友'}・海拔 ${p.alt} m${p.shot ? `・${shotTxt(p.shot)}` : ''}`)}" data-like="s:${esc(p.id)}"><img src="${photoUrl(p.id)}" loading="lazy"><p>${esc(p.by || '山友')}・${p.alt} m <button class="repBtn" data-rep="${p.id}">檢舉</button></p></div>`).join('')}</div>` : '';
       box.querySelectorAll('[data-rep]').forEach(b => b.onclick = async () => { if (!confirm('這張照片不恰當，要檢舉嗎？')) return; try { await api(`/photos/${b.dataset.rep}/report`, { method: 'POST' }); b.textContent = '已檢舉'; b.disabled = true; } catch(e){ toast(e.message); } });
     } catch(e){ if (box.isConnected) box.innerHTML = ''; }
   }
@@ -1084,7 +1098,7 @@
         mc.querySelectorAll('[data-ap]').forEach(b => b.onclick = async () => { const row = b.closest('.revRow'); if ((await post(`appeal/${row.dataset.p}`, { action: b.dataset.ap })).ok) row.remove(); else toast('沒成功'); });
       } else {
         mc.innerHTML = `<h3>照片審核</h3>${tabs}
-        ${L.length ? L.map(p => `<div class="revRow" data-id="${p.id}"><img src="${API}/photo/${p.id}?k=${encodeURIComponent(k)}"><div><b>${esc(mName(p.mountain))}</b>・${p.alt} m・${esc(p.by || '')}${p.reports ? `・檢舉 ${p.reports}` : ''}${p.reason && RS && RS[p.reason] ? `<br>退回：${esc(RS[p.reason])}` : ''}
+        ${L.length ? L.map(p => `<div class="revRow" data-id="${p.id}"><img src="${API}/photo/${p.id}?k=${encodeURIComponent(k)}"><div><b>${esc(mName(p.mountain))}</b>・${p.alt} m・${esc(p.by || '')}${p.shot ? `・${shotTxt(p.shot)}` : ''}${p.reports ? `・檢舉 ${p.reports}` : ''}${p.reason && RS && RS[p.reason] ? `<br>退回：${esc(RS[p.reason])}` : ''}
           ${p.caption ? `<p class="revCap">「${esc(p.caption)}」${RS ? ' <button class="revCut" data-cut>拿掉這句話</button>' : ''}</p>` : ''}
           <div class="mBtns"><button class="cbtn go sm" data-a="ok">通過</button>${RS ? '<button class="cbtn sm" data-why>退回 ▾</button>' : '<button class="cbtn sm" data-a="hidden">隱藏</button>'}<button class="cbtn red sm" data-a="delete">刪除</button></div>
           ${RS ? `<div class="revWhy" hidden><p>退回的原因（上傳的人會看到）</p>${Object.entries(RS).map(([c, t]) => `<button class="revChip" data-a="hidden" data-r="${esc(c)}">${esc(t)}</button>`).join('')}</div>` : ''}</div></div>`).join('') : '<p class="summitBig">沒有要處理的照片。</p>'}
@@ -1199,7 +1213,7 @@
   // 還沒有帳號的人要爬有名額的山：取個暱稱就好（跟大廳一樣的帳號）
   async function quickRegister(name){ return register(name); }
 
-  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, thankPhoto, photosSeen, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
+  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, thankPhoto, photosSeen, shotTxt, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    

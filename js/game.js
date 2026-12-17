@@ -1117,7 +1117,7 @@
     modal(`<h3>山友在這裡拍的</h3>
       <p class="spSub">${M.name}・${kmOf(at)}（往前後 ${SPOT_R} 公尺內）・${L.length} 張</p>
       ${gap ? `<p class="spGap">這裡還沒有${gap}天的照片<br>第一個補上、通過審核的山友，可以拿到「開拓者」章框</p>` : ''}
-      <div class="grid spGrid">${L.map((p, i) => `<div class="pol${SV.likes['s:' + p.id] ? ' liked' : ''}"${pvAttrs(p.caption ? `「${p.caption}」` : `${M.name}・${kmOf(p.m)}`, `${p.by || '山友'}・${ymd(p.created)}\n${M.name}・${kmOf(p.m)}・海拔 ${Math.round(p.alt).toLocaleString('en-US')} m`, 's:' + p.id, ` data-rep="${attr(p.id)}"`)} style="transform:rotate(${(i % 3 - 1) * 1.5}deg)"><img src="${attr(p.url)}" alt="" loading="lazy"><p>${escH(p.by || '山友')}<span>${mmdd(p.created)}</span></p></div>`).join('')}</div>
+      <div class="grid spGrid">${L.map((p, i) => `<div class="pol${SV.likes['s:' + p.id] ? ' liked' : ''}"${pvAttrs(p.caption ? `「${p.caption}」` : `${M.name}・${kmOf(p.m)}`, `${p.by || '山友'}・${p.shot ? SX.social.shotTxt(p.shot) : ymd(p.created)}\n${M.name}・${kmOf(p.m)}・海拔 ${Math.round(p.alt).toLocaleString('en-US')} m`, 's:' + p.id, ` data-rep="${attr(p.id)}"`)} style="transform:rotate(${(i % 3 - 1) * 1.5}deg)"><img src="${attr(p.url)}" alt="" loading="lazy"><p>${escH(p.by || '山友')}<span>${p.shot ? p.shot.slice(5).replace('-', '/') : mmdd(p.created)}</span></p></div>`).join('')}</div>
       <p class="tiny spTip">點一張看大圖</p>
       <div class="mBtns"><button class="cbtn go" id="spOk">繼續走</button></div>`);
     $('#spOk').onclick = () => { A.pop(); closeModal(); };
@@ -1390,11 +1390,13 @@
       <div class="ucTop"><div class="ucPic"><img src="${rec.img}" alt=""></div>
         <div class="ucWhere"><p>放在：<b>${mt.name}・${kmOf(rec.m)}</b></p><small>你現在走到的地方。走到這裡的山友會看到。</small><button class="cbtn sm" id="ucRe">換一張照片</button></div></div>
       <input class="ucCap" id="ucCap" maxlength="${CAP_MAX}" placeholder="說一句話（可以不寫，最多 ${CAP_MAX} 字）">
+      <label class="ucDay">拍攝日期<input type="date" id="ucDay" value="${rec.shot}" max="${twToday()}"></label>
+      <p class="ucDayTip">${rec.shotAuto ? '從照片裡讀到的，不對可以改' : '照片裡讀不到，先寫今天，可以改'}</p>
       <ul class="ucRules"><li>只能放你<b>在遊戲裡走到</b>的這座山、這個位置</li><li>送出後先審核，通過了山友才看得到</li><li>照片裡<b>不能有人</b>（自己和同伴也一樣），也不能有車牌、門牌</li><li>好幾位山友檢舉的照片，會先收起來重新審核；常常沒通過的話，會暫停上傳一段時間</li><li>照片裡的手機定位會自動拿掉，不會洩漏你在哪</li>${signed ? '' : '<li>還沒有山友帳號：照片只存在這支手機，到山友大廳建帳號才會分享給山友</li>'}</ul>
       <div class="mBtns"><button class="cbtn" id="ucNo">← 返回</button><button class="cbtn go" id="ucGo">送出</button></div>`);
     $('#ucNo').onclick = () => { A.pop(); closeModal(); };
     $('#ucRe').onclick = e => { A.pop(); closeModal(); pickUpload(rec.mountainId, rec.m, $("#rsUp"), true); };
-    $('#ucGo').onclick = () => { const t = $('#ucCap').value.replace(/\s+/g, ' ').trim().slice(0, CAP_MAX); if (t) rec.cap = t; closeModal(); send(); };
+    $('#ucGo').onclick = () => { const t = $('#ucCap').value.replace(/\s+/g, ' ').trim().slice(0, CAP_MAX), d = $('#ucDay').value; if (t) rec.cap = t; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= twToday()) rec.shot = d; closeModal(); send(); };
   }
   // 暫停上傳照片（一直沒通過；規則在伺服器）：寫到哪天，覺得是誤會可以申訴一次
   function photoPause(){
@@ -1411,12 +1413,36 @@
       try { await SX.social.photoAppeal(t); closeModal(); toast('申訴送出了，主人看過後可能會提早解除', 3200); } catch(err){ MO.idle(b); toast(err.message); }
     };
   }
+  // 拍攝日期（主人 2026-12-17 同意，當作紀念）：手機照片的 EXIF 裡記著拍攝時間，先找 DateTimeOriginal，沒有就用 DateTime；讀不到回 ''
+  // 只拿日期，照片接著會重畫一次（定位等資料都不會留下）；季節空缺、開拓者照舊用上傳日期算（拍攝日期可以自己改）
+  const twToday = () => twDate(Date.now()).toISOString().slice(0, 10);
+  async function shotDate(f){
+    try {
+      const b = new DataView(await f.slice(0, 256 * 1024).arrayBuffer());
+      if (b.getUint16(0) !== 0xFFD8) return '';
+      for (let o = 2; o + 10 < b.byteLength; ) {
+        const mk = b.getUint16(o);
+        if (mk === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) return exifDate(b, o + 10);
+        if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break;
+        o += 2 + b.getUint16(o + 2);
+      }
+    } catch(e){}
+    return '';
+  }
+  function exifDate(b, t){
+    const le = b.getUint16(t) === 0x4949, u16 = o => b.getUint16(t + o, le), u32 = o => b.getUint32(t + o, le);
+    const tag = (ifd, want) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === want) return e; } return 0; };
+    const str = e => { if (!e) return ''; const at = t + u32(e + 8); let s = ''; for (let i = 0; i < 10; i++) s += String.fromCharCode(b.getUint8(at + i)); return s; };
+    const ifd0 = u32(4), ex = tag(ifd0, 0x8769), s = (ex && str(tag(u32(ex + 8), 0x9003))) || str(tag(ifd0, 0x0132));
+    const m = /^(\d{4}):(\d{2}):(\d{2})$/.exec(s), d = m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+    return d && !isNaN(Date.parse(d)) && d <= twToday() ? d : '';
+  }
   upFile.onchange = () => {
     const f = upFile.files && upFile.files[0], ctx = upCtx; upCtx = null;
     if (!f || !ctx || !SX.M[ctx.mountainId]) return;
-    const url = URL.createObjectURL(f), im = new Image(), btn = ctx.btn;
+    const url = URL.createObjectURL(f), im = new Image(), btn = ctx.btn, shotP = shotDate(f);
     MO.busy(btn);
-    im.onload = () => {
+    im.onload = async () => {
       const k = Math.min(1, 720 / Math.max(im.width, im.height, 1)), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
       let img = '';
@@ -1424,9 +1450,9 @@
       URL.revokeObjectURL(url);
       if (!img) { MO.idle(btn); return toast('這張照片讀不出來'); }
       const mt = SX.M[ctx.mountainId], m = clamp(Math.round(ctx.m), 0, mt.dist);
-      const rec = { id:'u' + Date.now().toString(36), mountainId:mt.id, m, alt:Math.round(altAt(mt, m / mt.dist)), img, date:today(), by:'我' };
+      const sh = await shotP, rec = { id:'u' + Date.now().toString(36), mountainId:mt.id, m, alt:Math.round(altAt(mt, m / mt.dist)), img, date:today(), by:'我', shot:sh || twToday(), shotAuto:!!sh };
       const send = () => {
-        SV.userPhotos.push(rec); if (SV.userPhotos.length > 24) SV.userPhotos.shift();
+        delete rec.shotAuto; SV.userPhotos.push(rec); if (SV.userPhotos.length > 24) SV.userPhotos.shift();
         imgDirty = true; save(); A.shutter();
         daily('photo');
         if (SX.social) SX.social.uploadPhoto(c, rec);   // 有山友帳號就同時分享到伺服器（審核後公開）

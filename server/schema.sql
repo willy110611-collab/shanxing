@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS photos (
   bytes INTEGER NOT NULL DEFAULT 0,
   created INTEGER NOT NULL,
   reason TEXT,                        -- 退回原因（migrate12）
-  cap_cut INTEGER NOT NULL DEFAULT 0  -- 旁邊那句話被拿掉了（migrate12）
+  cap_cut INTEGER NOT NULL DEFAULT 0, -- 旁邊那句話被拿掉了（migrate12）
+  shot TEXT,                          -- 拍攝日期 YYYY-MM-DD（上傳的人留的紀念；沒有就是 NULL，migrate13）
+  seen INTEGER NOT NULL DEFAULT 0     -- 一共被看過幾次（photo_views 每多一筆就加一，那張表只留幾週；migrate13）
 );
 CREATE INDEX IF NOT EXISTS photos_mb ON photos (mountain, band, status);
 CREATE INDEX IF NOT EXISTS photos_owner ON photos (owner, created);
@@ -124,6 +126,7 @@ CREATE TABLE IF NOT EXISTS maint (id INTEGER PRIMARY KEY CHECK (id = 1), start I
 -- 實景照片（migrate11）：看過、喜歡、開拓者
 CREATE TABLE IF NOT EXISTS photo_views (photo TEXT NOT NULL, player TEXT NOT NULL, week TEXT NOT NULL, PRIMARY KEY (photo, player, week));
 CREATE TABLE IF NOT EXISTS photo_likes (photo TEXT NOT NULL, player TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (photo, player));
+CREATE TRIGGER IF NOT EXISTS photo_views_seen AFTER INSERT ON photo_views BEGIN UPDATE photos SET seen = seen + 1 WHERE id = NEW.photo; END;
 CREATE TABLE IF NOT EXISTS photo_thanks (photo TEXT NOT NULL, player TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (photo, player));
 CREATE TABLE IF NOT EXISTS pioneers (mountain TEXT NOT NULL, slot INTEGER NOT NULL, season TEXT NOT NULL, player TEXT NOT NULL, photo TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (mountain, slot, season));
 CREATE INDEX IF NOT EXISTS pioneers_player ON pioneers (player);

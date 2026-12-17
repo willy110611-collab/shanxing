@@ -141,10 +141,14 @@ function drawRock(L, x, y, s, sd){
 const MAP_ART = 'map_taiwan';
 const ART_PADT = 90;      // 圖上方再多一條海（把圖頂端鏡射接上去），北部的山才不會卡在頂部按鈕底下
 function artMap(){ const e = SX.art && SX.art.get(MAP_ART); return e && e.fit ? e : null; }
+SX.MAP_ART = MAP_ART;
+// 經緯度在美術地圖圖上的哪裡（0～1，圖的左上角是 0,0）：世界地圖和「我的分享地圖」（js/social.js）共用
+function artFrac(e, lon, lat){ const F = e.fit, p = F.p, u = lon - F.lon, v = lat - F.lat, z = p[6] * u + p[7] * v + 1; return [(p[0] * u + p[1] * v + p[2]) / z, (p[3] * u + p[4] * v + p[5]) / z]; }
+SX.mapFrac = (lon, lat) => { const F = SX.art && SX.art.fit(MAP_ART); return F ? artFrac({ fit:F }, lon, lat) : null; };   // 不用等地圖圖解開（山友大廳也拿得到）
 function buildArtTerrain(D, e){
-  const bh = WH, bw = WH * e.w / e.h, bx0 = (WW - bw) / 2, F = e.fit, p = F.p;
+  const bh = WH, bw = WH * e.w / e.h, bx0 = (WW - bw) / 2;
   S.bx = { x0:bx0, x1:bx0 + bw, y0:-ART_PADT, y1:bh };
-  const P = (lon, lat) => { const u = lon - F.lon, v = lat - F.lat, z = p[6] * u + p[7] * v + 1; return [bx0 + (p[0] * u + p[1] * v + p[2]) / z * bw, (p[3] * u + p[4] * v + p[5]) / z * bh]; };
+  const P = (lon, lat) => { const f = artFrac(e, lon, lat); return [bx0 + f[0] * bw, f[1] * bh]; };
   return { art:e, P, hAt:() => 0, poly:D.coast.map(q => P(q[0], q[1])), runs:[], rect:[bx0, 0, bw, bh] };
 }
 function buildTerrain(D){
