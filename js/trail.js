@@ -862,7 +862,10 @@ function turfSpr(core, hm, ppm, n, base, lv, r){
 // grass_clumps 切開的一叢做成路旁貼圖：染上這座山的草色、底部壓暗（每座山做一次）
 function clumpSpr(s, hm){
   const c = mk(s.width, s.height), g = c.getContext('2d');
-  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.fillStyle = VG.grassL; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+  g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.fillStyle = VG.grassL; g.fillRect(0, 0, c.width, c.height);
+  if (ES.dry > 0) { g.globalAlpha = ES.dry * EDGE_DRY_A; g.fillStyle = EDGE_DRY; g.fillRect(0, 0, c.width, c.height); }   // 秋冬：枯黃
+  if (seasonId === 'winter' && TH.alpine) { g.globalAlpha = EDGE_FROST_A; g.fillStyle = EDGE_FROST; g.fillRect(0, 0, c.width, c.height); }   // 高山冬天：結霜
+  g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   groundShade(c);
   const o = { c:c };
   return { c:c, h:hazed(o), o:o, w:hm * c.width / c.height, hm:hm };
@@ -1198,7 +1201,7 @@ function buildSprites(){
   smallTab = mkTab(smallL);
   const cl = clumps(); SPR.clump = cl ? cl.slice(0, CLUMP_V).map(function(c){ return clumpSpr(c, SCALE.clump); }) : null;   // 美術圖切開的小草叢（石階邊緣、欄杆柱腳），染上這座山的草色
   stairTab = mkTab([[SPR.clump, 4], [SPR.grass, 2], [SPR.fern, al ? 0.5 : 2]].filter(e => e[0]));   // 從石階兩側長進石頭上的苔草、蕨類
-  edgeTab = mkTab([[SPR.grass, 3], [SPR.fern, al ? 0.6 : 2], [SPR.flower, 1]]);   // 蓋過路緣的矮草（不放灌木、石頭，才不會擋路）
+  edgeTab = mkTab([[SPR.grass, 3], [SPR.fern, al ? 0.6 : 2], [SPR.flower, ES.fl]].filter(e => e[1] > 0));   // 蓋過路緣的矮草（不放灌木、石頭，才不會擋路）
   // 路旁植物牆：森林是蕨類＋灌木＋箭竹擠成一道綠牆；高山是玉山箭竹＋杜鵑貼著步道
   const hedgeL = (al ? [[SPR.bamboo, 5], [SPR.bambooT, 2.5], [SPR.rhodo, 2], [SPR.rock, th.trail === 'scree' ? 1.5 : 0.6], [SPR.grass, 1], [SPR.silver, th.grass ? 1.5 : 0]]
     : [[SPR.fern, 4], [SPR.hedgeFern, 3.5], [SPR.bamboo, 1.6], [SPR.rhodo, 1.1], [SPR.silver, th.grass ? 2 : 0.4], [SPR.grass, 1], [SPR.rock, th.rocks ? 0.8 : 0.3]]).filter(e => e[0]);   // 沒有美術圖的那幾種拿掉
@@ -1939,11 +1942,18 @@ S.resize = function(){
 };
 // 路邊開花的杜鵑叢：只有杜鵑季（SX.SEASONS 的 rhodo 那段日期）才放；花季以外不放，位置讓給箭竹、石頭、草。o.rhodo 由遊戲傳進來
 let rhodoOn = false;
+// 路邊長進步道的草叢跟著四季變（o.season 由遊戲傳進來：spring／summer／autumn／winter，照台灣時間的月份）。
+//   n：多密（乘在出現機率上）、s：多大、fl：小花佔幾倍、dry：草叢染成枯黃幾成；高山冬天再蓋一層霜（EDGE_FROST）
+const EDGE_SEASON = { spring:{ n:1, s:0.95, fl:3, dry:0 }, summer:{ n:1.2, s:1.1, fl:1, dry:0 }, autumn:{ n:0.8, s:1, fl:0.3, dry:0.4 }, winter:{ n:0.6, s:0.85, fl:0, dry:0.7 } };
+const EDGE_DRY = '#c9b46a', EDGE_DRY_A = 0.6, EDGE_FROST = '#eef2f4', EDGE_FROST_A = 0.3;
+const EDGE_SCREE = 0.35, EDGE_CHAIN = 0.3, EDGE_ALP_FERN = 0.3;   // 碎石坡的山、鐵鍊岩石段草叢剩幾成；高山蕨類剩幾成
+let seasonId = 'summer', ES = EDGE_SEASON.summer;
+function edgeDens(i){ return ES.n * (1 - sfOf(i, 'dip')) * (TH.trail === 'scree' ? EDGE_SCREE : 1) * (chainOn(i) ? EDGE_CHAIN : 1); }   // 這一段路邊草叢多密：季節 × 橋上沒有 × 碎石坡、岩石段少
 S.setMountain = function(m, o){
-  const ro = !!(o && o.rhodo);
+  const ro = !!(o && o.rhodo), sn = (o && EDGE_SEASON[o.season]) ? o.season : 'summer';
   EXTRA = []; extraKey = '';   // 路上的小東西跟著山換（遊戲端下一次 S.extras 再放）
-  if (M === m && ro === rhodoOn && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
-  M = m; rhodoOn = ro; TH = m.theme || {}; seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
+  if (M === m && ro === rhodoOn && sn === seasonId && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
+  M = m; rhodoOn = ro; seasonId = sn; ES = EDGE_SEASON[sn]; TH = m.theme || {}; seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
   N = Math.ceil((total + 320) / SEG);
   curve = new Float32Array(N + 1); elev = new Float32Array(N + 2); head = new Float64Array(N + 2); stepF = new Uint8Array(N + 1);
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
@@ -4745,7 +4755,7 @@ function drawWorld(b, t, jHi, jLo, far){
     const eA = cleared(i, 0) && z0 > total ? 0 : fade * farA(j, EDGE_J, 8);   // 路緣草叢：最遠 8 段慢慢淡入；山頂再過去沒有
     if (eA > 0.005) for (let side = -1; side <= 1; side += 2) {
       const h0 = side < 0 ? 120 : 130;
-      if (Hh(i, h0) > EDGE_P || clrAt(i, side)) continue;
+      if (Hh(i, h0) > EDGE_P * edgeDens(i) || clrAt(i, side)) continue;
       const arr = pick(edgeTab, Hh(i, h0 + 1)), sp = arr[(Hh(i, h0 + 2) * arr.length) | 0], m = 0.75 + 0.35 * Hh(i, h0 + 3), f = Hh(i, h0 + 4);
       const xo = rw + sp.w * m * (0.5 - (0.15 + 0.1 * Hh(i, h0 + 5)));
       if (!heroDone && !benchO && j === jhG && f <= fhG) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
@@ -4758,7 +4768,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const n = stairN(j), shrink = lerp(1, SE_FAR, clamp(pZ[j] / (SE_PLANT_J * SEG), 0, 1));
       for (let q = 0; q < n; q++) for (let side = -1; side <= 1; side += 2) {
         const id = i * 8 + q, h = side < 0 ? 0 : 6;
-        if (Hh(id, 730 + h) > SE_PLANT_P || clrAt(i, side)) continue;   // 木頭階梯兩端少一點（省效能，也不會每階都一叢）
+        if (Hh(id, 730 + h) > SE_PLANT_P * edgeDens(i) || clrAt(i, side)) continue;   // 木頭階梯兩端少一點（省效能，也不會每階都一叢）
         const arr = pick(stairTab, Hh(id, 731 + h)), sp = arr[(Hh(id, 732 + h) * arr.length) | 0], f = (q + 0.55 + 0.4 * Hh(id, 733 + h)) / n;
         const m = (0.9 + 0.6 * Hh(id, 734 + h)) * shrink, rw = rwF(i, f), xo = rw + sp.w * m * (0.5 - (0.15 + 0.1 * Hh(id, 735 + h)));
         if (!heroDone && !benchO && j === jhG && f <= fhG) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
@@ -4773,11 +4783,11 @@ function drawWorld(b, t, jHi, jLo, far){
     if (tA > 0.01) {
       let nc = 0;
       for (let side = -1; side <= 1; side += 2) {
-        const sd = side > 0 ? 1 : 0, dens = CURB_P * (0.35 + 1.1 * vn(i * 0.23 + sd * 9.1, 851)), tall = clamp((Math.max(shelfCut(i, sd), shelfCut(i + 1, sd)) - 0.04) / 0.16, 0, 1);
+        const sd = side > 0 ? 1 : 0, dens = CURB_P * edgeDens(i) * (0.35 + 1.1 * vn(i * 0.23 + sd * 9.1, 851)), tall = clamp((Math.max(shelfCut(i, sd), shelfCut(i + 1, sd)) - 0.04) / 0.16, 0, 1);
         for (let q = 0; q < CURB_N; q++) {
           const h0 = 860 + sd * 16 + q * 5; if (Hh(i, h0) > dens) continue;
-          const fern = SPR.fern && Hh(i, h0 + 1) < CURB_FERN, arr = fern ? SPR.fern : SPR.clump;
-          CQV[nc * 5] = Hh(i, h0 + 2); CQV[nc * 5 + 1] = side; CQV[nc * 5 + 2] = (fern ? 0.45 + 0.4 * Hh(i, h0 + 3) : 0.6 + 0.8 * Hh(i, h0 + 3));
+          const fern = SPR.fern && Hh(i, h0 + 1) < CURB_FERN * (TH.alpine ? EDGE_ALP_FERN : 1), arr = fern ? SPR.fern : SPR.clump;
+          CQV[nc * 5] = Hh(i, h0 + 2); CQV[nc * 5 + 1] = side; CQV[nc * 5 + 2] = ES.s * (fern ? 0.45 + 0.4 * Hh(i, h0 + 3) : 0.6 + 0.8 * Hh(i, h0 + 3));
           CQV[nc * 5 + 3] = lerp(-0.3, lerp(0.3, 0.04, tall), Hh(i, h0 + 4)); CQV[nc * 5 + 4] = (fern ? 1000 : 0) + ((Hh(i, h0 + 1) * 997) | 0) % arr.length; nc++;
         }
       }
