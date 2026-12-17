@@ -1000,9 +1000,9 @@ export default {
         const first = await env.DB.prepare('SELECT day, mountain FROM aff_album WHERE lo = ? AND hi = ? ORDER BY day LIMIT 1').bind(lo, hi).first();
         return J(env, req, { album: r, first: first || null });
       }
-      // ───── 回憶錄：以前和誰一起登頂（只讀，不改資料；兩人都回報登頂的才算；不是好友了也照樣列）─────
+      // ───── 回憶錄：和誰一起登頂（只讀，不改資料）。讀 aff_album：兩人都回報、真的加到好感才有一列，不會被清（aff_tops 幾天後就清掉）；不是好友了也照樣列 ─────
       if (path === '/api/memo/tops' && M === 'GET') {
-        const r = (await env.DB.prepare('SELECT t.day, t.mountain, p.name FROM aff_tops t JOIN players p ON p.id = (CASE WHEN t.lo = ?1 THEN t.hi ELSE t.lo END) WHERE (t.lo = ?1 OR t.hi = ?1) AND t.by_lo = 1 AND t.by_hi = 1 ORDER BY t.day DESC LIMIT 1000').bind(me.id).all()).results;
+        const r = (await env.DB.prepare('SELECT t.day, t.mountain, p.name FROM aff_album t JOIN players p ON p.id = (CASE WHEN t.lo = ?1 THEN t.hi ELSE t.lo END) WHERE t.lo = ?1 OR t.hi = ?1 ORDER BY t.day DESC LIMIT 1000').bind(me.id).all()).results;
         return J(env, req, { tops: r });
       }
       // 實景照片：打開拍立得牆看到的照片記「看過」（只記審核通過、不是自己的；同一人同一張一週一次）
