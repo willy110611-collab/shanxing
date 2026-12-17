@@ -16,6 +16,6 @@ if (x1 < 0 || (x0 === 0 && y0 === 0 && x1 === w - 1 && y1 === h - 1)) process.ex
 const cw = x1 - x0 + 1, ch = y1 - y0 + 1, out = new Uint8Array(cw * ch * 4);
 for (let y = 0; y < ch; y++) out.set(d.subarray(((y + y0) * w + x0) * 4, ((y + y0) * w + x0 + cw) * 4), y * cw * 4);
 const tmp = f + '.trim.webp';
-execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', cw + 'x' + ch, '-i', '-', '-c:v', 'libwebp', '-quality', '82', tmp], { input: out, maxBuffer: 1 << 24 });
+require('./despill.js').writeWebp(['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', cw + 'x' + ch, '-i', '-', '-c:v', 'libwebp'], out, tmp);   // 畫質和「壓出洋紅點就調高重存」都在 despill.js
 require('fs').renameSync(tmp, f);
 console.log(`${cw}x${ch}`);
