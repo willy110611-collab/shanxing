@@ -272,6 +272,7 @@
   let badgeWait = null;   // 得到新徽章時正開著登頂卡、日記這類視窗：先等著，視窗關了再跳，不蓋住標題
   function pumpNotice(){
     if (showFollowLog()) return;   // 好友跟隨：「隊長帶你走了什麼」先看
+    if ($('#flyOv')) return;   // 傳說卡、每週的山的飛行播放中：通知等它播完
     if (showWeekMemo()) return;   // 回憶錄：每週一跳上週的照片
     const L = $('#loading');
     const diary = screen === 'climb' && st && st.away;   // 「你不在的時候」日記等一下就會打開：等它看完
@@ -1739,6 +1740,8 @@
 
   // ───────── 寶物放大卡（背包裡點寶物）─────────
   // 大圖＋稀有度框、名稱、說明、數量、第一次拿到的日期和山；稀有／傳說有流光和跟著手指的傾斜；左右滑或箭頭換下一件
+  const LEG_HOLD_MS = 450, LEG_GAP_MS = 2500;   // 傳說卡：按住多久算一次長按、兩次長按最多隔多久
+  let lpN = 0, lpAt = 0;
   function treasureCard(id, bagScroll, fromRect){   // fromRect：背包格子的位置，圖從那裡飛過來
     const owned = SX.TREASURES.filter(x => SV.bag[x.id] > 0);
     let i = owned.findIndex(x => x.id === id);
@@ -1747,7 +1750,7 @@
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const show = dir => {
       const tr = owned[i], log = SV.bagLog[tr.id], mt = log && log.mt && SX.M[log.mt];
-      const fancy = tr.rarity !== '普通' && !calm, many = owned.length > 1;
+      const fancy = tr.rarity !== '普通' && !calm, many = owned.length > 1, leg = tr.rarity === '傳說' && !calm && SX.fly;   // 傳說卡：長按兩下走進畫裡（js/fly.js）
       modal(`<button class="cbtn sm mBack" id="tzBack">← 返回</button><h3>${tr.name}</h3>
         <div class="tzWrap${dir ? (dir > 0 ? ' inR' : ' inL') : ''}" id="tzWrap">
           <div class="tzStage${fancy ? ' fancy' : ''}${tr.rarity === '傳說' ? ' leg' : ''}" id="tzStage">
@@ -1756,6 +1759,7 @@
         </div>
         <p class="tzTags"><span class="chip" style="background:${RAR_COL[tr.rarity] || '#fff'}">${tr.rarity}</span><span class="chip">× ${SV.bag[tr.id]}</span>${tr.season ? `<span class="chip" style="background:#ffd9e4">季節限定・${SX.SEASON[tr.season].name}</span>` : ''}${many ? `<small>${i + 1} / ${owned.length}</small>` : ''}</p>
         <p class="tzDesc">${tr.desc}</p>
+        ${leg ? '<p class="tzLegHint">長按卡片兩下，走進畫裡</p>' : ''}
         ${log && log.first ? `<p class="tzFirst">第一次拿到：${log.first}${mt ? `・${mt.name}` : ''}</p>` : ''}
         ${tradeHtml(tr)}
         <div class="mBtns tzBtns">${many ? '<button class="cbtn tzArr" id="tzPrev" aria-label="上一件">‹</button>' : ''}${many ? '<button class="cbtn tzArr" id="tzNext" aria-label="下一件">›</button>' : ''}</div>`);
@@ -1769,15 +1773,19 @@
         stage.style.setProperty('--sx', (100 - px * 100).toFixed(0) + '%');
       };
       const untilt = () => { stage.classList.remove('tilting'); ['--rx', '--ry', '--sx'].forEach(k => stage.style.removeProperty(k)); };
-      let p0 = null;
-      wrap.onpointerdown = e => { p0 = { x:e.clientX, y:e.clientY }; try { wrap.setPointerCapture(e.pointerId); } catch(err){} if (fancy) tilt(e); };
-      wrap.onpointermove = e => { if (fancy && (p0 || e.pointerType === 'mouse')) tilt(e); };
+      let p0 = null, lpT = null;
+      const lpStop = () => { clearTimeout(lpT); lpT = null; };
+      wrap.onpointerdown = e => { p0 = { x:e.clientX, y:e.clientY }; try { wrap.setPointerCapture(e.pointerId); } catch(err){} if (fancy) tilt(e);
+        if (leg) lpT = setTimeout(() => { lpT = null; const n = performance.now(); lpN = n - lpAt < LEG_GAP_MS ? lpN + 1 : 1; lpAt = n; A.pop(); MO.flash(stage);
+          if (lpN >= 2) { lpN = 0; p0 = null; untilt(); SX.fly.legend(tr, { chime:A.chime }, () => pumpNotice()); } }, LEG_HOLD_MS); };
+      wrap.onpointermove = e => { if (fancy && (p0 || e.pointerType === 'mouse')) tilt(e); if (lpT && p0 && Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 14) lpStop(); };
       wrap.onpointerup = e => {
+        lpStop();
         if (!p0) return;
         const dx = e.clientX - p0.x, dy = e.clientY - p0.y; p0 = null; untilt();
         if (many && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) step(dx < 0 ? 1 : -1);   // 往左滑看下一件
       };
-      wrap.onpointercancel = () => { p0 = null; untilt(); };
+      wrap.onpointercancel = () => { lpStop(); p0 = null; untilt(); };
       wrap.onpointerleave = () => { if (!p0) untilt(); };
       if (many) { $('#tzPrev').onclick = () => step(-1); $('#tzNext').onclick = () => step(1); }
       $('#tzBack').onclick = () => { A.pop(); const f = $('#mCard .tzFrame'); openBag(bagScroll, { id:owned[i].id, rect:f && f.getBoundingClientRect() }); };
@@ -2031,6 +2039,7 @@
     $('#mmX').onclick = () => { A.pop(); if (fromProfile) openProfile(); else closeModal(); };
   }
   // 每週回顧小卡：每週第一次在地圖上時跳一次，放上週的 3～5 張照片；不夠 3 張就補一個月前那週的，還是不夠就不跳
+  const WEEK_FLY = 2;   // 每週回顧最多飛幾座山
   function showWeekMemo(){
     const L0 = $('#loading');
     if (screen !== 'map' || (L0 && !L0.classList.contains('done')) || $('#cover').classList.contains('on') || $('#modal').classList.contains('on') || $('#badgePop')) return false;
@@ -2042,11 +2051,20 @@
     const mine = all.filter(x => x.k >= a && x.k <= b), tops = mine.filter(x => /登頂|合照/.test(x.p.cap || '')), rest = mine.filter(x => !tops.includes(x));
     let pick = spread(tops, 5); pick = pick.concat(spread(rest, 5 - pick.length));
     if (pick.length < 3) pick = pick.concat(spread(all.filter(x => x.k >= dayAdd(wk, -35) && x.k <= dayAdd(wk, -29)).map(x => Object.assign({ ago:true }, x)), 5 - pick.length));
-    if (pick.length < 3) return false;
-    pick.sort((x, y) => x.k < y.k ? -1 : 1);
     let m = 0, n = 0; const ids = new Set(), mates = new Set();
     for (let k = a; k <= b; k = dayAdd(k, 1)) { const o = SV.memo[k]; if (!o) continue; m += o.m || 0; (o.t || []).forEach(([id, w]) => { n++; ids.add(id); (w || []).forEach(x => mates.add(x)); }); }
+    // 山的飛行（主人 2026-12-17）：上週登頂的山挑 1～2 座（有拍登頂照的優先），飛完再看小卡；開「減少動態」的人不飛
+    const topPic = id => mine.filter(x => x.mt === id).sort((x, y) => (/登頂|合照/.test(y.p.cap || '') ? 1 : 0) - (/登頂|合照/.test(x.p.cap || '') ? 1 : 0))[0];
+    const flyL = [...ids].reverse().filter(id => SX.M[id]).sort((x, y) => (topPic(y) ? 1 : 0) - (topPic(x) ? 1 : 0)).slice(0, WEEK_FLY).map(id => ({ m:SX.M[id], photo:topPic(id) ? topPic(id).p : null }));
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (pick.length < 3 && !(flyL.length && SX.fly && !calm)) return false;
+    const card = () => { if (pick.length < 3) { pumpNotice(); return; } weekCard(a, b, pick, line, mates); };
     const line = m > 0 || n ? [m > 0 ? `走了 ${(m / 1000).toFixed(1)} km` : '', n ? `登頂 ${ids.size} 座山` : ''].filter(Boolean).join('、') : '翻翻這些照片，想起那時候的山';
+    if (flyL.length && SX.fly && !calm) SX.fly.week(flyL, card); else card();
+    return true;
+  }
+  function weekCard(a, b, pick, line, mates){
+    pick.sort((x, y) => x.k < y.k ? -1 : 1);
     const pos = [[-6, 2, 4], [5, 50, 20], [4, 0, 50], [-5, 48, 56], [2, 24, 30]];
     modal(`<h3>這一週的山</h3><p class="mmWkSub">${dayLabel(a)} ～ ${dayLabel(b)}</p>
       <div class="mmFan n${pick.length}">${pick.map((x, i) => `<div class="pol"${x.up ? upAttrs(x.p) : photoAttrs(x.p)} style="left:${pos[i][1]}%;top:${pos[i][2]}%;transform:rotate(${pos[i][0]}deg)"><img src="${x.p.img}" alt=""><p>${escH(x.ago ? '一個月前・' + (SX.M[x.mt] ? SX.M[x.mt].name : '') : x.p.cap || (SX.M[x.mt] ? SX.M[x.mt].name : ''))}</p></div>`).join('')}</div>
@@ -2054,7 +2072,6 @@
       <div class="mBtns"><button class="cbtn" id="wkX">收起來</button><button class="cbtn go" id="wkGo">看回憶錄</button></div>`);
     $('#wkX').onclick = () => { A.pop(); closeModal(); };
     $('#wkGo').onclick = () => { A.pop(); openMemo(a.slice(0, 7)); };
-    return true;
   }
 
   // ───────── 登頂 ─────────
