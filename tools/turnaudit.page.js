@@ -115,18 +115,27 @@
   const mts =SX.MOUNTAINS.filter(m => !only.length || only.includes(m.id));
   const WX = [['sunny', 'day'], ['sunny', 'night'], ['fog', 'day'], ['rain', 'day']];
   const hasGL = S.gl().ok;
-  for (const M of mts) for (const gl of (hasGL && S.g3d(M.id) ? [true, false] : [false])) {
+  // 中斷再接上（2026-12-18 主人要求）：伺服器記著哪些轉角已經跑完（同一份程式、同樣的山），這裡直接跳過；只跑一半的轉角整個重拍。
+  // 每個轉角用「山｜畫法｜天氣｜第幾個轉角」當名字；開始前先算總共幾格、之前跑完幾格回報給伺服器（印總格數和預計幾點跑完）
+  const DONE = new Set(await (await fetch('/__progress?' + TAG)).json());
+  const modes = M => hasGL && S.g3d(M.id) ? [true, false] : [false];
+  const csOf = M => { const cs = corners(M); if (!cs.length) cs.push({ m: Math.round(M.dist / 2), a: 0 }); cs.forEach((c, k) => c.k = k); return cs; };
+  const lists = cs => WX.map((x, w) => w === 0 ? cs : cs.filter((c, k) => k % 3 === w - 1));   // 白天全部；夜晚、霧、雨各輪三分之一的轉角
+  const bk = (M, gl, fb, w, c) => [M.id, gl ? '3d' : fb ? 'fb' : '2d', WX[w].join('/'), c.k].join('|');
+  { let total = 0, skip = 0; for (const M of mts) for (const gl of modes(M)) { const fb = gl === false && hasGL && S.g3d(M.id); lists(csOf(M)).forEach((list, w) => list.forEach(c => { total += 4; if (DONE.has(bk(M, gl, fb, w, c))) skip += 4; })); } await post('/__plan', { total, skip }); }
+  for (const M of mts) for (const gl of modes(M)) {
     const fb = gl === false && hasGL && S.g3d(M.id);   // 用立體地面的山退回 Canvas 2D 的那一輪
+    const cs = csOf(M), LS = lists(cs);
+    if (LS.every((list, w) => list.every(c => DONE.has(bk(M, gl, fb, w, c))))) continue;   // 這座山這種畫法上次全部跑完了
     S.gl(gl);
-    const cs = corners(M); if (!cs.length) cs.push({ m: Math.round(M.dist / 2), a: 0 });
     SXG.startClimb(M.id, true);
     while (!(SXG.st && SXG.M && SXG.M.id === M.id)) await sleep(200);   // 這座山的登山畫面圖解開好、真的換到這座山才開始（美術圖沒快取時小山讀取畫面要等比較久，固定等幾秒會碰到 SXG.st 還是空的）
     await sleep(2500); document.querySelector('#modal').classList.remove('on');
     for (let w = 0; w < WX.length; w++) {
-      const list = w === 0 ? cs : cs.filter((c, k) => k % 3 === w - 1);   // 白天全部；夜晚、霧、雨各輪三分之一的轉角
+      const list = LS[w].filter(c => !DONE.has(bk(M, gl, fb, w, c)));   // 上次跑完的轉角不重拍
       if (!list.length) continue;
       SXG.wx(WX[w][0], WX[w][1]); SXG.st.dist = Math.max(5, list[0].m - 15); await sleep(3500);   // 換天氣：等顏色轉完
-      for (const c of list) for (const off of [-15, 0, 5, 15]) {
+      for (const c of list) { const blk = bk(M, gl, fb, w, c); for (const off of [-15, 0, 5, 15]) {
         const pos = Math.max(5, Math.min(M.dist - 5, c.m + off));
         SXG.st.dist = pos; document.querySelector('#modal').classList.remove('on'); await sleep(350);
         if (!last) continue;
@@ -145,11 +154,12 @@
         fail.push(...g);
         if (cov > 0.5) fail.push(`登山客被擋在前面的樹叢、道具蓋住 ${Math.round(cov * 100)}%（擋在他前面的東西要變透明）`);
         const name = `${M.id}_${c.m}_${off >= 0 ? '+' : ''}${off}_${WX[w].join('-')}${gl ? '_3d' : fb ? '_fb' : ''}`;
-        const row = { id: M.id, corner: c.m, turn: c.a, off, wx: WX[w].join('/'), mode: gl ? '3d' : '2d', steps: (geo || []).filter(x => x.t === 1).length, fail };
+        const row = { id: M.id, corner: c.m, turn: c.a, off, wx: WX[w].join('/'), mode: gl ? '3d' : '2d', steps: (geo || []).filter(x => x.t === 1).length, fail, blk };
         if (fb) row.fallback = true;
         if (fail.length) { row.shot = name + '.png'; await post('/__shot?f=' + encodeURIComponent(row.shot), cv.toDataURL('image/png')); }
         res.push(row); await post('/__r', row);
       }
+      await post('/__blk', { k: blk }); }   // 這個轉角四格都交了：記成跑完
     }
   }
   await post('/__done', { frames: res.length, fails: res.filter(r => r.fail.length).length });
