@@ -1375,10 +1375,16 @@
   // 還沒有帳號的人要爬有名額的山：取個暱稱就好（跟大廳一樣的帳號）
   async function quickRegister(name){ return register(name); }
 
+  let memoTopsP = null;
+  function memoTops(){
+    if (!acct) return Promise.resolve(null);
+    return memoTopsP || (memoTopsP = api('/memo/tops').then(d => Array.isArray(d.tops) ? d.tops : null).catch(() => (memoTopsP = null)));   // 這次打開遊戲只問一次；失敗了下次再問
+  }
   SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, photosSeen, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    
+    memoTops,   // 回憶錄：以前和誰一起登頂（舊伺服器沒有這個網址、沒帳號、連不上：回 null，回憶錄照舊只排手機裡的）
     affMates, affTop, affLike, affNear,   // 好友好感度：同隊好友的等級、登頂回報、按照片愛心、休息時旁邊的好友
     quotaLoad, quotaInfo, quotaClaim, register };   // register：還沒有帳號的人要爬有名額的山，取個暱稱就好（跟大廳一樣的帳號）
   if (acct) { refresh(); report(); }
