@@ -1100,3 +1100,22 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .zkCard.hid .zkI{filter:brightness(0) opacity(.25)}
 .zkCard small{display:block;font-size:11px;opacity:.75;margin-top:2px}
 .bagTabs .cbtn{font-size:15px!important}
+/* 實景照片：每週「你的照片幫了山友」、開拓者小卡、集印帳的金色章框 */
+.hpL{list-style:none;background:#fff3c8;border:2px solid #b08050;border-radius:10px;padding:8px 12px;margin:0 4px 10px;font-size:14.5px;line-height:1.6}
+.hpL li{margin-bottom:6px}.hpL li b{display:block;font-weight:normal}.hpL li span{display:block;padding-left:1.6em}
+.hpL li.hpN{font-size:12px;opacity:.75;margin:2px 0 0}
+.pioC{display:flex;gap:14px;align-items:center;margin:4px 4px 14px}
+.pioC p{flex:1;font-size:14.5px;line-height:1.7}
+.pioS{flex:none;width:96px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:#fffaf0;color:#b8322a;font-size:19px;box-shadow:0 0 0 5px #e2b64a,0 0 0 7px #a67c1e,0 3px 6px 7px rgba(58,42,32,.25)}
+.stampSlot.pio{border:3px solid #d9a93a;box-shadow:0 0 0 2px #a67c1e,inset 0 0 0 2px #f3d98a}
+/* 照片審核規則：退回原因、拿掉這句話、申訴；相簿裡沒通過的照片 */
+.revCap{margin:4px 0 0;font-size:13px}
+.revAp{margin:4px 0 0;font-size:14px}
+.revWhy{margin-top:6px;background:#fff3c8;border:2px dashed #b08050;border-radius:8px;padding:6px}
+.revWhy p{margin:0 0 4px;font-weight:bold;font-size:12.5px}
+.revChip{display:block;width:100%;text-align:left;font:inherit;font-size:13px;background:#fffdf6;color:var(--ink);border:2px solid #8a6a4a;border-radius:14px;padding:4px 10px;margin-bottom:4px}
+.myNo{color:#b8322a;font-weight:bold}
+.paQ{font-size:14px;margin:0 0 6px}
+.revRow>div{flex:1;min-width:0}
+.revRow .mBtns{flex-wrap:wrap;gap:4px}
+.revCut{font:inherit;font-size:12px;background:#fffdf6;color:#b8322a;border:1.5px solid #b8322a;border-radius:10px;padding:1px 8px;margin-left:2px}

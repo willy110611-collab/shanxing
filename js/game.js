@@ -27,6 +27,7 @@
     badges:{}, encSeen:{}, seenTop:{},   // seenTop：親眼登頂過的山 { 山id: 日期 }（集印帳的章多一圈金框，拿到就不會不見）
       // 徽章：{ 徽章id: { t:等級, d:日期, s:入門級日期 } }；奇遇圖鑑：{ 奇遇id: { n:次數, first:第一次日期 } }
     gifts:{},   // 新手禮物送過了沒：{ 代號: 日期 }（代號見 FIRST_GIFTS）
+    pioneer:{}, helpWeek:null,   // 實景照片：pioneer 拿到的開拓者 { 山:格:季: 時間 }（只增不減，集印帳那座山的章多一圈金框）；helpWeek 上次跳「你的照片幫了山友」的那週
     likes:{},   // 看大圖時按了「我喜歡」的照片：{ 照片代號: 時間 }（自己的記號：不會告訴拍照的人、別人看不到；有帳號時只跟著自己的雲端存檔備份）
     stats:{ walked:0, withFriends:0, notes:0, rests:0, cairns:0, fog:0, night:0, rain:0, nofast:0, away:0, deer:0, magpie:{}, fogTop:0, snowTop:0, bestStreak:0, walkSec:0 },   // walkSec：真的在走的秒數（個人紀錄用）
     set:{ sound:true, vol:0.5, gps:false, eco:false, dev:false, devOn:false, fast:false, clean:false, hudFull:false } });   // hudFull：登山狀態面板展開成完整的（平常精簡一排）
@@ -44,7 +45,7 @@
       try { const ri = JSON.parse(localStorage.getItem(KEY_IMG) || 'null'); if (ri) { if (Array.isArray(ri.photos)) SV.photos = ri.photos; if (Array.isArray(ri.userPhotos)) SV.userPhotos = ri.userPhotos; imgDirty = false; } } catch(e){}
       SV.set = Object.assign(b.set, o.set); SV.stats = Object.assign(b.stats, o.stats);
       ['photos','titles','pets','userPhotos'].forEach(k => { if (!Array.isArray(SV[k])) SV[k] = b[k]; });
-      ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen','seenTop'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
+      ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen','seenTop','pioneer'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
       // 新手禮物出來前就玩過的存檔（有寶物或登頂過）：當作都送過了，不會突然多拿稀有寶物
       if (!o.gifts || typeof o.gifts !== 'object') SV.gifts = Object.keys(SV.bag).length || Object.keys(SV.done).length ? Object.fromEntries(Object.keys(FIRST_GIFTS).map(k => [k, '舊存檔'])) : {};
       if (!SV.stats.magpie || typeof SV.stats.magpie !== 'object') SV.stats.magpie = {};
@@ -144,7 +145,7 @@
   let goWait = null;
   function go(name, then){
     if (name === screen && !goWait) { if (then) then(); return; }
-    artWait(name, null, () => { goNow(name); if (then) then(); if (name === 'map') setTimeout(annCheck, 900); });
+    artWait(name, null, () => { goNow(name); if (then) then(); if (name === 'map') setTimeout(() => { annCheck(); photoCheck(); }, 900); });
   }
   // 新山開放通知（data.js SX.ANNOUNCE）：老玩家打開地圖時跳一次，看過就記在 SV.annSeen；全新的存檔（新手引導）直接當作看過
   function annCheck(){
@@ -160,7 +161,47 @@
       <div class="annTags">${names.map(n => `<span>${n}</span>`).join('')}</div>
       <p class="annNote">地圖上多了 ${boards} 塊新木牌，點木牌就能出發</p></div>
       <div class="mBtns" style="margin-top:12px"><button class="cbtn" id="annOk">知道了</button><button class="cbtn go" id="annGo">去地圖看看</button></div>`);
-    $('#annOk').onclick = $('#annGo').onclick = () => { A.pop(); closeModal(); };
+    $('#annOk').onclick = $('#annGo').onclick = () => { A.pop(); closeModal(); photoCheck(); };
+  }
+  // 實景照片小卡（有山友帳號、伺服器是新的才有）：每週第一次打開地圖，上週有人看過或喜歡我的照片就跳「你的照片幫了山友」（不寫是誰）；
+  // 拿到新的開拓者就跳「開拓者」。打開遊戲問一次伺服器，小卡一張一張跳（別的卡開著就等下次回地圖）
+  let phAsked = false, phCards = [];
+  function photoCheck(){
+    const so = SX.social;
+    if (!so || !so.acct || (SV.guide && !SV.guide.done)) return;
+    if (!phAsked) {
+      phAsked = true;
+      so.photoStats().then(d => {
+        if (!d) return;
+        if (d.week !== SV.helpWeek && d.photos.length) phCards.push(() => helpCard(d)); else if (d.week !== SV.helpWeek) { SV.helpWeek = d.week; save(); }
+        const nw = (d.pioneers || []).filter(p => !SV.pioneer[pioKey(p)]);
+        if (nw.length) phCards.push(() => pioneerCard(nw, d.slot));
+        photoCheck();
+      });
+      return;
+    }
+    if (!phCards.length || screen !== 'map' || $('#modal').classList.contains('on')) return;
+    phCards.shift()();
+  }
+  const pioKey = p => `${p.mountain}:${p.slot}:${p.season}`;
+  const mtName = id => SX.M[id] ? SX.M[id].name : id;
+  function helpCard(d){
+    SV.helpWeek = d.week; save();
+    const from = new Date(d.week + 'T00:00:00+08:00').getTime(), md = t => mmdd(t).replace(/^0/, '').replace('/0', '/');
+    modal(`<h3>你的照片幫了山友</h3><p class="spSub">上一週（${md(from)}～${md(from + 6 * 864e5)}），你分享的照片：</p>
+      <ul class="hpL">${d.photos.map(p => `<li><b>📷 ${escH(mtName(p.mountain))}・${kmOf(p.m)}${p.caption ? `「${escH(p.caption)}」` : ''}</b><span>${[p.views ? `${p.views} 位山友看過` : '', p.likes ? `${p.likes} 人按了喜歡` : ''].filter(Boolean).join('・')}</span></li>`).join('')}
+      <li class="hpN">不會告訴你是誰按的</li></ul>
+      <p class="tiny spTip">看過＝山友走到那裡、打開「山友在這裡拍的」，同一個人一週只算一次</p>
+      <div class="mBtns"><button class="cbtn go" id="hpOk">知道了</button></div>`);
+    $('#hpOk').onclick = () => { A.pop(); closeModal(); photoCheck(); };
+  }
+  function pioneerCard(L, w){
+    L.forEach(p => { SV.pioneer[pioKey(p)] = p.at; }); save();
+    const f = L[0];
+    modal(`<h3>開拓者</h3><div class="pioC"><div class="pioS">${escH(mtName(f.mountain))}</div>
+      <p>${L.map(p => `你是第一個在${escH(mtName(p.mountain))} ${kmOf(p.slot * w + w / 2)} 補上<b>${p.season}天</b>照片的山友。`).join('<br>')}集印帳裡${[...new Set(L.map(p => mtName(p.mountain)))].map(escH).join('、')}的章多了一圈金色章框，拿到就不會不見。</p></div>
+      <div class="mBtns"><button class="cbtn go" id="pioOk">太好了</button></div>`);
+    $('#pioOk').onclick = () => { A.pop(); closeModal(); photoCheck(); };
   }
   // 等這個畫面的圖解開好再做 run（好了就馬上做）；m：要去爬的山（還沒出發時）
   function artWait(name, m, run){
@@ -991,7 +1032,7 @@
   $('#rsFire').onclick = () => { if (st && M) { A.pop(); lightFire(); } };
   $('#rsPhoto').onclick = () => { if (st && M) takePhoto(st.dist, false, st.restType === 'view' ? '觀景台' : '休息時光'); };
   $('#rsStone').onclick = () => { if (st && M) { A.pop(); stoneGame(); } };
-  $('#rsUp').onclick = e => { if (st && M) { A.pop(); pickUpload(M.id, st.dist, e.currentTarget, true); } };
+  $('#rsUp').onclick = e => { if (st && M) { A.pop(); if (SX.social && SX.social.photoPause) photoPause(); else pickUpload(M.id, st.dist, e.currentTarget, true); } };
 
   // 浮在休息點／寶物上方的小木牌
   // 收合畫面資訊：狀態面板、小地圖、下方選單一起收起來，只看風景；右下角小鈕再點一次展開
@@ -1027,9 +1068,7 @@
   // 照片清單跟伺服器拿（SX.social.spotBands／spotList，有山友帳號才看得到）；前後 SPOT_R 公尺內審核通過的照片算「這裡」
   // 木牌停 SPOT_SHOW 秒（走開、沒點到都沒關係）；同一張照片只冒一次木牌
   const SPOT_R = 50, SPOT_SHOW = 15, SPOT_AHEAD = 80;   // SPOT_AHEAD：走到下一段前幾公尺，先去拿那一段的清單
-  const SEASONS = [['春', [3, 4, 5]], ['夏', [6, 7, 8]], ['秋', [9, 10, 11]], ['冬', [12, 1, 2]]];
   const twDate = ts => new Date(ts + 8 * 3600e3);   // 台灣時間（用 getUTC… 讀）
-  const seasonOf = ts => { const mo = twDate(ts).getUTCMonth() + 1; return SEASONS.find(s => s[1].includes(mo))[0]; };
   const mmdd = ts => { const x = twDate(ts); return `${String(x.getUTCMonth() + 1).padStart(2, '0')}/${String(x.getUTCDate()).padStart(2, '0')}`; };
   const phTag = $('#phTag');
   let SP = null;   // { st 這一趟, bands 有照片的區段, lists 拿到的清單, seen 冒過木牌的照片, sign { at 冒出來的位置 }, t 還剩幾秒 }
@@ -1063,13 +1102,24 @@
     phTag.innerHTML = `📷 ${new Set(near.map(p => p.owner || p.by)).size} 位山友<br>在這裡拍過`; phTag.style.visibility = ''; phTag.style.display = 'block';
   }
   phTag.onclick = e => { e.stopPropagation(); if (!SP || !SP.sign || !st) return; A.unlock(); A.pop(); const at = SP.sign.at; spotHide(); spotWall(at); };
-  // 拍立得牆：前後 SPOT_R 公尺內的照片，寫誰拍的、日期；這裡還沒有「現在這一季」的照片就寫出來（季節照台灣：春 3～5、夏 6～8、秋 9～11、冬 12～2）
+  // 拍立得牆：前後 SPOT_R 公尺內的照片，寫誰拍的、日期；看到的照片告訴伺服器「看過」（方案 1）
+  // 季節空缺（方案 3）：這一格（一格多寬、季節怎麼分都照伺服器回的 photoRule）還沒有現在這一季的照片就寫出來，第一個補上的人拿開拓者；舊伺服器沒有 photoRule 就不寫
+  function spotGap(at){
+    const R = SX.social.photoRule;
+    if (!R) return null;
+    const sea = ts => { const mo = twDate(ts).getUTCMonth() + 1; return Object.keys(R.seasons).find(k => R.seasons[k].includes(mo)); };
+    const now = sea(Date.now()), slot = Math.floor(at / R.slot);
+    if (SV.pioneer[pioKey({ mountain:M.id, slot, season:now })]) return null;
+    for (const k in SP.lists) { const L = SP.lists[k]; if (Array.isArray(L) && L.some(p => Math.floor(p.m / R.slot) === slot && sea(p.created) === now)) return null; }
+    return now;
+  }
   function spotWall(at){
-    const L = spotNear(at), now = seasonOf(Date.now()), gap = !L.some(p => seasonOf(p.created) === now);
+    const L = spotNear(at), gap = spotGap(at);
+    SX.social.photosSeen(L.map(p => p.id));
     const ymd = ts => `${twDate(ts).getUTCFullYear()}/${mmdd(ts)}`;
     modal(`<h3>山友在這裡拍的</h3>
       <p class="spSub">${M.name}・${kmOf(at)}（往前後 ${SPOT_R} 公尺內）・${L.length} 張</p>
-      ${gap ? `<p class="spGap">這裡還沒有${now}天的照片</p>` : ''}
+      ${gap ? `<p class="spGap">這裡還沒有${gap}天的照片<br>第一個補上、通過審核的山友，可以拿到「開拓者」章框</p>` : ''}
       <div class="grid spGrid">${L.map((p, i) => `<div class="pol${SV.likes['s:' + p.id] ? ' liked' : ''}"${pvAttrs(p.caption ? `「${p.caption}」` : `${M.name}・${kmOf(p.m)}`, `${p.by || '山友'}・${ymd(p.created)}\n${M.name}・${kmOf(p.m)}・海拔 ${Math.round(p.alt).toLocaleString('en-US')} m`, 's:' + p.id, ` data-rep="${attr(p.id)}"`)} style="transform:rotate(${(i % 3 - 1) * 1.5}deg)"><img src="${attr(p.url)}" alt="" loading="lazy"><p>${escH(p.by || '山友')}<span>${mmdd(p.created)}</span></p></div>`).join('')}</div>
       <p class="tiny spTip">點一張看大圖</p>
       <div class="mBtns"><button class="cbtn go" id="spOk">繼續走</button></div>`);
@@ -1356,11 +1406,26 @@
       <div class="ucTop"><div class="ucPic"><img src="${rec.img}" alt=""></div>
         <div class="ucWhere"><p>放在：<b>${mt.name}・${kmOf(rec.m)}</b></p><small>你現在走到的地方。走到這裡的山友會看到。</small><button class="cbtn sm" id="ucRe">換一張照片</button></div></div>
       <input class="ucCap" id="ucCap" maxlength="${CAP_MAX}" placeholder="說一句話（可以不寫，最多 ${CAP_MAX} 字）">
-      <ul class="ucRules"><li>只能放你<b>在遊戲裡走到</b>的這座山、這個位置</li><li>送出後先審核，通過了山友才看得到</li><li>好幾位山友檢舉的照片，會先收起來重新審核</li><li>照片裡的手機定位會自動拿掉，不會洩漏你在哪</li>${signed ? '' : '<li>還沒有山友帳號：照片只存在這支手機，到山友大廳建帳號才會分享給山友</li>'}</ul>
+      <ul class="ucRules"><li>只能放你<b>在遊戲裡走到</b>的這座山、這個位置</li><li>送出後先審核，通過了山友才看得到</li><li>照片裡<b>不能有人</b>（自己和同伴也一樣），也不能有車牌、門牌</li><li>好幾位山友檢舉的照片，會先收起來重新審核；常常沒通過的話，會暫停上傳一段時間</li><li>照片裡的手機定位會自動拿掉，不會洩漏你在哪</li>${signed ? '' : '<li>還沒有山友帳號：照片只存在這支手機，到山友大廳建帳號才會分享給山友</li>'}</ul>
       <div class="mBtns"><button class="cbtn" id="ucNo">← 返回</button><button class="cbtn go" id="ucGo">送出</button></div>`);
     $('#ucNo').onclick = () => { A.pop(); closeModal(); };
     $('#ucRe').onclick = e => { A.pop(); closeModal(); pickUpload(rec.mountainId, rec.m, $("#rsUp"), true); };
     $('#ucGo').onclick = () => { const t = $('#ucCap').value.replace(/\s+/g, ' ').trim().slice(0, CAP_MAX); if (t) rec.cap = t; closeModal(); send(); };
+  }
+  // 暫停上傳照片（一直沒通過；規則在伺服器）：寫到哪天，覺得是誤會可以申訴一次
+  function photoPause(){
+    const P = SX.social && SX.social.photoPause; if (!P) return;
+    const d = twDate(P.until), day = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    const tail = P.state === 'appeal' ? '<p class="spSub">申訴送出了，主人看過後可能會提早解除。</p>' : P.state === 'kept' ? '<p class="spSub">主人看過申訴了，維持暫停。</p>' : P.state === 'lifted' ? '' :
+      `<p class="paQ">覺得是誤會？跟主人說一句話：</p><input class="ucCap" id="paTxt" maxlength="${P.max}" placeholder="最多 ${P.max} 字"><p class="tiny spTip">每次暫停只能申訴一次</p>`;
+    modal(`<h3>暫停上傳照片</h3><p class="spGap">好幾張照片沒通過，<br>上傳照片<b>暫停到 ${day}</b>。<br>這段時間還是可以看、可以按喜歡山友的照片。</p>${tail}
+      <div class="mBtns">${P.state ? '<button class="cbtn go" id="paNo">知道了</button>' : '<button class="cbtn" id="paNo">先不要</button><button class="cbtn go" id="paGo">送出申訴</button>'}</div>`);
+    $('#paNo').onclick = () => { A.pop(); closeModal(); };
+    if ($('#paGo')) $('#paGo').onclick = async e => {
+      const t = $('#paTxt').value.replace(/\s+/g, ' ').trim(); if (!t) return toast('寫一句話給主人');
+      const b = e.currentTarget; MO.busy(b);
+      try { await SX.social.photoAppeal(t); closeModal(); toast('申訴送出了，主人看過後可能會提早解除', 3200); } catch(err){ MO.idle(b); toast(err.message); }
+    };
   }
   upFile.onchange = () => {
     const f = upFile.files && upFile.files[0], ctx = upCtx; upCtx = null;
@@ -2427,7 +2492,8 @@
       selM.onchange = reset; inAlt.oninput = upd; reset();
       $('#upGo').onclick = e => { A.pop(); pickUpload(selM.value, mOf(), e.currentTarget); };
     } else {
-      body.innerHTML = '<div class="stamps">' + SX.MOUNTAINS.map(m => `<div class="stampSlot${SV.seenTop[m.id] && SV.stamps[m.id] ? ' seen' : ''}">${SV.stamps[m.id] ? stampSvg(m.id, SV.stamps[m.id]) : m.name}</div>`).join('') + '</div>'; MO.stagger(body, '.stampSlot');
+      const pio = new Set(Object.keys(SV.pioneer).map(k => k.split(':')[0]));   // 開拓者：那座山的章多一圈金框
+      body.innerHTML = '<div class="stamps">' + SX.MOUNTAINS.map(m => `<div class="stampSlot${SV.seenTop[m.id] && SV.stamps[m.id] ? ' seen' : ''}${pio.has(m.id) ? ' pio' : ''}">${SV.stamps[m.id] ? stampSvg(m.id, SV.stamps[m.id]) : m.name}</div>`).join('') + '</div>'; MO.stagger(body, '.stampSlot');
     }
   }
 
@@ -2442,7 +2508,7 @@
   $('#app').insertBefore(pv, $('#toast'));
   const pvTrack = pv.querySelector('.pvTrack'), pvStage = pv.querySelector('.pvStage'), PV = { list:[], i:0, open:false, busy:false, hid:null };
   const pvText = el => el ? [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
-  const pvItem = cell => { const d = cell.dataset, img = cell.querySelector('img'); return { cell, src:img.currentSrc || img.src, t:d.pvT || pvText(cell.querySelector('p')), s:d.pvS || '', like:d.like || '', up:d.up || '', rep:d.rep || '' }; };
+  const pvItem = cell => { const d = cell.dataset, img = cell.querySelector('img'); return { cell, src:img.currentSrc || img.src, t:d.pvT || pvText(cell.querySelector('p')), s:d.pvS || '', like:d.like || '', up:d.up || '', rep:d.rep || '', sdel:d.sdel || '' }; };   // sdel：山友帳號裡沒通過的照片（可以自己拿掉）
   // 大圖打開時，格子裡原本那張先藏起來（看起來就是同一張照片飛出去）；換張、關掉時換回來
   function pvHide(cell){ if (PV.hid) PV.hid.style.visibility = ''; PV.hid = cell && cell.isConnected ? cell : null; if (PV.hid) PV.hid.style.visibility = 'hidden'; }
   function pvShow(){
@@ -2454,7 +2520,7 @@
     $('#pvT').textContent = it.t; pv.classList.toggle('pvQ', /^「/.test(it.t)); $('#pvS').textContent = it.s; $('#pvS').style.display = it.s ? '' : 'none';
     const lk = $('#pvLike'), on = !!(it.like && SV.likes[it.like]);
     lk.style.display = it.like ? '' : 'none'; lk.classList.toggle('on', on); lk.setAttribute('aria-pressed', String(on));
-    $('#pvDel').style.display = it.up && screen === 'album' ? '' : 'none';
+    $('#pvDel').style.display = (it.up && screen === 'album') || it.sdel ? '' : 'none';
     const rp = $('#pvRep'), done = pvReported.has(it.rep); rp.style.display = it.rep ? '' : 'none'; rp.textContent = done ? '已檢舉' : '檢舉'; rp.disabled = done;
     pvHide(it.cell);
   }
@@ -2506,7 +2572,9 @@
     try { await SX.social.reportPhoto(it.rep); pvReported.add(it.rep); b.textContent = '已檢舉'; b.disabled = true; toast('謝謝，審核的人會再看一次'); } catch(err){ toast(err.message); }
   };
   $('#pvDel').onclick = () => {
-    const it = PV.list[PV.i]; if (!it || !it.up || !confirm('要把這張照片從照片牆拿下來嗎？')) return;
+    const it = PV.list[PV.i]; if (!it) return;
+    if (it.sdel) { if (confirm('要把這張沒通過的照片拿掉嗎？')) SX.social.deleteMine(it.sdel).then(() => pvClose(), err => toast(err.message)); return; }
+    if (!it.up || !confirm('要把這張照片從照片牆拿下來嗎？')) return;
     SV.userPhotos = SV.userPhotos.filter(p => p.id !== it.up); delete SV.likes['u:' + it.up]; imgDirty = true; save();
     pvClose(() => { if (screen === 'album') renderAlbum(); });
   };
@@ -3025,7 +3093,7 @@
     return true;
   }
 
-  SX.game = { gearGift, gearNote: () => SX.gearOn ? SX.gearNote(SX.gearSave()) : null, daily, updateDailyBadge, follow, teamUnlocks, notice,   // follow、teamUnlocks：好友跟隨（隊伍資料拿回來後補算、我能爬哪幾座山）；notice：背景通知排隊
+  SX.game = { photoPause, gearGift, gearNote: () => SX.gearOn ? SX.gearNote(SX.gearSave()) : null, daily, updateDailyBadge, follow, teamUnlocks, notice,   // follow、teamUnlocks：好友跟隨（隊伍資料拿回來後補算、我能爬哪幾座山）；notice：背景通知排隊
     getSave:() => JSON.stringify(SV, skipImg), stats:() => SV.stats, summits:() => Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), pet:() => SV.pet || null, summitEta, onTrail,
     awayPace:m => baseSpeed(m) * devX(),   // 一起爬：遊戲關著時自己走的速度（隊友那邊拿來估離線時走到哪）
     // 好友好感度：好友清單拿回來後，等級到了的稱號（Lv8）收進稱號、一輩子的山友徽章（Lv10）檢查一次；lvs：每位好友的好感等級
