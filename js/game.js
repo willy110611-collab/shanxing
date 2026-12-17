@@ -1264,13 +1264,12 @@
     if (mt && tr.name.includes('紀念章')) SV.stats.magpie[mt] = 1;
     save();
   }
-  // 重複的寶物（data.js SX.TRADE）：一定留一件。多的可以換山幣，或湊 SWAP 件換一件還沒有的同稀有度寶物（季節限定的不換）
+  // 重複的寶物（data.js SX.TRADE）：一定留一件，多的到背包「收集品」換山幣，寶物卡上不再提醒（主人 2026-12-17）。湊 SWAP 件換一件還沒有的同稀有度寶物（季節限定的不換）：SWAP_ON 開了才出現
   const swapPool = tr => SX.TREASURES.filter(x => x.rarity === tr.rarity && !x.season && !(SV.bag[x.id] > 0));
   function tradeHtml(tr){
-    const n = SV.bag[tr.id] || 0; if (n < 2) return '';
-    const sell = SX.gearOn && SX.TRADE.SELL[tr.rarity] ? '<small>到背包「收集品」換山幣</small>' : '';   // 換山幣統一在背包「收集品」頁（價錢只寫在那裡）
+    const n = SV.bag[tr.id] || 0; if (n < 2 || !SX.TRADE.SWAP_ON) return '';
     const swap = n - 1 >= SX.TRADE.SWAP && swapPool(tr).length ? `<button class="cbtn sm go" id="tdSwap">${SX.TRADE.SWAP} 件換 1 件新的${tr.rarity}寶物</button>` : '';
-    return `<div class="tdRow"><small>多出來的 ${n - 1} 件可以</small>${sell}${swap}${swap || n - 1 >= SX.TRADE.SWAP ? '' : `<small>湊到多 ${SX.TRADE.SWAP} 件可以換一件新的</small>`}</div>`;
+    return `<div class="tdRow">${swap || `<small>湊到多 ${SX.TRADE.SWAP} 件可以換一件新的</small>`}</div>`;
   }
   function tradeBind(tr, again, bagScroll){
     const w = $('#tdSwap');
@@ -1605,10 +1604,10 @@
   function sellWhere(){ const tr = onTrail(); return !tr ? { ok:true } : (() => { const h = SX.hutAt(SX.M[tr], P(tr).dist); return h ? { ok:true, hut:h.name } : { ok:false }; })(); }
   function openCollect(head, back){
     const T = SX.TRADE, W = sellWhere(), N = SX.COIN.NAME, canSell = SX.gearOn && W.ok;
-    const btn = (k, price) => SX.gearOn ? `<button class="cbtn sm${canSell ? ' go' : ''}" data-sell="${k}"${canSell ? '' : ' disabled'}>賣 1 個 +${price}</button>` : '';
+    const btn = (k, price) => SX.gearOn ? `<button class="cbtn sm${canSell ? ' go' : ''}" data-sell="${k}"${canSell ? '' : ' disabled'}>換 ${price} ${N}</button>` : '';
     const row = (ico, name, sub, k, price) => `<div class="colRow"><span class="colI">${ico}</span><span class="colT">${name}<small>${sub}</small></span>${price ? btn(k, price) : ''}</div>`;
     const items = SX.COLLECT.filter(c => SV.items[c.id] > 0).map(c => row(colIco(c.id), `${c.name} ×${SV.items[c.id]}`, c.desc, 'i:' + c.id, T.ITEM[c.id]));
-    const trs = SX.TREASURES.filter(x => SV.bag[x.id] > 1).map(x => row(trSvg(x), `${x.name} 多 ${SV.bag[x.id] - 1} 件`, T.SELL[x.rarity] ? `${x.rarity}・留一件在背包` : `${x.rarity}・不能賣，可以在寶物卡上換新的`, 't:' + x.id, T.SELL[x.rarity]));
+    const trs = SX.TREASURES.filter(x => SV.bag[x.id] > 1).map(x => row(trSvg(x), `${x.name} 多 ${SV.bag[x.id] - 1} 件`, T.SELL[x.rarity] ? x.rarity : `${x.rarity}・不賣`, 't:' + x.id, T.SELL[x.rarity]));
     const zks = SX.ZUKAN.LIST.filter(z => zkSpecies(z) && zkSpare(z) > 0).map(z => row(zkIco(z), `${z.name} 多 ${zkSpare(z)} 次`, `圖鑑・${z.rar}・看過 ${SV.zk[z.id].n} 次`, 'z:' + z.id, T.ZUKAN[z.rar]));
     const none = !items.length && !trs.length && !zks.length;
     const tip = !SX.gearOn ? '' : W.ok ? (W.hut ? `在${W.hut}，可以賣。` : '在山下，隨時可以賣。') : '正在山上：走到山屋才能賣。';
