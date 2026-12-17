@@ -4987,7 +4987,34 @@ function drawSun(t){
     }
   }
 }
-const LAMP = { d:3.5, r:2.4, k0:0.4, a:0.42 };   // 頭燈：照在前方幾公尺、光圈半徑幾公尺、最扁壓到幾成、多亮
+// 頭燈（2026-12-17 玩家回報：光團飄到坡頂後面的樹叢上）：光只畫在路面上，一條一條照著路面的位置畫，所以跟著路轉彎、跟著坡上下；
+// 被比較近的路面（坡頂）擋住的那一截不畫，登山客帽子以下也不畫（人身上不亮）。d：光圈中心最近在前方幾公尺（被人擋住時往前挪到剛好看得到的地方）；
+// r：光圈沿著路的半徑（公尺）；rx：橫向半徑（公尺，再寬也只到路緣）；a：多亮；far：光圈中心超過這麼遠開始變淡、far2 完全看不到；fade：帽頂往上幾公尺慢慢亮起來（沒有一條硬邊）
+const LAMP = { d:3.5, r:2.4, rx:1.6, a:0.42, far:8, far2:14, fade:0.5, sub:4 };
+const LAMPV = new Float32Array(7 * 160);   // 每一條：[上緣的路中心 x, 上緣 y, 下緣 y（已經扣掉被擋住的）, 離登山客幾公尺, 路半寬（像素）, 每公尺幾像素, 下緣的路中心 x]
+function drawLamp(){
+  const h0 = jhG + fhG, n = LAMP.sub, jMax = Math.min(DRAW, jhG + Math.ceil((LAMP.far2 + LAMP.r * 2) / SEG) + 1), capY = hero.top;
+  let occ = capY, m = 0, dVis = -1, yN = pY[jhG], xN = pX[jhG];
+  for (let j = jhG; j < jMax && m < 160; j++) {
+    const w0 = pS[j] * rwAt(bG + j), w1 = pS[j + 1] * rwAt(bG + j + 1);
+    for (let q = 1; q <= n; q++) {
+      const f = q / n, yF = pY[j] + (pY[j + 1] - pY[j]) * f, xF = pX[j] + (pX[j + 1] - pX[j]) * f, dm = (j + f - h0) * SEG;
+      if (dm <= 0) { yN = yF; xN = xF; continue; }
+      const bot = Math.min(yN, occ);
+      if (yF < bot - 0.25) { const o = m++ * 7, fm = f - 0.5 / n; LAMPV[o] = xF; LAMPV[o + 6] = xF + (xN - xF) * (bot - yF) / Math.max(yN - yF, 0.01); LAMPV[o + 1] = yF; LAMPV[o + 2] = bot; LAMPV[o + 3] = dm; LAMPV[o + 4] = w0 + (w1 - w0) * fm; LAMPV[o + 5] = pS[j] + (pS[j + 1] - pS[j]) * fm; if (dVis < 0) dVis = dm; }
+      occ = Math.min(occ, yF); yN = yF; xN = xF;
+    }
+  }
+  if (dVis < 0) return;
+  const dc = Math.max(LAMP.d, dVis + LAMP.r * 0.35), att = 1 - clamp((dc - LAMP.far) / (LAMP.far2 - LAMP.far), 0, 1); if (att <= 0) return;
+  for (let r = 0; r < m; r++) {
+    const o = r * 7, x = LAMPV[o], y0 = LAMPV[o + 1], y1 = LAMPV[o + 2], u = (LAMPV[o + 3] - dc) / LAMP.r, ppm = LAMPV[o + 5];
+    const a = LAMP.a * att * Math.exp(-u * u) * clamp((capY - (y0 + y1) / 2) / Math.max(1, LAMP.fade * ppm), 0, 1); if (a < 0.005) continue;
+    const hx = Math.min(LAMPV[o + 4], LAMP.rx * ppm), sw = 48 * hx / (LAMP.rx * ppm);   // 橫向：光圈半徑 rx 公尺，超出路緣的切掉
+    ctx.save(); ctx.translate(x, y0); ctx.transform(1, 0, (LAMPV[o + 6] - x) / (y1 - y0), 1, 0, 0);   // 斜一點：上下兩條邊各對準路中心，彎道上光的邊緣順著路緣，不會一格一格像樓梯
+    ctx.globalAlpha = a; ctx.drawImage(GLOW, 24 - sw / 2, 23.5, sw, 1, -hx, 0, hx * 2, y1 - y0); ctx.restore();
+  }
+}
 function drawLights(t){
   ctx.globalCompositeOperation = 'lighter';
   drawSun(t);
@@ -5001,11 +5028,7 @@ function drawLights(t){
     ctx.globalAlpha = (0.45 + 0.45 * Math.sin(t * 2 + f.ph)) * (isNight ? 1 : 0.75);
     ctx.drawImage(GLOW, W / 2 + f.x * sc - r, HOR + (CAMH - f.y) * sc - r, r * 2, r * 2);
   }
-  if (isNight && curS && !curS.sleep) {       // 頭燈：從背後看不到燈本身，只畫照到前方地上的光
-    const hj = jhG + fhG + LAMP.d / SEG, j = Math.floor(hj); proj(j, hj - j);   // 光貼在前方 LAMP.d 公尺的路面上：跟著路轉彎、跟著坡上下，不會飄到遠處的樹上
-    const r = LAMP.r * gs, k = clamp((gy - HOR) / F, LAMP.k0, 1);          // k：從鏡頭看下去地面被壓扁多少（前面是上坡時地面看起來更扁，最扁壓到 LAMP.k0，不會變成一條細線）
-    ctx.save(); ctx.translate(gx, Math.min(gy, hero.top - r * k)); ctx.scale(1, k); ctx.globalAlpha = LAMP.a; ctx.drawImage(GLOW, -r, -r, r * 2, r * 2); ctx.restore();   // 下緣最多到帽頂，登山客身上不會被照亮
-  }
+  if (isNight && curS && !curS.sleep) drawLamp();   // 頭燈：從背後看不到燈本身，只畫照到前方路面上的光
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 function drawRain(t){
