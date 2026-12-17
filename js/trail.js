@@ -3672,7 +3672,7 @@ const SE_ROCK_J = 14;                  // 石頭側面只畫到幾段（再遠�
 const SE_EXT = [0.05, 0.13];            // 石頭側面伸出踏面外多少（公尺）
 const SEG_G = new Float32Array(7);     // 這段地面的近端、遠端（給石階邊的草皮貼圖對齊）
 const SEQ_N = 12, SEQ = new Float32Array(SEQ_N * 4);   // 這段每一階：近端 x、y、半寬、比例，遠端 x、y（踏面）、立面上緣 y、半寬、比例，近端、遠端踏面、立面上緣的右端往下幾像素（彎道，stairTilt；左端相反）
-const SE_PLANT_J = 18, SE_PLANT_P = 0.5, SE_FAR = 0.6;   // 石階邊的苔草：幾段以內畫、每階每邊長一叢的機率、最遠那幾段縮到幾成大
+const SE_PLANT_J = 18, SE_PLANT_P = 0.9, SE_FAR = 0.6;   // 石階邊的苔草：幾段以內畫、每階每邊長一叢的機率、最遠那幾段縮到幾成大
 const SE_LEAF = 3, SE_LEAF_J = 22;     // 石階每段多撒幾片落葉、松針；幾段以內才撒（再遠只剩一個像素）
 const CLUMP_V = 4;                     // 小草叢只用前幾種（每種是一張貼圖，種類越多 WebGL 越常要換圖）
 function stoneSE(){ return TH.trail === 'stairs' && snowAmt < 0.5; }
@@ -3686,7 +3686,7 @@ const SOFT_J = 26, SOFT_FADE = 8;      // 幾段以內畫（最後幾段淡入�
 const SOFT_IN = [0.01, 0.12];           // 土邊吃進路面多少（公尺）
 const SOFT_SPILL = 0.3;                // 草唇蓋進路面最多多少（公尺，乘上超過 1 的部分）
 const SOFT_PEB_J = 20, SOFT_PEB_N = 3, SOFT_PEB_P = 0.45;   // 路邊小石子：幾段以內、每邊每段最多幾顆、每顆出現的機率
-const SOFT_TUFT_J = 24, SOFT_TUFT_P = 0.4, CURB_J = 10, CURB_N = 2, CURB_P = 0.42, CURB_FERN = 0.22, CQV = new Float32Array(4 * 5 * 2);                  // 長進路面的小草叢：幾段以內、每邊每段出現的機率
+const SOFT_TUFT_J = 24, SOFT_TUFT_P = 0.4, CURB_J = 16, CURB_N = 4, CURB_P = 0.75, CURB_FERN = 0.35, CQV = new Float32Array(4 * 5 * 2);                  // 長進路面的小草叢：幾段以內、每邊每段出現的機率
 function softOn(){ return TH.trail !== 'wood'; }
 const SOFT_V = 12;                     // 每個節點每邊存幾個數（見 buildSoft）
 const SOFT_FQ = 0.3;                   // 路緣寬窄起伏多快：每個節點（0.4 公尺）走雜訊的幾格（0.3 ≈ 每 1.3 公尺起伏一次）
@@ -4758,7 +4758,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const n = stairN(j), shrink = lerp(1, SE_FAR, clamp(pZ[j] / (SE_PLANT_J * SEG), 0, 1));
       for (let q = 0; q < n; q++) for (let side = -1; side <= 1; side += 2) {
         const id = i * 8 + q, h = side < 0 ? 0 : 6;
-        if (Hh(id, 730 + h) > (stoneSE() ? SE_PLANT_P : SE_PLANT_P * 0.6) || clrAt(i, side)) continue;   // 木頭階梯兩端少一點（省效能，也不會每階都一叢）
+        if (Hh(id, 730 + h) > SE_PLANT_P || clrAt(i, side)) continue;   // 木頭階梯兩端少一點（省效能，也不會每階都一叢）
         const arr = pick(stairTab, Hh(id, 731 + h)), sp = arr[(Hh(id, 732 + h) * arr.length) | 0], f = (q + 0.55 + 0.4 * Hh(id, 733 + h)) / n;
         const m = (0.9 + 0.6 * Hh(id, 734 + h)) * shrink, rw = rwF(i, f), xo = rw + sp.w * m * (0.5 - (0.15 + 0.1 * Hh(id, 735 + h)));
         if (!heroDone && !benchO && j === jhG && f <= fhG) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
@@ -4769,7 +4769,7 @@ function drawWorld(b, t, jHi, jLo, far){
     // 長進路面的小草叢（路緣融進草地）：每邊每段偶爾一叢，根部在路面邊緣往內 5～17 公分（蓋過路寬 10～25% 的那一圈），跟著距離變小
     // 沿著蜿蜒路緣一路長的小草叢、蕨類（2026-11-24 玩家意見：平台上一格一格的草叢）：每邊每段最多 CURB_N 叢，位置、大小、種類、離路緣多遠都不一樣，
     // 一片密一片疏（低頻雜訊），前後交錯；長在路面上的貼著路面，長在路緣外的種在那裡的地面上（plantAt）。由遠到近畫
-    const tA = (softOn() || cA > 0.5) && sAt(i) !== 1 && SPR.clump ? fade * farA(j, CURB_J, 6) * (1 - endK(i)) * (1 - snowAmt) : 0;
+    const tA = sAt(i) !== 1 && SPR.clump ? fade * farA(j, CURB_J, 6) * (1 - endK(i)) * (1 - snowAmt) : 0;
     if (tA > 0.01) {
       let nc = 0;
       for (let side = -1; side <= 1; side += 2) {
@@ -4777,8 +4777,8 @@ function drawWorld(b, t, jHi, jLo, far){
         for (let q = 0; q < CURB_N; q++) {
           const h0 = 860 + sd * 16 + q * 5; if (Hh(i, h0) > dens) continue;
           const fern = SPR.fern && Hh(i, h0 + 1) < CURB_FERN, arr = fern ? SPR.fern : SPR.clump;
-          CQV[nc * 5] = Hh(i, h0 + 2); CQV[nc * 5 + 1] = side; CQV[nc * 5 + 2] = (fern ? 0.32 + 0.25 * Hh(i, h0 + 3) : 0.45 + 0.65 * Hh(i, h0 + 3));
-          CQV[nc * 5 + 3] = lerp(-0.1, lerp(0.35, 0.04, tall), Hh(i, h0 + 4)); CQV[nc * 5 + 4] = (fern ? 1000 : 0) + ((Hh(i, h0 + 1) * 997) | 0) % arr.length; nc++;
+          CQV[nc * 5] = Hh(i, h0 + 2); CQV[nc * 5 + 1] = side; CQV[nc * 5 + 2] = (fern ? 0.45 + 0.4 * Hh(i, h0 + 3) : 0.6 + 0.8 * Hh(i, h0 + 3));
+          CQV[nc * 5 + 3] = lerp(-0.3, lerp(0.3, 0.04, tall), Hh(i, h0 + 4)); CQV[nc * 5 + 4] = (fern ? 1000 : 0) + ((Hh(i, h0 + 1) * 997) | 0) % arr.length; nc++;
         }
       }
       for (let r = 0; r < nc; r++) {   // 由遠到近（f 大的先畫）

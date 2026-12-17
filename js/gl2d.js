@@ -48,7 +48,7 @@ void main(){ vU = aU; vA = aA; vD = aP.z; vE = aE; vK = floor(aA.w * 0.5 + 0.000
 const MFS = `#version 300 es
 precision highp float;
 in vec2 vU; in vec4 vA; in float vD; in float vE; flat in float vK; in float vW;
-const float EDGE_IN = 0.45, EDGE_R1 = 0.7, EDGE_R2 = 0.25, EDGE_SOFT = 0.3, EDGE_SOIL = 0.6;
+const float EDGE_IN = 0.75, EDGE_R1 = 1.0, EDGE_R2 = 0.25, EDGE_SOFT = 0.3, EDGE_SOIL = 0.6;
 float hN(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hN(i), hN(i + vec2(1.0, 0.0)), f.x), mix(hN(i + vec2(0.0, 1.0)), hN(i + vec2(1.0, 1.0)), f.x), f.y); }
 uniform sampler2D tR, tG, tS, tP, tB, tC, tD, tE, tF; uniform vec4 uRS; uniform vec4 uCS; uniform vec4 uCT; uniform vec2 uSS; uniform vec4 uFog; uniform vec2 uFD; uniform vec3 uSoil; uniform float uGW; uniform float uFar;
