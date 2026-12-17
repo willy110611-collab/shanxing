@@ -903,14 +903,21 @@ export default {
         const r = await env.DB.prepare("INSERT OR IGNORE INTO photo_views (photo, player, week) SELECT p.id, ?1, ?2 FROM photos p WHERE p.id IN (SELECT value FROM json_each(?3)) AND p.status = 'ok' AND p.owner != ?1").bind(me.id, twWeek(clock(env, req)), JSON.stringify(ids)).run();
         return J(env, req, { ok: true, n: r.meta.changes });
       }
-      // 實景照片：我的照片某一週（不給就是上週）有幾位山友看過、幾位按了喜歡（只有人數，不說是誰），和我拿到的開拓者
+      // 實景照片：看大圖按「謝謝分享」（只收審核通過、不是自己的；同一人同一張只算一次，跟「看過」共用防亂送的次數）
+      if ((m = path.match(/^\/api\/photos\/([0-9a-f]+)\/thanks$/)) && M === 'POST') {
+        if (await seenLimited(env, me)) return E(env, req, '按太快了，等幾分鐘再試', 429);
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO photo_thanks (photo, player, created) SELECT id, ?2, ?3 FROM photos WHERE id = ?1 AND status = 'ok' AND owner != ?2").bind(m[1], me.id, now()).run();
+        return J(env, req, { ok: true, n: r.meta.changes });
+      }
+      // 實景照片：我的照片某一週（不給就是上週）有幾位山友看過、幾位按了喜歡、幾位說謝謝分享（只有人數，不說是誰），和我拿到的開拓者
       if (path === '/api/photos/stats' && M === 'GET') {
         const q = url.searchParams.get('week') || '', wk = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : twWeek(clock(env, req) - 7 * 864e5);
         const from = Date.parse(wk + 'T00:00:00+08:00');
         const r = await env.DB.prepare(`SELECT * FROM (SELECT p.id, p.mountain, p.m, p.caption,
             (SELECT COUNT(*) FROM photo_views v WHERE v.photo = p.id AND v.week = ?2) AS views,
-            (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes
-          FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 ORDER BY views + likes DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
+            (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes,
+            (SELECT COUNT(*) FROM photo_thanks t WHERE t.photo = p.id AND t.created >= ?3 AND t.created < ?4) AS thanks
+          FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 OR thanks > 0 ORDER BY views + likes + thanks DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
         const pi = await env.DB.prepare('SELECT mountain, slot, season, at FROM pioneers WHERE player = ? ORDER BY at').bind(me.id).all();
         return J(env, req, { week: wk, photos: r.results, pioneers: pi.results, slot: PHOTO.SLOT, seasons: PHOTO.SEASONS, pause: await pauseOf(env, me.id) });
       }

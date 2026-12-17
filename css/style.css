@@ -1022,3 +1022,9 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .revRow>div{flex:1;min-width:0}
 .revRow .mBtns{flex-wrap:wrap;gap:4px}
 .revCut{font:inherit;font-size:12px;background:#fffdf6;color:#b8322a;border:1.5px solid #b8322a;border-radius:10px;padding:1px 8px;margin-left:2px}
+/* 鼓勵分享①：休息木牌上的現場提醒，上傳鈕跟著亮一圈 */
+#rsHint{white-space:pre-line;margin:0 0 6px;padding:4px 8px;background:#fff3c8;border:2px dashed #b08050;border-radius:10px;font-size:12.5px;line-height:1.4;text-align:center}
+#restSheet #rsUp.hot{outline:3px solid #e0a020;outline-offset:1px;border-radius:10px}
+.pv.pvMany .pvFoot{flex-wrap:wrap;row-gap:8px}
+.pv.pvMany .pvCap{flex-basis:100%}
+.pv.pvMany #pvThx{margin-left:auto}

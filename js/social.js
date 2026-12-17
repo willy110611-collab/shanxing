@@ -92,8 +92,9 @@
       return { photos: who.map((by, i) => ({ id: 'e' + i + b, by, owner: 'f' + (i % 6), m: b * 500 + 280 + i * 9, alt: 120 + b * 40 + i, status: 'ok', caption: caps[i], created: Date.now() - (i * 41 + b * 7) * 864e5 })) }; }
     // 實景照片：看過、每週「你的照片幫了山友」、開拓者（假伺服器每次給一樣的；季節、一格多寬跟真的伺服器一起回）
     if (p === '/photos/seen') return { ok: true, n: 0 };
+    if (/^\/photos\/[^/]+\/thanks$/.test(p)) return { ok: true, n: 1 };
     if (p === '/photos/appeal') return { ok: true };
-    if (p === '/photos/stats') return { week: '2026-12-07', photos: [{ id: 'd1', mountain: 'xiangshan', m: 600, caption: '雨後的台北', views: 37, likes: 12 }, { id: 'd2', mountain: 'qixing', m: 1500, caption: '', views: 8, likes: 3 }],
+    if (p === '/photos/stats') return { week: '2026-12-07', photos: [{ id: 'd1', mountain: 'xiangshan', m: 600, caption: '雨後的台北', views: 37, likes: 12, thanks: 5 }, { id: 'd2', mountain: 'qixing', m: 1500, caption: '', views: 8, likes: 3, thanks: 0 }],
       pioneers: [{ mountain: 'xiangshan', slot: 2, season: '冬', at: Date.now() }], slot: 100, seasons: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] } };
     if (p === '/photos' && !opt.body) return { photos: [{ id: 'd3', by: '阿山', alt: 160 + fakeN, status: 'ok', owner: 'f1' }, { id: 'd4', by: '雲雀', alt: 230, status: 'ok', owner: 'f3' }].slice(0, 1 + (fakeN % 2)) };
     return {};
@@ -1037,6 +1038,7 @@
     return pr;
   }
   const reportPhoto = id => api(`/photos/${encodeURIComponent(id)}/report`, { method: 'POST' });
+  const thankPhoto = id => api(`/photos/${encodeURIComponent(id)}/thanks`, { method: 'POST' });   // 看大圖按「謝謝分享」：伺服器只記人數，每週小卡告訴拍照的人
   // 實景照片：打開拍立得牆看到的照片記「看過」；photoStats：上週我的照片幾位看過、幾位喜歡，和我拿到的開拓者
   // 舊伺服器沒有這兩個端點：失敗就安靜不理（photoStats 回 null）。photoRule：伺服器回的「一格幾公尺、季節」，拍立得牆照這個寫季節空缺
   let photoRule = null, pause = null;   // pause：暫停上傳（伺服器回的 { until 到期, state 申訴狀態, max 申訴最多幾個字 }；沒有是 null）
@@ -1197,7 +1199,7 @@
   // 還沒有帳號的人要爬有名額的山：取個暱稱就好（跟大廳一樣的帳號）
   async function quickRegister(name){ return register(name); }
 
-  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, photosSeen, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
+  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, thankPhoto, photosSeen, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    
