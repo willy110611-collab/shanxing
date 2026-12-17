@@ -301,9 +301,9 @@ function snowCap(o){
 }
 // 霧化剪影：時段換了霧色（hazeUpd）之後第一次畫到才重做（o 是存原圖和剪影的那個物件）
 function hzOf(sp){ return sp.o ? hazed(sp.o) : sp.h; }
-function artSpr(id, hm){
-  const sv = SEASON_VEG[seasonId], vt = VEG_TINT[id];
-  const o = keep('spr:' + id + (sv && vt ? ':' + seasonId : ''), function(){ const c0 = ART.crop(id); if (!c0) return null; const k = 1 - (SINK[id] || 0), c = sunk(c0, SINK[id] || 0); if (sv && vt) seasonTint(c, sv[0], sv[1] * vt); groundShade(c); if (SOFT_BASE[id]) softBase(c, hashStr(id)); return { c:c, k:k }; });
+function artSpr(id, hm, v){
+  const sv = SEASON_VEG[seasonId], vt = VEG_TINT[id], sk = seasonK(), va = vt && v != null ? v : -1;
+  const o = keep('spr:' + id + (sv && vt ? ':' + seasonId + sk : '') + (va >= 0 ? ':v' + va : ''), function(){ const c0 = ART.crop(id); if (!c0) return null; const k = 1 - (SINK[id] || 0), c = sunk(c0, SINK[id] || 0); if (sv && vt) seasonTint(c, sv[0], sv[1] * vt * sk * (va >= 0 ? VEG_VAR[va].k : 1)); if (va >= 0) vegShade(c, va); groundShade(c); if (SOFT_BASE[id]) softBase(c, hashStr(id)); return { c:c, k:k }; });
   return o ? { c:o.c, h:hazed(o), o:o, w:hm * o.k * o.c.width / o.c.height, hm:hm * o.k, ax:0.5, shared:true } : null;   // shared：換山時不能釋放；埋進土裡的那截不算高度，寬度照原比例
 }
 // 左右鏡射的美術圖貼圖（長椅背面左右各一張，都朝前方）：做一次存起來
@@ -365,7 +365,7 @@ function groundShade(c){
   g.save(); g.globalCompositeOperation = 'source-atop'; g.fillStyle = gr; g.fillRect(0, c.height * 0.78, c.width, c.height * 0.22); g.restore();
 }
 // 有美術圖就用圖（一張），沒有就用程式畫的那組
-function artOr(id, hm, list){ const a = artSpr(id, hm); return a ? [a] : list; }
+function artOr(id, hm, list){ if (VEG_TINT[id]) { const vs = VEG_VAR.map((_, v) => artSpr(id, hm, v)); return vs[0] ? vs : list; } const a = artSpr(id, hm); return a ? [a] : list; }   // 植物：深淺幾個版本；其他一張
 // 貼近鏡頭的高樹幹：trunk_close 只畫了一小截（約 2 公尺），去掉上下切口、一截正一截倒疊成整棵樹那麼高（只做一次）
 // 樹冠在畫面上緣外面，所以只在樹幹頂端超出畫面上緣時才看得到（畫的時候依頂端位置慢慢淡入）
 const TRUNK_TILES = 11;
@@ -864,7 +864,7 @@ function turfSpr(core, hm, ppm, n, base, lv, r){
 function clumpSpr(s, hm){
   const c = mk(s.width, s.height), g = c.getContext('2d');
   g.drawImage(s, 0, 0); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.fillStyle = VG.grassL; g.fillRect(0, 0, c.width, c.height);
-  if (ES.dry > 0) { g.globalAlpha = ES.dry * EDGE_DRY_A; g.fillStyle = EDGE_DRY; g.fillRect(0, 0, c.width, c.height); }   // 秋冬：枯黃
+  if (ES.dry > 0) { g.globalAlpha = ES.dry * EDGE_DRY_A * seasonK(); g.fillStyle = EDGE_DRY; g.fillRect(0, 0, c.width, c.height); }   // 秋冬：枯黃
   if (seasonId === 'winter' && TH.alpine) { g.globalAlpha = EDGE_FROST_A; g.fillStyle = EDGE_FROST; g.fillRect(0, 0, c.width, c.height); }   // 高山冬天：結霜
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   groundShade(c);
@@ -1953,9 +1953,21 @@ let seasonId = 'summer', ES = EDGE_SEASON.summer;
 const SEASON_GROUND = { spring:['#a8e070', 0.15], autumn:['#c9b46a', 0.3], winter:['#b9ad7c', 0.5] }, SEASON_GROUND_ALP = ['#cfd3c0', 0.55];
 const SEASON_VEG = { spring:['#b8e07a', 0.12], autumn:['#d9a441', 0.28], winter:['#b7a878', 0.4] };
 const VEG_TINT = { tree_broad:1, tree_big:1, grass_tuft:1, grass_silver:1, fern:1, hedge_fern:1, bamboo_dwarf:0.6, bamboo_tall:0.6, wish_tree:0.6, tree_pine:0.3 };   // 哪些植物美術圖跟著季節染色、染幾成（針葉樹四季常綠，只染一點）
-function seasonGround(){ return seasonId === 'winter' && TH.alpine ? SEASON_GROUND_ALP : SEASON_GROUND[seasonId] || null; }
-function seasonKey(){ return seasonGround() ? ':' + seasonId + (TH.alpine ? 'a' : '') : ''; }
-function seasonTint(c, col, a){ const g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = a; g.fillStyle = col; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; return c; }
+function seasonGround(){ const s = seasonId === 'winter' && TH.alpine ? SEASON_GROUND_ALP : SEASON_GROUND[seasonId]; return s ? [s[0], s[1] * seasonK()] : null; }
+function seasonKey(){ return seasonGround() ? ':' + seasonId + (TH.alpine ? 'a' : '') + seasonK() : ''; }
+// 染色只換色相和鮮豔度、明暗照原圖（'color' 混色）：深的地方還是深、淺的還是淺，不會整片蓋成同一個顏色。透明的地方用原圖的形狀切回來
+function seasonTint(c, col, a){
+  if (!(a > 0)) return c;
+  const m = mk(c.width, c.height); m.getContext('2d').drawImage(c, 0, 0);
+  const g = c.getContext('2d'); g.globalCompositeOperation = 'color'; g.globalAlpha = Math.min(1, a); g.fillStyle = col; g.fillRect(0, 0, c.width, c.height);
+  g.globalAlpha = 1; g.globalCompositeOperation = 'destination-in'; g.drawImage(m, 0, 0); g.globalCompositeOperation = 'source-over'; free(m); return c;
+}
+// 同一種樹、同一種草有深有淺（主人 2026-12-17：森林裡的樹都是綠色但有深有淺）：每種植物美術圖做 VEG_VAR.length 個版本，種的時候隨機挑。
+//   k：季節染色乘幾倍；col、a：再疊一層很淡的深綠或黃綠（四季都有，夏天也是）
+const VEG_VAR = [{ k:0.45, col:'#1f3a2a', a:0.16 }, { k:1, col:null, a:0 }, { k:1.45, col:'#e6f08a', a:0.12 }];
+const WINTER_LOW = 0.3, WINTER_MID = 0.6, ALT_MID = 1000, ALT_HIGH = 2500;   // 冬天變色的力道：低山（不到 ALT_MID 公尺）只變一點、中海拔六成、高山全變（主人 2026-12-17）
+function seasonK(){ if (seasonId !== 'winter') return 1; const alt = (M && M.alt) || 0; return TH.alpine || alt >= ALT_HIGH ? 1 : alt >= ALT_MID ? WINTER_MID : WINTER_LOW; }
+function vegShade(c, v){ const V = VEG_VAR[v]; if (!V || !V.col) return c; const g = c.getContext('2d'); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = V.a; g.fillStyle = V.col; g.fillRect(0, 0, c.width, c.height); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; return c; }
 function seasonCol(col){ const s = seasonGround(); return s ? mixs(col, s[0], s[1]) : col; }
 function grassCrop(){ const c = ART.crop('ground_grass'), s = seasonGround(); return c && s ? seasonTint(c, s[0], s[1]) : c; }   // 草地美術圖：照季節染過的
 function edgeDens(i){ return ES.n * (1 - sfOf(i, 'dip')) * (TH.trail === 'scree' ? EDGE_SCREE : 1) * (chainOn(i) ? EDGE_CHAIN : 1); }   // 這一段路邊草叢多密：季節 × 橋上沒有 × 碎石坡、岩石段少
