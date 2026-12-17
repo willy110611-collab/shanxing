@@ -42,7 +42,9 @@ CREATE TABLE IF NOT EXISTS photos (
   status TEXT NOT NULL DEFAULT 'pending', -- pending / ok / hidden
   reports INTEGER NOT NULL DEFAULT 0,
   bytes INTEGER NOT NULL DEFAULT 0,
-  created INTEGER NOT NULL
+  created INTEGER NOT NULL,
+  reason TEXT,                        -- 退回原因（migrate12）
+  cap_cut INTEGER NOT NULL DEFAULT 0  -- 旁邊那句話被拿掉了（migrate12）
 );
 CREATE INDEX IF NOT EXISTS photos_mb ON photos (mountain, band, status);
 CREATE INDEX IF NOT EXISTS photos_owner ON photos (owner, created);
@@ -140,3 +142,7 @@ CREATE INDEX IF NOT EXISTS players_enc ON players (enc);
 CREATE TABLE IF NOT EXISTS team_goal_claims (player TEXT NOT NULL, week INTEGER NOT NULL, team TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (player, week));
 -- 合照相簿：每一對好友每次一起登頂一列，一直留著（aff_tops 只留三天）
 CREATE TABLE IF NOT EXISTS aff_album (lo TEXT NOT NULL, hi TEXT NOT NULL, day TEXT NOT NULL, mountain TEXT NOT NULL, PRIMARY KEY (lo, hi, day, mountain));
+-- 照片審核（migrate12）：退回紀錄、暫停上傳＋申訴
+CREATE TABLE IF NOT EXISTS photo_rejects (photo TEXT PRIMARY KEY, player TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS photo_rejects_player ON photo_rejects (player, at);
+CREATE TABLE IF NOT EXISTS photo_pause (player TEXT PRIMARY KEY, since INTEGER NOT NULL, until INTEGER NOT NULL, appeal TEXT, state TEXT NOT NULL DEFAULT '');
