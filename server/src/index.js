@@ -141,6 +141,30 @@ const PHOTO = { SLOT: 100, SEASONS: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋':
 const twSeason = t => { const mo = new Date(t + 8 * 3600e3).getUTCMonth() + 1; return Object.keys(PHOTO.SEASONS).find(k => PHOTO.SEASONS[k].includes(mo)); };
 const twWeek = t => twDay(t - ((new Date(t + 8 * 3600e3).getUTCDay() + 6) % 7) * 864e5);   // 台灣時間那週的週一
 const seenLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('seen:' + me.id, now(), PHOTO.SEEN_RL_WINDOW).first(); return !!r && r.n > PHOTO.SEEN_RL_MAX; };
+// ───────── 照片審核規則（主人 2026-12-17 定案）─────────
+// REASONS：退回的原因（label 主人審核時的按鈕、msg 上傳的人在相簿看到的話）。審核畫面、相簿都跟伺服器拿，遊戲端不另外寫
+// 一直被退回：PAUSE_WINDOW 內被退回 PAUSE_N 張就暫停上傳 PAUSE_MS（刪除的不算；上傳的人自己拿掉被退回的照片也照算）；每次暫停可以申訴一次，最多 APPEAL_MAX 字
+const REVIEW = {
+  REASONS: {
+    fake: { label: '不是在這座山拍的實景', msg: '這張看起來不是在這座山拍的（網路圖、截圖、AI 圖或別的地方）。下次在這裡拍一張再傳吧。' },
+    people: { label: '照片裡有人，或有車牌、門牌', msg: '這裡只放山的風景，照片裡不能有人（自己和同伴也一樣），也不能有車牌、門牌。換一張只有風景的再傳就好。' },
+    ad: { label: '有廣告、QR code、電話或網址', msg: '照片裡有廣告、QR code、電話或網址，這裡只放山上的風景。' },
+    danger: { label: '危險或傷害山林的行為', msg: '照片裡有越過護欄、踩踏植被、餵野生動物或亂丟垃圾的畫面，怕別的山友跟著做。' },
+    nsfw: { label: '不雅或讓人不舒服', msg: '這張照片可能讓其他山友不舒服，所以沒有放上去。' },
+    dark: { label: '幾乎全黑、太糊，看不出是什麼', msg: '這張太暗或太糊，看不出拍的是什麼。晚上的星空、夜景看得出來就沒問題，換一張清楚一點的吧。' },
+  },
+  CUT_MSG: '旁邊那句話不適合，已經拿掉了，照片有放上去。',
+  PAUSE_N: 5, PAUSE_WINDOW: 30 * 864e5, PAUSE_MS: 30 * 864e5, APPEAL_MAX: 40,
+};
+// 現在有沒有暫停上傳（沒有回 null）
+const pauseOf = async (env, id) => { const p = await env.DB.prepare('SELECT since, until, state FROM photo_pause WHERE player = ? AND until > ?').bind(id, now()).first(); return p ? Object.assign(p, { max: REVIEW.APPEAL_MAX }) : null; };   // max：申訴最多幾個字（遊戲端照這個限制輸入框）
+// 退回之後：這次暫停之後（沒暫停過就是最近 PAUSE_WINDOW 內）被退回滿 PAUSE_N 張就暫停上傳
+async function pauseCheck(env, id){
+  const old = await env.DB.prepare('SELECT since, until FROM photo_pause WHERE player = ?').bind(id).first();
+  if (old && old.until > now()) return;
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM photo_rejects WHERE player = ? AND at > ? AND at > ?').bind(id, now() - REVIEW.PAUSE_WINDOW, old ? old.since : 0).first();
+  if (r.n >= REVIEW.PAUSE_N) await env.DB.prepare("INSERT OR REPLACE INTO photo_pause (player, since, until, appeal, state) VALUES (?, ?, ?, NULL, '')").bind(id, now(), now() + REVIEW.PAUSE_MS).run();
+}
 // 開拓者：照片審核通過時，這座山這一格這一季還沒有人就給拍照的人（主鍵擋住第二位；之後照片收起、刪掉也不拿走）
 const pioneerStmt = (env, p) => env.DB.prepare('INSERT OR IGNORE INTO pioneers (mountain, slot, season, player, photo, at) VALUES (?, ?, ?, ?, ?, ?)').bind(p.mountain, Math.floor(p.m / PHOTO.SLOT), twSeason(p.created), p.owner, p.id, now());
 
@@ -468,13 +492,33 @@ export default {
         if (path === '/api/admin/photos' && M === 'GET') {
           const st = url.searchParams.get('status') || 'pending';
           const r = await env.DB.prepare('SELECT p.*, pl.name AS by FROM photos p LEFT JOIN players pl ON pl.id = p.owner WHERE p.status = ? OR (? = \'reported\' AND p.reports > 0 AND p.status = \'ok\') ORDER BY p.created DESC LIMIT 100').bind(st, st).all();
-          return J(env, req, { photos: r.results });
+          const ap = await env.DB.prepare("SELECT COUNT(*) AS n FROM photo_pause WHERE state = 'appeal' AND until > ?").bind(now()).first();
+          return J(env, req, { photos: r.results, reasons: Object.fromEntries(Object.entries(REVIEW.REASONS).map(([k, v]) => [k, v.label])), appeals: ap.n });
+        }
+        // 申訴：暫停上傳的人送來的話；解除（馬上能上傳）或維持
+        if (path === '/api/admin/appeals' && M === 'GET') {
+          const r = await env.DB.prepare("SELECT pp.player, pp.since, pp.until, pp.appeal, pl.name AS by, (SELECT COUNT(*) FROM photo_rejects x WHERE x.player = pp.player AND x.at > ?) AS rejects FROM photo_pause pp LEFT JOIN players pl ON pl.id = pp.player WHERE pp.state = 'appeal' AND pp.until > ? ORDER BY pp.since").bind(now() - REVIEW.PAUSE_WINDOW, now()).all();
+          return J(env, req, { appeals: r.results });
+        }
+        if ((m = path.match(/^\/api\/admin\/appeal\/([0-9a-f]+)$/)) && M === 'POST') {
+          const b = await req.json().catch(() => ({}));
+          if (b.action === 'lift') await env.DB.prepare("UPDATE photo_pause SET until = ?, state = 'lifted' WHERE player = ?").bind(now(), m[1]).run();
+          else if (b.action === 'keep') await env.DB.prepare("UPDATE photo_pause SET state = 'kept' WHERE player = ?").bind(m[1]).run();
+          else return E(env, req, 'bad action');
+          return J(env, req, { ok: true });
         }
         if ((m = path.match(/^\/api\/admin\/photo\/([0-9a-f]+)$/)) && M === 'POST') {
           const b = await req.json().catch(() => ({}));
           if (b.status === 'delete') { await env.DB.batch([env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(m[1]), env.DB.prepare('DELETE FROM photo_blobs WHERE id = ?').bind(m[1])]); return J(env, req, { ok: true }); }
+          if (b.cut) {   // 拿掉這句話：照片照樣審，只拿掉旁邊那句話（上傳的人在相簿看得到）
+            await env.DB.prepare("UPDATE photos SET caption = '', cap_cut = 1 WHERE id = ?").bind(m[1]).run();
+            if (!b.status) return J(env, req, { ok: true });
+          }
           if (!['ok', 'hidden', 'pending'].includes(b.status)) return E(env, req, 'bad status');
-          await env.DB.prepare('UPDATE photos SET status = ?, reports = CASE WHEN ? = \'ok\' THEN 0 ELSE reports END WHERE id = ?').bind(b.status, b.status, m[1]).run();
+          const why = b.status === 'hidden' && REVIEW.REASONS[b.reason] ? b.reason : null;   // 退回（選了原因）；舊的審核畫面按「隱藏」沒有原因，不算退回
+          await env.DB.prepare('UPDATE photos SET status = ?, reason = ?, reports = CASE WHEN ? = \'ok\' THEN 0 ELSE reports END WHERE id = ?').bind(b.status, why, b.status, m[1]).run();
+          if (why) { const o = await env.DB.prepare('SELECT owner FROM photos WHERE id = ?').bind(m[1]).first(); if (o) { await env.DB.prepare('INSERT OR IGNORE INTO photo_rejects (photo, player, at) VALUES (?, ?, ?)').bind(m[1], o.owner, now()).run(); await pauseCheck(env, o.owner); } }
+          else await env.DB.prepare('DELETE FROM photo_rejects WHERE photo = ?').bind(m[1]).run();   // 改判通過或放回待審核：這次不算退回
           const ph = b.status === 'ok' && await env.DB.prepare('SELECT id, owner, mountain, m, created FROM photos WHERE id = ?').bind(m[1]).first();
           if (ph) await pioneerStmt(env, ph).run();
           return J(env, req, { ok: true });
@@ -862,6 +906,8 @@ export default {
         if (buf.byteLength < 2000) return E(env, req, '照片太小了');
         const day = await env.DB.prepare('SELECT COUNT(*) AS n FROM photos WHERE owner = ? AND created > ?').bind(me.id, now() - 864e5).first();
         if (day.n >= DAILY_PHOTOS) return E(env, req, `今天已經上傳 ${DAILY_PHOTOS} 張了，明天再來`);
+        const pz = await pauseOf(env, me.id);
+        if (pz) return J(env, req, { error: `上傳照片暫停到 ${+twDay(pz.until).slice(5, 7)}/${+twDay(pz.until).slice(8)}`, pause: pz }, 403);
         const mt = String(url.searchParams.get('mountain') || '').slice(0, 24), mm = Math.max(0, +url.searchParams.get('m') || 0);
         const alt = Math.round(+url.searchParams.get('alt') || 0), cap = cleanText(url.searchParams.get('caption')).slice(0, 40);
         if (!mt) return E(env, req, '缺少山的名稱');
@@ -877,7 +923,10 @@ export default {
         const mt = String(url.searchParams.get('mountain') || ''), band = url.searchParams.get('band');
         let r;
         if (band !== null) r = await env.DB.prepare('SELECT p.id, p.owner, p.mountain, p.m, p.alt, p.band, p.caption, p.status, p.created, pl.name AS by FROM photos p LEFT JOIN players pl ON pl.id = p.owner WHERE p.mountain = ? AND p.band = ? AND (p.status = \'ok\' OR p.owner = ?) ORDER BY p.created DESC LIMIT 30').bind(mt, +band, me.id).all();
-        else if (url.searchParams.get('mine')) r = await env.DB.prepare('SELECT id, mountain, m, alt, band, caption, status, created FROM photos WHERE owner = ? ORDER BY created DESC LIMIT 100').bind(me.id).all();
+        else if (url.searchParams.get('mine')) {   // 我上傳的：退回的寫原因（why），那句話被拿掉的也說（cut）；pause：現在有沒有暫停上傳
+          r = await env.DB.prepare('SELECT id, mountain, m, alt, band, caption, status, reason, cap_cut, created FROM photos WHERE owner = ? ORDER BY created DESC LIMIT 100').bind(me.id).all();
+          return J(env, req, { photos: r.results.map(({ reason, cap_cut, ...p }) => Object.assign(p, reason && REVIEW.REASONS[reason] ? { why: REVIEW.REASONS[reason].msg } : {}, cap_cut ? { cut: REVIEW.CUT_MSG } : {})), pause: await pauseOf(env, me.id) });
+        }
         else r = await env.DB.prepare('SELECT band, COUNT(*) AS n FROM photos WHERE mountain = ? AND status = \'ok\' GROUP BY band').bind(mt).all();
         return J(env, req, { photos: r.results });
       }
@@ -969,7 +1018,15 @@ export default {
             (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes
           FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 ORDER BY views + likes DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
         const pi = await env.DB.prepare('SELECT mountain, slot, season, at FROM pioneers WHERE player = ? ORDER BY at').bind(me.id).all();
-        return J(env, req, { week: wk, photos: r.results, pioneers: pi.results, slot: PHOTO.SLOT, seasons: PHOTO.SEASONS });
+        return J(env, req, { week: wk, photos: r.results, pioneers: pi.results, slot: PHOTO.SLOT, seasons: PHOTO.SEASONS, pause: await pauseOf(env, me.id) });
+      }
+      // 暫停上傳的申訴：每次暫停一次，寫一句話給主人
+      if (path === '/api/photos/appeal' && M === 'POST') {
+        const b = await req.json().catch(() => ({})), t = cleanText(b.text).slice(0, REVIEW.APPEAL_MAX);
+        if (!t) return E(env, req, '寫一句話給主人');
+        const r = await env.DB.prepare("UPDATE photo_pause SET appeal = ?, state = 'appeal' WHERE player = ? AND until > ? AND state = ''").bind(t, me.id, now()).run();
+        if (!r.meta.changes) return E(env, req, '這次暫停已經申訴過了');
+        return J(env, req, { ok: true });
       }
       if ((m = path.match(/^\/api\/photos\/([0-9a-f]+)\/report$/)) && M === 'POST') {
         const ins = await env.DB.prepare('INSERT OR IGNORE INTO reports (photo, reporter, created) VALUES (?, ?, ?)').bind(m[1], me.id, now()).run();
