@@ -1976,15 +1976,19 @@
     const ev = [], ph = myPhotos().filter(x => x.k.startsWith(ym)), used = new Set();
     const pics = (k, mt) => ph.filter(x => !used.has(x) && x.k === k && (!mt || x.mt === mt || SX.groupOf(x.mt) === SX.groupOf(mt))).map(x => (used.add(x), x));
     const firstDay = id => dkOf(SV.stamps[id]);
-    const topDays = {};
+    const topDays = {}, srv = {};   // srv：伺服器記的一起登頂（日期|山 → 好友名字）
+    (memoSrv || []).forEach(x => { if (x && x.day && x.day.startsWith(ym) && SX.M[x.mountain]) (srv[x.day + '|' + x.mountain] = srv[x.day + '|' + x.mountain] || new Set()).add(x.name); });
     for (const k in SV.memo) if (k.startsWith(ym)) {
       const o = SV.memo[k], seen = new Set();
-      (o.t || []).forEach(([id, w, team]) => { const m = SX.M[id]; if (!m) return; (topDays[id] = topDays[id] || new Set()).add(k);
+      (o.t || []).forEach(([id, w0, team]) => { const m = SX.M[id]; if (!m) return; (topDays[id] = topDays[id] || new Set()).add(k);
+        const sv = srv[k + '|' + id], w = [...new Set((w0 || []).concat(sv && !seen.has(id) ? [...sv] : []))]; if (sv && !seen.has(id)) delete srv[k + '|' + id];
         const first = firstDay(id) === k && !seen.has(id); seen.add(id);
         ev.push({ k, o:0, c:w && w.length ? '#e88fa8' : '#f2c35a', h:(w && w.length ? `和 ${w.map(escH).join('、')} 一起登頂 ` : team ? '跟著隊伍登頂 ' : '登頂 ') + m.name, chip:first ? '第一次' : '', ph:pics(k, id) }); });
       const es = (o.e || []).filter(id => SX.ENCOUNTERS.some(x => x.id === id));
       if (es.length) ev.push({ k, o:1, c:'#5aa0d8', h:es.length > 1 ? `遇到 ${es.length} 次奇遇` : '奇遇：' + encShort(es[0]), sub:es.length > 1 ? es.slice(0, 2).map(encShort).join('、') + (es.length > 2 ? '…' : '') : '' });
     }
+    for (const key in srv) { const [k, id] = key.split('|'), m = SX.M[id]; (topDays[id] = topDays[id] || new Set()).add(k);
+      ev.push({ k, o:0, c:'#e88fa8', h:`和 ${[...srv[key]].map(escH).join('、')} 一起登頂 ${m.name}`, chip:firstDay(id) === k ? '第一次' : '', ph:pics(k, id) }); }
     for (const id in SV.stamps) { const k = firstDay(id), m = SX.M[id]; if (!m || !k || !k.startsWith(ym) || (topDays[id] && topDays[id].has(k))) continue;
       ev.push({ k, o:0, c:'#f2c35a', h:'第一次登頂 ' + m.name, ph:pics(k, id) }); }
     for (const id in SV.encSeen) { const x = SV.encSeen[id], k = x && dkOf(x.first); if (!k || !k.startsWith(ym) || (SV.memo[k] && (SV.memo[k].e || []).includes(id))) continue;
@@ -1995,7 +1999,10 @@
     for (const k in left) ev.push({ k, o:3, c:'#7dbb63', h:`拍了 ${left[k].length} 張照片`, ph:left[k] });
     return ev.sort((a, b) => a.k < b.k ? 1 : a.k > b.k ? -1 : a.o - b.o);
   }
+  let memoSrv = null, memoAsk = false;   // 伺服器記的以前一起登頂（打開回憶錄時問一次；拿到了就重畫一次）
   function openMemo(ym, fromProfile){
+    if (!memoAsk && SX.social && SX.social.memoTops) { memoAsk = true;
+      SX.social.memoTops().then(r => { if (!r) { memoAsk = false; return; } memoSrv = r; const b = document.querySelector('#mmX'); if (b && r.length) openMemo(b.dataset.ym, b.dataset.pf === '1'); }); }
     const now = SX.twDay().slice(0, 7), born = (dkOf(SV.born) || SV.memoFrom).slice(0, 7), first = born < now ? born : now;
     ym = ym && ym >= first && ym <= now ? ym : now;
     const S = memoMonth(ym), P = memoMonth(ymAdd(ym, -1)), [y, mo] = ym.split('-').map(Number);
@@ -2013,7 +2020,7 @@
     const ev = memoEvents(ym);
     const evHtml = ev.length ? ev.map(e => `<div class="paper mmEv" style="--c:${e.c}"><small>${dayLabel(e.k)}</small><b>${e.h}</b>${e.chip ? `<span class="chip">${e.chip}</span>` : ''}${e.sub ? `<p>${e.sub}</p>` : ''}${e.ph && e.ph.length ? `<div class="mmPh">${e.ph.slice(0, 4).map(memoPol).join('')}${e.ph.length > 4 ? `<span>還有 ${e.ph.length - 4} 張</span>` : ''}</div>` : ''}</div>`).join('')
       : '<p class="summitBig">這個月還沒有紀錄，慢慢來就好。</p>';
-    modal(`<button class="cbtn sm mBack" id="mmX">← 返回</button><h3>我的回憶錄</h3>
+    modal(`<button class="cbtn sm mBack" id="mmX" data-ym="${ym}" data-pf="${fromProfile ? 1 : ''}">← 返回</button><h3>我的回憶錄</h3>
       <div class="mmMo"><button class="cbtn" id="mmPrev"${ym <= first ? ' disabled' : ''} aria-label="上個月">‹</button><b>${y} 年 ${mo} 月<small>只有你自己看得到</small></b><button class="cbtn" id="mmNext"${ym >= now ? ' disabled' : ''} aria-label="下個月">›</button></div>
       ${note}<div class="mmSum">${tiles}</div>
       <div class="paper mmChart"><h5><span>每月走了幾公里</span><span>點長條換月份</span></h5><div class="mmBars">${bars}</div></div>
