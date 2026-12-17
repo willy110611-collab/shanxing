@@ -1013,7 +1013,7 @@
   $('#rsGo').onclick = () => { if (!st) return; A.pop(); const d = $('#rsDown'); delete d.dataset.arm; d.textContent = '下山'; st.rest = false; $('#restSheet').classList.remove('on'); say('出發囉！'); };
   $('#rsPhoto').onclick = () => { if (st && M) takePhoto(st.dist, false, st.restType === 'view' ? '觀景台' : '休息時光'); };
   $('#rsStone').onclick = () => { if (st && M) { A.pop(); stoneGame(); } };
-  $('#rsUp').onclick = e => { if (st && M) { A.pop(); pickUpload(M.id, st.dist, e.currentTarget, true); } };
+  $('#rsUp').onclick = e => { if (st && M) { A.pop(); if (SX.social && SX.social.photoPause) photoPause(); else pickUpload(M.id, st.dist, e.currentTarget, true); } };
 
   // 浮在休息點／寶物上方的小木牌
   // 收合畫面資訊：狀態面板、小地圖、下方選單一起收起來，只看風景；右下角小鈕再點一次展開
@@ -1374,11 +1374,26 @@
       <div class="ucTop"><div class="ucPic"><img src="${rec.img}" alt=""></div>
         <div class="ucWhere"><p>放在：<b>${mt.name}・${kmOf(rec.m)}</b></p><small>你現在走到的地方。走到這裡的山友會看到。</small><button class="cbtn sm" id="ucRe">換一張照片</button></div></div>
       <input class="ucCap" id="ucCap" maxlength="${CAP_MAX}" placeholder="說一句話（可以不寫，最多 ${CAP_MAX} 字）">
-      <ul class="ucRules"><li>只能放你<b>在遊戲裡走到</b>的這座山、這個位置</li><li>送出後先審核，通過了山友才看得到</li><li>好幾位山友檢舉的照片，會先收起來重新審核</li><li>照片裡的手機定位會自動拿掉，不會洩漏你在哪</li>${signed ? '' : '<li>還沒有山友帳號：照片只存在這支手機，到山友大廳建帳號才會分享給山友</li>'}</ul>
+      <ul class="ucRules"><li>只能放你<b>在遊戲裡走到</b>的這座山、這個位置</li><li>送出後先審核，通過了山友才看得到</li><li>照片裡<b>不能有人</b>（自己和同伴也一樣），也不能有車牌、門牌</li><li>好幾位山友檢舉的照片，會先收起來重新審核；常常沒通過的話，會暫停上傳一段時間</li><li>照片裡的手機定位會自動拿掉，不會洩漏你在哪</li>${signed ? '' : '<li>還沒有山友帳號：照片只存在這支手機，到山友大廳建帳號才會分享給山友</li>'}</ul>
       <div class="mBtns"><button class="cbtn" id="ucNo">← 返回</button><button class="cbtn go" id="ucGo">送出</button></div>`);
     $('#ucNo').onclick = () => { A.pop(); closeModal(); };
     $('#ucRe').onclick = e => { A.pop(); closeModal(); pickUpload(rec.mountainId, rec.m, $("#rsUp"), true); };
     $('#ucGo').onclick = () => { const t = $('#ucCap').value.replace(/\s+/g, ' ').trim().slice(0, CAP_MAX); if (t) rec.cap = t; closeModal(); send(); };
+  }
+  // 暫停上傳照片（一直沒通過；規則在伺服器）：寫到哪天，覺得是誤會可以申訴一次
+  function photoPause(){
+    const P = SX.social && SX.social.photoPause; if (!P) return;
+    const d = twDate(P.until), day = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+    const tail = P.state === 'appeal' ? '<p class="spSub">申訴送出了，主人看過後可能會提早解除。</p>' : P.state === 'kept' ? '<p class="spSub">主人看過申訴了，維持暫停。</p>' : P.state === 'lifted' ? '' :
+      `<p class="paQ">覺得是誤會？跟主人說一句話：</p><input class="ucCap" id="paTxt" maxlength="${P.max}" placeholder="最多 ${P.max} 字"><p class="tiny spTip">每次暫停只能申訴一次</p>`;
+    modal(`<h3>暫停上傳照片</h3><p class="spGap">好幾張照片沒通過，<br>上傳照片<b>暫停到 ${day}</b>。<br>這段時間還是可以看、可以按喜歡山友的照片。</p>${tail}
+      <div class="mBtns">${P.state ? '<button class="cbtn go" id="paNo">知道了</button>' : '<button class="cbtn" id="paNo">先不要</button><button class="cbtn go" id="paGo">送出申訴</button>'}</div>`);
+    $('#paNo').onclick = () => { A.pop(); closeModal(); };
+    if ($('#paGo')) $('#paGo').onclick = async e => {
+      const t = $('#paTxt').value.replace(/\s+/g, ' ').trim(); if (!t) return toast('寫一句話給主人');
+      const b = e.currentTarget; MO.busy(b);
+      try { await SX.social.photoAppeal(t); closeModal(); toast('申訴送出了，主人看過後可能會提早解除', 3200); } catch(err){ MO.idle(b); toast(err.message); }
+    };
   }
   upFile.onchange = () => {
     const f = upFile.files && upFile.files[0], ctx = upCtx; upCtx = null;
@@ -2209,7 +2224,7 @@
   $('#app').insertBefore(pv, $('#toast'));
   const pvTrack = pv.querySelector('.pvTrack'), pvStage = pv.querySelector('.pvStage'), PV = { list:[], i:0, open:false, busy:false, hid:null };
   const pvText = el => el ? [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
-  const pvItem = cell => { const d = cell.dataset, img = cell.querySelector('img'); return { cell, src:img.currentSrc || img.src, t:d.pvT || pvText(cell.querySelector('p')), s:d.pvS || '', like:d.like || '', up:d.up || '', rep:d.rep || '' }; };
+  const pvItem = cell => { const d = cell.dataset, img = cell.querySelector('img'); return { cell, src:img.currentSrc || img.src, t:d.pvT || pvText(cell.querySelector('p')), s:d.pvS || '', like:d.like || '', up:d.up || '', rep:d.rep || '', sdel:d.sdel || '' }; };   // sdel：山友帳號裡沒通過的照片（可以自己拿掉）
   // 大圖打開時，格子裡原本那張先藏起來（看起來就是同一張照片飛出去）；換張、關掉時換回來
   function pvHide(cell){ if (PV.hid) PV.hid.style.visibility = ''; PV.hid = cell && cell.isConnected ? cell : null; if (PV.hid) PV.hid.style.visibility = 'hidden'; }
   function pvShow(){
@@ -2221,7 +2236,7 @@
     $('#pvT').textContent = it.t; pv.classList.toggle('pvQ', /^「/.test(it.t)); $('#pvS').textContent = it.s; $('#pvS').style.display = it.s ? '' : 'none';
     const lk = $('#pvLike'), on = !!(it.like && SV.likes[it.like]);
     lk.style.display = it.like ? '' : 'none'; lk.classList.toggle('on', on); lk.setAttribute('aria-pressed', String(on));
-    $('#pvDel').style.display = it.up && screen === 'album' ? '' : 'none';
+    $('#pvDel').style.display = (it.up && screen === 'album') || it.sdel ? '' : 'none';
     const rp = $('#pvRep'), done = pvReported.has(it.rep); rp.style.display = it.rep ? '' : 'none'; rp.textContent = done ? '已檢舉' : '檢舉'; rp.disabled = done;
     pvHide(it.cell);
   }
@@ -2273,7 +2288,9 @@
     try { await SX.social.reportPhoto(it.rep); pvReported.add(it.rep); b.textContent = '已檢舉'; b.disabled = true; toast('謝謝，審核的人會再看一次'); } catch(err){ toast(err.message); }
   };
   $('#pvDel').onclick = () => {
-    const it = PV.list[PV.i]; if (!it || !it.up || !confirm('要把這張照片從照片牆拿下來嗎？')) return;
+    const it = PV.list[PV.i]; if (!it) return;
+    if (it.sdel) { if (confirm('要把這張沒通過的照片拿掉嗎？')) SX.social.deleteMine(it.sdel).then(() => pvClose(), err => toast(err.message)); return; }
+    if (!it.up || !confirm('要把這張照片從照片牆拿下來嗎？')) return;
     SV.userPhotos = SV.userPhotos.filter(p => p.id !== it.up); delete SV.likes['u:' + it.up]; imgDirty = true; save();
     pvClose(() => { if (screen === 'album') renderAlbum(); });
   };
@@ -2705,7 +2722,7 @@
     return true;
   }
 
-  SX.game = { gearGift, gearNote: () => SX.gearOn ? SX.gearNote(SX.gearSave()) : null, daily, updateDailyBadge, follow, teamUnlocks, notice,   // follow、teamUnlocks：好友跟隨（隊伍資料拿回來後補算、我能爬哪幾座山）；notice：背景通知排隊
+  SX.game = { photoPause, gearGift, gearNote: () => SX.gearOn ? SX.gearNote(SX.gearSave()) : null, daily, updateDailyBadge, follow, teamUnlocks, notice,   // follow、teamUnlocks：好友跟隨（隊伍資料拿回來後補算、我能爬哪幾座山）；notice：背景通知排隊
     getSave:() => JSON.stringify(SV, skipImg), stats:() => SV.stats, summits:() => Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), pet:() => SV.pet || null, summitEta, onTrail,
     awayPace:m => baseSpeed(m) * devX(),   // 一起爬：遊戲關著時自己走的速度（隊友那邊拿來估離線時走到哪）
     // 好友好感度：好友清單拿回來後，等級到了的稱號（Lv8）收進稱號、一輩子的山友徽章（Lv10）檢查一次；lvs：每位好友的好感等級

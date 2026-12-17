@@ -85,13 +85,14 @@
       if (q.used >= q.cap) return { ok: false, full: true, used: q.used, cap: q.cap };
       q.used++; fakeMine.push(q.id); return { ok: true, used: q.used, cap: q.cap }; }
     if (p === '/photos' && !opt.body) fakeN++;   // 照片也是：每拿一次，海拔、審核狀態變一點
-    if (p === '/photos' && q.get('mine')) return { photos: [{ id: 'd1', mountain: 'xiangshan', alt: 183, status: 'ok' }, { id: 'd2', mountain: 'qixing', alt: 1020, status: fakeN % 2 ? 'ok' : 'pending' }] };
+    if (p === '/photos' && q.get('mine')) return { photos: [{ id: 'd1', mountain: 'xiangshan', alt: 183, status: 'ok', cut: '旁邊那句話不適合，已經拿掉了，照片有放上去。' }, { id: 'd2', mountain: 'qixing', alt: 1020, status: fakeN % 2 ? 'ok' : 'pending' }, { id: 'd5', mountain: 'guanyin', alt: 420, status: 'hidden', why: '這裡只放山的風景，照片裡不能有人（自己和同伴也一樣），也不能有車牌、門牌。換一張只有風景的再傳就好。' }] };
     // 走到那裡看照片：不帶 band 是「每一段有幾張」；帶 band 是那一段的清單（每段 0.3 km 附近有一叢，看木牌和拍立得牆用）
     if (p === '/photos' && !opt.body && q.get('band') === null) return { photos: [0, 1, 2, 3, 4, 5].map(b => ({ band: b, n: 7 })) };
     if (p === '/photos' && !opt.body && q.get('mountain')) { const b = +q.get('band'), who = ['小溪', '阿山', '雲雀', '山羌', '登山小白', '老鷹', '阿山'], caps = ['雨後的台北，霧在 101 腰上', '', '雲海整片鋪開', '', '稜線上的風很舒服', '', ''];
       return { photos: who.map((by, i) => ({ id: 'e' + i + b, by, owner: 'f' + (i % 6), m: b * 500 + 280 + i * 9, alt: 120 + b * 40 + i, status: 'ok', caption: caps[i], created: Date.now() - (i * 41 + b * 7) * 864e5 })) }; }
     // 實景照片：看過、每週「你的照片幫了山友」、開拓者（假伺服器每次給一樣的；季節、一格多寬跟真的伺服器一起回）
     if (p === '/photos/seen') return { ok: true, n: 0 };
+    if (p === '/photos/appeal') return { ok: true };
     if (p === '/photos/stats') return { week: '2026-12-07', photos: [{ id: 'd1', mountain: 'xiangshan', m: 600, caption: '雨後的台北', views: 37, likes: 12 }, { id: 'd2', mountain: 'qixing', m: 1500, caption: '', views: 8, likes: 3 }],
       pioneers: [{ mountain: 'xiangshan', slot: 2, season: '冬', at: Date.now() }], slot: 100, seasons: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] } };
     if (p === '/photos' && !opt.body) return { photos: [{ id: 'd3', by: '阿山', alt: 160 + fakeN, status: 'ok', owner: 'f1' }, { id: 'd4', by: '雲雀', alt: 230, status: 'ok', owner: 'f3' }].slice(0, 1 + (fakeN % 2)) };
@@ -109,7 +110,7 @@
     catch(e){ throw new Error('連不上伺服器，檢查一下網路'); }
     const d = await r.json().catch(() => ({}));
     if (r.status === 401 && acct) { throw new Error('登入失效，請到「我的帳號」用名字＋密碼或復原碼重新登入'); }
-    if (!r.ok) throw new Error(d.error || ('連線出了點狀況（' + r.status + '），晚點再試'));
+    if (!r.ok) { const er = new Error(d.error || ('連線出了點狀況（' + r.status + '），晚點再試')); er.data = d; throw er; }   // data：伺服器回的整包（例如暫停上傳的 pause）
     return d;
   }
   async function register(name){
@@ -682,8 +683,10 @@
     const el0 = $('#myPh'); if (!el0) return Promise.resolve();
     el0.innerHTML = MO.skeletonGrid(2);
     return api('/photos?mine=1').then(d => {
-      const L = d.photos || [], st = { pending: '審核中', ok: '已公開', hidden: '未通過' }, el = $('#myPh'); if (!el) return;
-      el.innerHTML = L.length ? '<div class="grid">' + L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(mName(p.mountain))}" data-pv-s="${esc(`我上傳的・海拔 ${p.alt} m・${st[p.status] || p.status}`)}" data-like="s:${esc(p.id)}"><img src="${photoUrl(p.id, true)}" loading="lazy"><p>${esc(mName(p.mountain))}・${p.alt} m・${st[p.status] || p.status}</p></div>`).join('') + '</div>'
+      const L = d.photos || [], st = { pending: '審核中', ok: '已公開', hidden: '沒通過' }, el = $('#myPh'); if (!el) return;
+      if ('pause' in d) pause = d.pause;
+      // 沒通過的寫原因（why，點照片看大圖），看大圖時可以自己拿掉（data-sdel）；那句話被主人拿掉的也說（cut）
+      el.innerHTML = L.length ? '<div class="grid">' + L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(mName(p.mountain))}" data-pv-s="${esc(`我上傳的・海拔 ${p.alt} m・${st[p.status] || p.status}${p.why ? `\n沒通過的原因：${p.why}` : ''}${p.cut ? `\n${p.cut}` : ''}`)}" data-like="s:${esc(p.id)}"${p.status === 'hidden' ? ` data-sdel="${esc(p.id)}"` : ''}><img src="${photoUrl(p.id, true)}" loading="lazy"><p>${p.status === 'hidden' ? `<span class="myNo">沒通過</span>・點照片看原因` : `${esc(mName(p.mountain))}・${p.alt} m・${st[p.status] || p.status}`}</p></div>`).join('') + '</div>'
         : '<p>還沒有上傳過。休息時按「上傳照片」，審核通過後，走到同一段的山友就看得到。</p>';
     }).catch(e => { const el = $('#myPh'); if (el) el.innerHTML = `<p>${esc(e.message)}</p>`; });
   }
@@ -997,7 +1000,7 @@
         const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${rec.m}&alt=${rec.alt}${rec.cap ? `&caption=${encodeURIComponent(rec.cap)}` : ''}`;
         await api('/photos' + q, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
         toast('照片送出了，審核通過後，走到這一段的山友就看得到', 3600);
-      } catch(e){ toast('分享沒成功：' + e.message, 3600); }
+      } catch(e){ if (e.data && e.data.pause) { pause = e.data.pause; if (SX.game && SX.game.photoPause) return SX.game.photoPause(); } toast('分享沒成功：' + e.message, 3600); }
     }, 'image/jpeg', 0.75);
   }
   // 拍照視窗裡「其他山友在這一段拍的」：跟伺服器拿；整塊放在 .svWall 裡（沒有照片時是空的），視窗往下拉會重新拿
@@ -1036,9 +1039,11 @@
   const reportPhoto = id => api(`/photos/${encodeURIComponent(id)}/report`, { method: 'POST' });
   // 實景照片：打開拍立得牆看到的照片記「看過」；photoStats：上週我的照片幾位看過、幾位喜歡，和我拿到的開拓者
   // 舊伺服器沒有這兩個端點：失敗就安靜不理（photoStats 回 null）。photoRule：伺服器回的「一格幾公尺、季節」，拍立得牆照這個寫季節空缺
-  let photoRule = null;
+  let photoRule = null, pause = null;   // pause：暫停上傳（伺服器回的 { until 到期, state 申訴狀態, max 申訴最多幾個字 }；沒有是 null）
   const photosSeen = ids => acct && ids.length ? api('/photos/seen', { json: { ids } }).catch(() => null) : Promise.resolve(null);
-  const photoStats = () => acct ? api('/photos/stats').then(d => { if (d && d.slot && d.seasons) photoRule = { slot: d.slot, seasons: d.seasons }; return d && d.week ? d : null; }).catch(() => null) : Promise.resolve(null);
+  const deleteMine = id => api(`/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => myPhotos());   // 沒通過的照片，自己從「我上傳的照片」拿掉
+  const photoAppeal = text => api('/photos/appeal', { json: { text } }).then(() => { if (pause) pause.state = 'appeal'; });
+  const photoStats = () => acct ? api('/photos/stats').then(d => { if (d && d.slot && d.seasons) photoRule = { slot: d.slot, seasons: d.seasons }; if (d && 'pause' in d) pause = d.pause; return d && d.week ? d : null; }).catch(() => null) : Promise.resolve(null);
 
   // ───────── 管理金鑰（照片審核、山屋整修都用這一份）─────────
   // 第一次用時問一次、存在這支手機；伺服器說不對就清掉。存了金鑰的手機＝開發者的手機（整修中不擋，見 js/maint.js）
@@ -1065,17 +1070,31 @@
     try {
       const r = await fetch(`${API}/admin/photos?status=${status}`, { headers: { 'X-Admin-Key': k } });
       if (r.status === 403) { store(KEY_ADMIN, null); throw new Error('審核金鑰不對'); }
-      const L = (await r.json()).photos || [];
-      mc.innerHTML = `<h3>照片審核</h3><div class="mBtns"><button class="cbtn sm" data-st="pending">待審核</button><button class="cbtn sm" data-st="reported">被檢舉</button><button class="cbtn sm" data-st="hidden">已隱藏</button></div>
-        ${L.length ? L.map(p => `<div class="revRow" data-id="${p.id}"><img src="${API}/photo/${p.id}?k=${encodeURIComponent(k)}"><div><b>${esc(mName(p.mountain))}</b>・${p.alt} m・${esc(p.by || '')}${p.reports ? `・檢舉 ${p.reports}` : ''}
-          <div class="mBtns"><button class="cbtn go sm" data-a="ok">通過</button><button class="cbtn sm" data-a="hidden">隱藏</button><button class="cbtn red sm" data-a="delete">刪除</button></div></div></div>`).join('') : '<p class="summitBig">沒有要處理的照片。</p>'}
+      const D = await r.json(), L = D.photos || [], RS = D.reasons || null;   // reasons：退回的原因（伺服器的審核規則）；舊伺服器沒有，就照舊只有「隱藏」
+      const post = (path, body) => fetch(`${API}/admin/${path}`, { method: 'POST', headers: { 'X-Admin-Key': k, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const tabs = `<div class="mBtns"><button class="cbtn sm" data-st="pending">待審核</button><button class="cbtn sm" data-st="reported">被檢舉</button><button class="cbtn sm" data-st="hidden">${RS ? '已退回' : '已隱藏'}</button>${RS ? `<button class="cbtn sm" data-st="appeal">申訴${D.appeals ? ' ' + D.appeals : ''}</button>` : ''}</div>`;
+      if (status === 'appeal') {   // 申訴：暫停上傳的人寫來的話
+        const A = (await (await fetch(`${API}/admin/appeals`, { headers: { 'X-Admin-Key': k } })).json()).appeals || [];
+        const md = t => { const x = new Date(t + 8 * 3600e3); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
+        mc.innerHTML = `<h3>照片審核</h3>${tabs}${A.length ? A.map(a => `<div class="revRow" data-p="${esc(a.player)}"><div><b>${esc(a.by || '山友')}</b>・最近退回 ${a.rejects} 張・暫停到 ${md(a.until)}<p class="revAp">「${esc(a.appeal || '')}」</p>
+          <div class="mBtns"><button class="cbtn go sm" data-ap="lift">解除</button><button class="cbtn sm" data-ap="keep">維持</button></div></div></div>`).join('') : '<p class="summitBig">沒有申訴。</p>'}
+          <div class="mBtns"><button class="cbtn" id="revX">← 返回</button></div>`;
+        mc.querySelectorAll('[data-ap]').forEach(b => b.onclick = async () => { const row = b.closest('.revRow'); if ((await post(`appeal/${row.dataset.p}`, { action: b.dataset.ap })).ok) row.remove(); else toast('沒成功'); });
+      } else {
+        mc.innerHTML = `<h3>照片審核</h3>${tabs}
+        ${L.length ? L.map(p => `<div class="revRow" data-id="${p.id}"><img src="${API}/photo/${p.id}?k=${encodeURIComponent(k)}"><div><b>${esc(mName(p.mountain))}</b>・${p.alt} m・${esc(p.by || '')}${p.reports ? `・檢舉 ${p.reports}` : ''}${p.reason && RS && RS[p.reason] ? `<br>退回：${esc(RS[p.reason])}` : ''}
+          ${p.caption ? `<p class="revCap">「${esc(p.caption)}」${RS ? ' <button class="revCut" data-cut>拿掉這句話</button>' : ''}</p>` : ''}
+          <div class="mBtns"><button class="cbtn go sm" data-a="ok">通過</button>${RS ? '<button class="cbtn sm" data-why>退回 ▾</button>' : '<button class="cbtn sm" data-a="hidden">隱藏</button>'}<button class="cbtn red sm" data-a="delete">刪除</button></div>
+          ${RS ? `<div class="revWhy" hidden><p>退回的原因（上傳的人會看到）</p>${Object.entries(RS).map(([c, t]) => `<button class="revChip" data-a="hidden" data-r="${esc(c)}">${esc(t)}</button>`).join('')}</div>` : ''}</div></div>`).join('') : '<p class="summitBig">沒有要處理的照片。</p>'}
         <div class="mBtns"><button class="cbtn" id="revX">← 返回</button></div>`;
+        mc.querySelectorAll('.revRow [data-a]').forEach(b => b.onclick = async () => {
+          const row = b.closest('.revRow');
+          if ((await post(`photo/${row.dataset.id}`, { status: b.dataset.a, reason: b.dataset.r })).ok) row.remove(); else toast('沒成功');
+        });
+        mc.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { const w = b.closest('.revRow').querySelector('.revWhy'); w.hidden = !w.hidden; });
+        mc.querySelectorAll('[data-cut]').forEach(b => b.onclick = async () => { if ((await post(`photo/${b.closest('.revRow').dataset.id}`, { cut: true })).ok) b.closest('.revCap').remove(); else toast('沒成功'); });
+      }
       mc.querySelectorAll('[data-st]').forEach(b => b.onclick = () => review(b.dataset.st));
-      mc.querySelectorAll('.revRow [data-a]').forEach(b => b.onclick = async () => {
-        const row = b.closest('.revRow');
-        const r2 = await fetch(`${API}/admin/photo/${row.dataset.id}`, { method: 'POST', headers: { 'X-Admin-Key': k, 'Content-Type': 'application/json' }, body: JSON.stringify({ status: b.dataset.a }) });
-        if (r2.ok) row.remove(); else toast('沒成功');
-      });
       $('#revX').onclick = () => $('#modal').classList.remove('on');
     } catch(e){ mc.innerHTML = `<h3>照片審核</h3><p>${esc(e.message)}</p><div class="mBtns"><button class="cbtn" id="revX">← 返回</button></div>`; $('#revX').onclick = () => $('#modal').classList.remove('on'); }
   }
@@ -1178,7 +1197,7 @@
   // 還沒有帳號的人要爬有名額的山：取個暱稱就好（跟大廳一樣的帳號）
   async function quickRegister(name){ return register(name); }
 
-  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, photosSeen, photoStats, get photoRule(){ return photoRule; }, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
+  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, photosSeen, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    
