@@ -7,7 +7,8 @@
   const NAP = 4;              // 打瞌睡時每秒回復體力
   const BOOST = 2.2;          // 長按加速倍率
   const HOLD_MS = 180;        // 按多久算長按
-  const OFFLINE_CAP = 48 * 3600;
+  const OFFLINE_CAP = 7 * 24 * 3600;   // 關掉遊戲最多補走 7 天（2026-12-16 主人照兩年模擬推薦：48 小時 → 7 天，長程山兩天沒開不會停住）
+  const AWAY_RARE_P = 0.25;   // 關掉遊戲時補抽奇遇：每次有這個機率連稀有奇遇一起抽（2026-12-16 主人照推薦：關著也有小機率遇到稀有，記進日記）
   const KEY = 'shanxing-save-v1';
   const INK = '#3a2a20';
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -23,7 +24,8 @@
     bag:{}, quests:{}, titles:[], title:null, pets:['shiba'], pet:null, userPhotos:[], cairns:{}, unlockAll:false, daily:null,
     born:null,   // 開始登山的日子（個人紀錄用）
     intro:null,  // 第一次出發的玩法小卡看過的日子（只出現一次）
-    badges:{}, encSeen:{},   // 徽章：{ 徽章id: { t:等級, d:日期, s:入門級日期 } }；奇遇圖鑑：{ 奇遇id: { n:次數, first:第一次日期 } }
+    badges:{}, encSeen:{}, seenTop:{},   // seenTop：親眼登頂過的山 { 山id: 日期 }（集印帳的章多一圈金框，拿到就不會不見）
+      // 徽章：{ 徽章id: { t:等級, d:日期, s:入門級日期 } }；奇遇圖鑑：{ 奇遇id: { n:次數, first:第一次日期 } }
     gifts:{},   // 新手禮物送過了沒：{ 代號: 日期 }（代號見 FIRST_GIFTS）
     pioneer:{}, helpWeek:null,   // 實景照片：pioneer 拿到的開拓者 { 山:格:季: 時間 }（只增不減，集印帳那座山的章多一圈金框）；helpWeek 上次跳「你的照片幫了山友」的那週
     thanks:{},   // 看大圖時按了「謝謝分享」的山友照片：{ 照片 id: 時間 }（伺服器也記，只告訴拍照的人人數；這裡記著按過就不再顯示按鈕）
@@ -44,7 +46,7 @@
       try { const ri = JSON.parse(localStorage.getItem(KEY_IMG) || 'null'); if (ri) { if (Array.isArray(ri.photos)) SV.photos = ri.photos; if (Array.isArray(ri.userPhotos)) SV.userPhotos = ri.userPhotos; imgDirty = false; } } catch(e){}
       SV.set = Object.assign(b.set, o.set); SV.stats = Object.assign(b.stats, o.stats);
       ['photos','titles','pets','userPhotos'].forEach(k => { if (!Array.isArray(SV[k])) SV[k] = b[k]; });
-      ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen','pioneer'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
+      ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen','seenTop','pioneer'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
       // 新手禮物出來前就玩過的存檔（有寶物或登頂過）：當作都送過了，不會突然多拿稀有寶物
       if (!o.gifts || typeof o.gifts !== 'object') SV.gifts = Object.keys(SV.bag).length || Object.keys(SV.done).length ? Object.fromEntries(Object.keys(FIRST_GIFTS).map(k => [k, '舊存檔'])) : {};
       if (!SV.stats.magpie || typeof SV.stats.magpie !== 'object') SV.stats.magpie = {};
@@ -68,6 +70,12 @@
   if (!SV.fitDay || typeof SV.fitDay !== 'object') SV.fitDay = {};
   SV.cond = SX.fitCond(SV);
   if (!SV.fitWalk || typeof SV.fitWalk !== 'object') SV.fitWalk = { day:'', m:0, rec:'' };   // 今天親自走了幾公尺、哪天已經恢復過
+  // 收集品和圖鑑（2026-12-16 主人核准）：items 樹枝、紅檜香枝各幾根；twigDay 今天撿了幾根 { d 哪天, n }；zk 圖鑑 { 代號: { n 看過幾次, sold 賣掉幾次, first 第一次的日期, mt 在哪座山 } }
+  // redgirl：紅衣小女孩 { days 看見她的日子, fire 在緞帶旁生過營火的日子 }（解鎖後夥伴放進 pets）
+  if (!SV.items || typeof SV.items !== 'object') SV.items = {};
+  if (!SV.twigDay || typeof SV.twigDay !== 'object') SV.twigDay = { d:'', n:0 };
+  if (!SV.zk || typeof SV.zk !== 'object') SV.zk = {};
+  if (!SV.redgirl || typeof SV.redgirl !== 'object' || !Array.isArray(SV.redgirl.days)) SV.redgirl = { days:[], fire:null };
   // 每天打開一次：離上次打開超過 7 整天就掉狀態。要在離線補走之前做，補走才用新的體能算
   let fitDecayed = false;
   function fitOpen(){
@@ -107,7 +115,7 @@
   }
   A.on = SV.set.sound; A.vol = SV.set.vol;
 
-  const newProg = () => ({ dist:0, stam:100, temp:100, sleep:false, rest:false, last:Date.now(), ms:0, fast:false, fin:false, got:{}, stopAt:null, restType:'bench', encT:200 + Math.random() * 160, away:null, seg:null, nightSec:0, camp:false, campAt:null, glog:null });   // seg：這次的小目標 { m 在哪, name }
+  const newProg = () => ({ dist:0, stam:100, temp:100, sleep:false, rest:false, last:Date.now(), ms:0, fast:false, fin:false, got:{}, stopAt:null, restType:'bench', encT:200 + Math.random() * 160, away:null, seg:null, nightSec:0, camp:false, campAt:null, glog:null, t0:Date.now(), encN:0, frontAt:0 });   // seg：這次的小目標 { m 在哪, name }
   const P = id => { const p = SV.prog[id] || (SV.prog[id] = newProg()), d = newProg(); for (const k in d) if (p[k] === undefined) p[k] = d[k]; if (!p.got || typeof p.got !== 'object') p.got = {}; ['dist','stam','temp','ms','last','encT'].forEach(k => { if (typeof p[k] !== 'number' || !isFinite(p[k])) p[k] = d[k]; }); return p; };
   // 一次只能爬一座山（跟真實一樣）：onTrail＝正在爬、還沒登頂的那座；舊存檔裡同時爬到一半的別座山只留目前這座
   // 好友跟隨的那一趟（q.team）從隊長出發那一刻就算在路上（還沒打開遊戲、一步都還沒補走也是）
@@ -255,7 +263,7 @@
   function toast(msg, ms = 2200){ bgNote = null; MO.toast(msg, ms); }
   // 背景通知（隱藏任務完成、離開時自己走了多遠、這次的小目標）：讀取畫面還沒收、有彈出視窗、或正在跳別的提示時先排隊，
   // 等視窗關掉、上一則提示收起來才一則一則跳出來，不會蓋住「你不在的時候」這類視窗的標題。
-  // 已經跳出來的背景通知，碰到視窗打開（modal）就先收起來、排回最前面，視窗關掉再跳
+  // 已經跳出來的背景通知，碰到視窗打開（modal）或山的卡片打開就先收起來、排回最前面，關掉再跳
   const noticeQ = [];
   // mt：這則只跟某座山的步道有關（例如「✓ 到了石階平台」）：輪到它時人已經不在那座山的步道上，就不說了（過期的不說）
   function notice(msg, ms = 2800, mt){ noticeQ.push([msg, ms, mt]); pumpNotice(); }
@@ -266,7 +274,7 @@
     const diary = screen === 'climb' && st && st.away;   // 「你不在的時候」日記等一下就會打開：等它看完
     while (noticeQ.length && noticeQ[0][2] && !(screen === 'climb' && M && M.id === noticeQ[0][2])) noticeQ.shift();
     if (badgeWait && !(L && !L.classList.contains('done')) && !$('#cover').classList.contains('on') && !diary && !$('#modal').classList.contains('on') && !$('#badgePop')) { const g = badgeWait; badgeWait = null; badgePop(g); return; }
-    if (!noticeQ.length || (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || diary || $('#modal').classList.contains('on') || $('#badgePop') || $('#toast').classList.contains('on')) return;
+    if (!noticeQ.length || (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || diary || $('#modal').classList.contains('on') || $('#routeCard').classList.contains('on') || $('#badgePop') || $('#toast').classList.contains('on')) return;   // 山的卡片開著也先排隊：提示在畫面上方，會蓋住卡片的標題和返回鍵
     const n = noticeQ.shift(); toast(n[0], n[1]); bgNote = n;
   }
   function holdNotice(){ if (!bgNote || !$('#toast').classList.contains('on')) return; noticeQ.unshift(bgNote); bgNote = null; MO.toastOff(); }
@@ -324,7 +332,7 @@
   const seasonNow = (date = testDate || new Date()) => SX.seasonsAt(date);
   // w、date：要判斷的天氣時段和日期（離開時的日記用「當時」的），不給就是現在
   const seasonOk = (sid, mid, w = wx, date) => { const s = seasonNow(date).find(x => x.id === sid); return !!s && s.mountains.includes(SX.groupOf(mid)) && (!s.time || s.time.includes(w.time)); };
-  const mdText = md => `${+md.slice(0, 2)}/${+md.slice(3)}`;   // '03-31' → '3/31'
+  const mdText = md => md === '02-29' ? '2 月底' : `${+md.slice(0, 2)}/${+md.slice(3)}`;   // '03-31' → '3/31'；'02-29' 寫「2 月底」（平年沒有 2/29）
   const seasonEnd = s => mdText(s.to);
   const WX_CYCLE = [{kind:'sunny',time:'day'},{kind:'cloudy',time:'day'},{kind:'fog',time:'day'},{kind:'rain',time:'day'},{kind:'snow',time:'day'},{kind:'sunny',time:'dusk'},{kind:'sunny',time:'night'},{kind:'rain',time:'night'},{kind:'sunny',time:'dawn'}];
   function cycleWx(){
@@ -371,11 +379,12 @@
   const diffOpen = m => { const L = leadOf(m); return L.diff <= 2 || SX.MOUNTAINS.some(x => SV.done[x.id] && x.diff >= L.diff - 1); };
   const gradeRank = id => SX.GRADE_ORDER.indexOf(SX.gradeOf(id));   // 不是百岳 → -1
   const gradeNeed = m => SX.gradeNeed(m.id);   // 遊戲裡還沒有官方要求那一級的山時，data.js 會往下找一級
-  const gradeOpen = m => { const n = gradeNeed(m); return !n || SX.MOUNTAINS.some(x => SV.done[x.id] && gradeRank(x.id) >= SX.GRADE_ORDER.indexOf(n)); };
+  const gradeOpen = m => { const n = gradeNeed(m); if (!n) return true; const ok = x => SV.done[x.id] && gradeRank(x.id) >= SX.GRADE_ORDER.indexOf(n);
+    return SX.MOUNTAINS.filter(ok).length >= SX.GRADE_NEED_N || SX.MOUNTAINS.some(x => SV.done[x.id] && gradeRank(x.id) >= gradeRank(m.id)); };   // 要 3 座上一級以上；已經爬過這一級以上的山就算解鎖（舊存檔不會被鎖回去）
   const unlocked = m => SV.unlockAll || (diffOpen(m) && gradeOpen(m));
   const lockText = m => { if (!diffOpen(m)) return `登頂任一座 ${leadOf(m).diff - 1} 顆星以上的山，就能挑戰這裡。`;
     const g = SX.gradeOf(m.id), n = gradeNeed(m);
-    return `官方分級 ${g} 級：爬過任一座 ${n} 級以上的百岳，就能挑戰。`; };
+    return `官方分級 ${g} 級：爬過 ${SX.GRADE_NEED_N} 座 ${n} 級以上的百岳，就能挑戰（現在 ${SX.MOUNTAINS.filter(x => SV.done[x.id] && gradeRank(x.id) >= SX.GRADE_ORDER.indexOf(n)).length} 座）。`; };
   // 入山管制（雪季 C+ 要三人以上組隊）：規則只在 SX.permitNeed；卡片和 startClimb 都只問這裡
   // 只在「從登山口出發」時檢查：已經在路上的那座（onTrail）接著走不擋，季節結束或隊友離開都不會把人困在山上
   // 擋住時回 { reason, minParty, have }，可以出發回 null。寵物不算人數
@@ -411,7 +420,7 @@
       WM.start(); if (!mapInit) { mapInit = true; WM.reset(); }
     } catch(e){ console.error('worldmap', e); }
   }
-  const hideRoute = () => { $('#routeCard').classList.remove('on'); try { WM.clearSelection(); } catch(e){} };
+  const hideRoute = () => { $('#routeCard').classList.remove('on'); try { WM.clearSelection(); } catch(e){} queueMicrotask(pumpNotice); };   // 卡片收起來：排隊的背景通知（這次的小目標）再跳
   try {
     WM.init($('#mapWrap'));
     WM.onSelect(id => { A.unlock(); A.pop(); if (SX.GROUP[id]) showGroup(id); else showRoute(id); });   // 旗子是山群：先開群峰卡片
@@ -440,6 +449,7 @@
 
   const PET_NONE = { id:'', name:'自己走', desc:'一個人慢慢走，聽自己的腳步聲。', unlocked:true };
   const hasPet = p => !p.id || p.unlocked || SV.pets.includes(p.id);
+  const secretPet = p => p.hidden && !hasPet(p);   // 超級隱藏的夥伴（紅衣小女孩）：解鎖前只給看「？」
   function petSvg(id){
     const o = `stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`, eyes = `<circle cx="20" cy="27" r="1.9" fill="${INK}"/><circle cx="32" cy="27" r="1.9" fill="${INK}"/>`;
     const body = {
@@ -447,6 +457,7 @@
       shiba: `<path d="M11 20l3-12 9 7M41 20l-3-12-9 7" fill="#e9a25a" ${o}/><circle cx="26" cy="28" r="15" fill="#e9a25a" ${o}/><path d="M14 31q12 16 24 0q-4-6-12-2q-8-4-12 2z" fill="#fff4dc" ${o}/>${eyes}<ellipse cx="26" cy="32" rx="2.4" ry="1.7" fill="${INK}"/>`,
       bear: `<circle cx="13" cy="15" r="5.5" fill="#4a4040" ${o}/><circle cx="39" cy="15" r="5.5" fill="#4a4040" ${o}/><circle cx="26" cy="28" r="15" fill="#4a4040" ${o}/><ellipse cx="26" cy="33" rx="7" ry="5.5" fill="#d9c3a0" ${o}/><circle cx="20" cy="25" r="1.9" fill="#fff"/><circle cx="32" cy="25" r="1.9" fill="#fff"/><ellipse cx="26" cy="31.5" rx="2.4" ry="1.7" fill="${INK}"/>`,
       leopardcat: `<path d="M12 20l1-12 9 6M40 20l-1-12-9 6" fill="#c9a26a" ${o}/><circle cx="26" cy="28" r="15" fill="#c9a26a" ${o}/><path d="M23 14v8M29 14v8" stroke="#fff7e4" stroke-width="2.2" stroke-linecap="round"/><circle cx="15" cy="32" r="1.5" fill="${INK}"/><circle cx="37" cy="32" r="1.5" fill="${INK}"/><circle cx="17" cy="37" r="1.3" fill="${INK}"/><circle cx="35" cy="37" r="1.3" fill="${INK}"/>${eyes}<path d="M24 33h4l-2 2.4z" fill="#d9788a" ${o}/>`,
+      redgirl: `<path d="M8 46q2-30 18-36q16 6 18 36z" fill="#d8453c" ${o}/><circle cx="26" cy="28" r="10.5" fill="#f8d9bf" ${o}/><path d="M15.5 26q2-9 10.5-9q8.5 0 10.5 9q-5-4-10.5-4q-5.5 0-10.5 4z" fill="#3a2f2c"/>${eyes.replace(/cy="27"/g, 'cy="29"')}<path d="M23 33q3 2 6 0" fill="none" ${o}/><circle cx="18.5" cy="32" r="2" fill="#f2a7a0"/><circle cx="33.5" cy="32" r="2" fill="#f2a7a0"/>`,
       magpie: `<path d="M34 34q14 4 14 12q-10 0-18-6z" fill="#4f86c8" ${o}/><ellipse cx="25" cy="32" rx="13" ry="11" fill="#5c9ad8" ${o}/><circle cx="19" cy="20" r="9" fill="#3d3a44" ${o}/><path d="M11 20l-8 2 8 3z" fill="#e2573f" ${o}/><circle cx="17" cy="18.5" r="2" fill="#ffe27a" stroke="${INK}" stroke-width="1"/>`
     }[id || ''] || '';
     return SX.art.img(id ? 'pet_' + id + '_face' : 'face_happy', `<svg viewBox="0 0 52 52">${body}</svg>`);
@@ -493,7 +504,7 @@
         <div class="rc-btns"><button class="cbtn go" id="rcGo">${going ? `繼續爬（${(p.dist/1000).toFixed(2)} km）` : done ? '再爬一次' : '出發登山'}</button></div>`)
       : `<div class="rc-feat"><em>還不能爬：</em>${lockText(m)}</div>
         <div class="rc-btns"><button class="cbtn go" id="rcLock" aria-disabled="true">還沒解鎖</button></div>`}`;
-    card.classList.add('on'); card.scrollTop = 0;
+    holdNotice(); card.classList.add('on'); card.scrollTop = 0;
     wxIcon($('#rcWx'), w.kind, w.time);
     if (!g) $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     if (g) $('#rcBack').onclick = e => { e.stopPropagation(); A.pop(); showGroup(g.id); };
@@ -590,7 +601,7 @@
       $('#fdList').innerHTML = L.length ? L.map(m => peakRow(m, true)).join('') : '<p class="rc-feat">沒有找到符合的山</p>';
       $$('#fdList [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); if (SX.worldmap && SX.worldmap.focus) SX.worldmap.focus(b.dataset.pk); showRoute(b.dataset.pk, () => findMt(true)); });
     };
-    card.classList.add('on'); card.scrollTop = 0; list();
+    holdNotice(); card.classList.add('on'); card.scrollTop = 0; list();
     $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     $('#fdQ').oninput = e => { findQ = e.target.value; list(); };
     $$('#routeCard [data-ft]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); findTab = b.dataset.ft; $$('#routeCard [data-ft]').forEach(x => x.classList.toggle('on', x === b)); list(); });
@@ -605,19 +616,19 @@
       ${seasonChips(gid)}
       <div class="pkList">${ps.map(m => peakRow(m)).join('')}</div>
       <div class="rc-feat"><em>小提醒：</em>點一座山看路線、出發登山。</div>`;
-    card.classList.add('on'); card.scrollTop = 0;
+    holdNotice(); card.classList.add('on'); card.scrollTop = 0;
     wxIcon($('#rcWx'), w.kind, w.time);
     $('#rcX').onclick = e => { e.stopPropagation(); hideRoute(); };
     $$('#routeCard [data-pk]').forEach(b => b.onclick = e => { e.stopPropagation(); A.pop(); showRoute(b.dataset.pk); });
   }
   function openPets(backId){
     const list = [PET_NONE].concat(SX.PETS), orig = SV.pet || null;
-    modal(`<button class="cbtn sm mBack" id="petX">← 返回</button><h3>要帶誰一起走？</h3><div class="petPick">${list.map(p => `<button class="pet${(SV.pet || '') === p.id ? ' on' : ''}" data-pet="${p.id}"${hasPet(p) ? '' : ' style="filter:grayscale(1);opacity:.55"'}>${petSvg(p.id)}${p.name}</button>`).join('')}</div>
+    modal(`<button class="cbtn sm mBack" id="petX">← 返回</button><h3>要帶誰一起走？</h3><div class="petPick">${list.map(p => `<button class="pet${(SV.pet || '') === p.id ? ' on' : ''}" data-pet="${p.id}"${hasPet(p) ? '' : ' style="filter:grayscale(1);opacity:.55"'}>${secretPet(p) ? '<span class="petQ">？</span>？' : petSvg(p.id) + p.name}</button>`).join('')}</div>
       <p class="summitBig" id="petMsg" style="margin-top:12px">${(list.find(p => p.id === (SV.pet || '')) || PET_NONE).desc}</p>
       <div class="mBtns"><button class="cbtn go" id="petOk">決定了</button></div>`);
     $$('#mCard .pet').forEach(b => b.onclick = () => {
       const p = list.find(x => x.id === b.dataset.pet); A.pop();
-      if (!hasPet(p)) { $('#petMsg').textContent = `${p.name}還沒來：${p.unlockText || '還在山裡等你'}`; return; }
+      if (!hasPet(p)) { $('#petMsg').textContent = secretPet(p) ? '？' : `${p.name}還沒來：${p.unlockText || '還在山裡等你'}`; return; }
       // 正在爬山：新寵物的圖先解開好再換（不會先閃一下程式畫的寵物）
       const apply = () => { SV.pet = p.id || null; save(); artRefresh(); $$('#mCard .pet').forEach(x => x.classList.toggle('on', x === b)); $('#petMsg').textContent = p.desc; };
       if (screen === 'climb' && p.id) SX.art.prefetch('climb', artOpts('climb', p.id), true).then(apply); else apply();
@@ -659,7 +670,7 @@
     segDoneT = 0; segEl.classList.remove('done');   // 小目標：新的一趟沒有；離開一分鐘以上回來，catchUp 會清掉重新定
     $('#routeCard').classList.remove('on'); $('#modal').classList.remove('on');
     wx = wxOverride || wxHere();
-    SC.setMountain(M); SC.setCairns(SV.cairns[id] || []);
+    SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo') }); SC.setCairns(SV.cairns[id] || []);
     try { HUD.setRoute(M.route, M.routeM); } catch(e){ console.error('hud', e); }
     if (screen === 'climb') catchUp(); else go('climb');
     SC.resize(); A.nextDay();
@@ -723,7 +734,8 @@
     const gw = SX.gearOn ? (ts ? calcWx(m.id, ts, p.dist / m.dist) : wx) : null, gfx = gw && SX.gearFx(SX.gearSave());   // 裝備系統沒開：gw 是 null，下面每一處都照舊
     if (gw && gearCamp(p, m, dt, gw, gfx, offline, dry, ts || Date.now())) return 0;
     if (p.sleep) { p.stam = Math.min(100, p.stam + NAP * dt); p.temp = Math.min(100, p.temp + 2 * dt); if (p.stam >= 60 && p.temp >= 50) p.sleep = false; return 0; }
-    if (p.rest) { p.stam = Math.min(100, p.stam + REST * dt * (gfx ? 1 + gfx.restUp : 1)); p.temp = Math.min(100, p.temp + 4 * dt); if (offline && p.stam >= 100 && p.temp >= 95) p.rest = false; return 0; }
+    if (!p.rest && p.fire) p.fire = false;   // 小營火只到這次休息結束
+    if (p.rest) { p.stam = Math.min(100, p.stam + REST * dt * (gfx ? 1 + gfx.restUp : 1) * (p.fire ? SX.TWIG.fireRest : 1)); p.temp = Math.min(100, p.temp + 4 * dt); if (offline && p.stam >= 100 && p.temp >= 95) p.rest = false; return 0; }
     const dev = devX();
     if (gw) SX.gearWx = gw; let v = baseSpeed(m) * dev; if (gw) SX.gearWx = wx; if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (pace != null) v *= pace;
     const lim = offline ? Math.max(p.dist, m.dist - 2) : m.dist;
@@ -776,11 +788,13 @@
     const before = p.dist, total = sec;
     let naps = 0, rests = 0; p.glog = null;
     while (sec > 0 && p.dist < m.dist - 2) { const dt = Math.min(5, sec), z = p.sleep, r = p.rest; sec -= dt; simulate(p, m, dt, false, true, false, null, now - sec * 1000); if (!z && p.sleep) naps++; if (!r && p.rest) rests++; }
+    if (p.dist >= m.dist - 2) p.frontAt = now - sec * 1000;   // 你不在的時候走到山頂前的時間（親眼登頂要在 SX.TOPVIEW.WAIT_H 小時內回來）
     if (total >= 60) {
       SV.stats.away = Math.max(SV.stats.away || 0, total / 60);
       const gained = p.dist - before, sg = segsAway(p, m, before);   // 離開時自己走到的小目標
       if (gained > 1 && total >= AWAY_DIARY) {
         noteAway(p, m, before, total, now, naps, rests, sg);   // 寫進離開時的日記，回到這座山的登山畫面就會打開
+        p.away.zk = (p.away.zk || []).concat(zkAway(p, m, before, p.dist, now - total * 1000, now), zkPass(m, before, p.dist, true));   // 圖鑑：路上看到的普通動物植物昆蟲、走過的步道和地標
         if (!(screen === 'climb' && M === m)) notice(`你不在的時候，自己走了 ${Math.round(gained).toLocaleString('en-US')} 公尺，回山上看看日記吧`, 3200);
       } else if (gained > 1) notice((p.dist >= m.dist - 2.5 ? '你不在的時候，已經走到山頂前了' : `你不在的時候，自己走了 ${Math.round(gained)} 公尺`) + (sg.names.length ? `，到了「${sg.names[sg.names.length - 1]}」` : ''), 3200);   // 字在這裡就決定好（不要等到跳出來時才看進度）
       checkQuests();
@@ -813,7 +827,7 @@
       for (let i = 0; i < n; i++) {
         const ts = a.t0 + Math.random() * (a.t1 - a.t0), f = (a.from + Math.random() * (a.to - a.from)) / m.dist;
         const e = pickEncounterAt(m.id, f, calcWx(m.id, ts, f), a.enc, new Date(ts), true);   // 季節、時段、天氣照「當時」和那時走到的位置算
-        if (e) { a.enc.push(e.id); noteEncounterSeen(e.id); }
+        if (e) { a.enc.push(e.id); noteEncounterSeen(e.id); st.encN = (st.encN || 0) + 1; }   // st：這座山的進度（composeAway 裡沒有 p）
       }
     }
     a.marks.filter(k => !a.shot.includes(k)).slice(-AWAY_SHOTS).forEach(k => { const n = SV.photos.length; takePhoto(k, true); a.shot.push(k); if (SV.photos.length > n) a.pics = (a.pics || 0) + 1; });
@@ -842,9 +856,11 @@
     (a.enc || []).forEach(id => { const e = SX.ENCOUNTERS.find(x => x.id === id); if (e) L.push([ 'face_happy', `路上的小插曲：${firstSentence(e.text)}。` ]); });
     const sn = (a.segs || []).length, si = a.segItems || [];
     if (sn) L.push([ 'summit_marker', `完成 ${sn} 個小目標：${a.segs.slice(-3).join('、')}${sn > 3 ? ' 等' : ''}${si.length ? `，順手撿到「${si.join('」「')}」` : ''}。` ]);
+    const zs = (a.zk || []).map(id => SX.ZK[id]).filter(Boolean);
+    if (zs.length) L.push([ 'zk_' + zs[0].id.replace(/^[tm]_/, ''), `路上看到${zs.slice(0, 4).map(z => z.name).join('、')}，記進圖鑑。` ]);   // 圖鑑：普通的動物植物昆蟲、走過的步道和地標
     if (summit) L.push([ 'emo_cheer', '已經走到山頂前，就等你一起登頂！' ]);
     // 不超過 6 行，手機一頁看得完：先省便條那一行，再省第二個小插曲，再省小目標（登頂那行一定留著）
-    for (const id of ['note_post', 'face_happy', 'summit_marker']) { const i = L.map(x => x[0]).lastIndexOf(id); if (L.length > 6 && i >= 0) L.splice(i, 1); }
+    for (const id of ['note_post', 'face_happy', zs.length ? 'zk_' + zs[0].id.replace(/^[tm]_/, '') : '', 'summit_marker']) { const i = L.map(x => x[0]).lastIndexOf(id); if (L.length > 6 && i >= 0) L.splice(i, 1); }
     return L;
   }
   let awayShown = null;   // 打開日記那一刻的內容（v 版本、走到哪、多久），收起時拿來判斷有沒有又併進新的一段
@@ -981,6 +997,7 @@
     if (!st || !M || arrived) return;
     if (o.type === 'bench' || o.type === 'view') return goRest(o);
     if (o.type === 'treasure') return pickTreasure(o, cx, cy);
+    if (o.type === 'twig') return pickTwig(o, cx, cy);
     openNote(o);
   }
 
@@ -994,10 +1011,11 @@
   }
   const restTitle = () => st.restType === 'view' ? '觀景台到了，慢慢看' : st.restType === 'trail' ? '在路邊坐下來，喝口水' : '坐下來喝口熱茶';
   function onRest(){
-    if (st.restType !== 'trail') { SV.stats.rests++; daily('rest'); }   // 路邊主動休息不算「長椅常客」和每日任務（不然一直按休息就能刷）
+    if (st.restType !== 'trail') { SV.stats.rests++; daily('rest'); }
+    if (st.restType === 'view') zkAuto('m_view');   // 路邊主動休息不算「長椅常客」和每日任務（不然一直按休息就能刷）
     A.chime();
     const duo = SX.social && SX.social.affNear(M, 'chat');   // 好感 Lv6：好友就在旁邊，一起坐下來聊天
-    say(duo ? pick(SX.LINES.duo).replace('{n}', duo.name) : st.restType === 'view' ? '哇，風景好漂亮' : st.restType === 'trail' ? '在路邊坐一下' : '呼～喝口熱茶');
+    say(ribbonHere() ? '長椅上綁著一條紅色小緞帶…旁邊有一圈小石頭，像是可以生火' : duo ? pick(SX.LINES.duo).replace('{n}', duo.name) : st.restType === 'view' ? '哇，風景好漂亮' : st.restType === 'trail' ? '在路邊坐一下' : '呼～喝口熱茶');
     $('#rsTitle').textContent = restTitle(); restHint();
     $('#restSheet').classList.add('on');
     save(); checkQuests();
@@ -1012,6 +1030,7 @@
   // 主動休息：在路邊坐下來（不用走到長椅），一樣打開休息木牌、慢慢回體力和體溫，按「出發」繼續走
   $('#restBtn').onclick = () => { if (!st || st.rest || st.sleep || arrived) return; A.unlock(); A.pop(); st.stopAt = null; st.restType = 'trail'; st.rest = true; onRest(); };
   $('#rsGo').onclick = () => { if (!st) return; A.pop(); const d = $('#rsDown'); delete d.dataset.arm; d.textContent = '下山'; st.rest = false; $('#restSheet').classList.remove('on'); say('出發囉！'); };
+  $('#rsFire').onclick = () => { if (st && M) { A.pop(); lightFire(); } };
   $('#rsPhoto').onclick = () => { if (st && M) takePhoto(st.dist, false, st.restType === 'view' ? '觀景台' : '休息時光'); };
   $('#rsStone').onclick = () => { if (st && M) { A.pop(); stoneGame(); } };
   $('#rsUp').onclick = e => { if (st && M) { A.pop(); if (SX.social && SX.social.photoPause) photoPause(); else pickUpload(M.id, st.dist, e.currentTarget, true); } };
@@ -1039,7 +1058,7 @@
     if (n && n.type === 'treasure' && st.got['t' + Math.round(n.m)]) n = null;
     if (LAB && n && n.type === 'view' && labView !== n.m) { labView = n.m; labAuto = true; goRest(n); n = null; }
     if (!n) { if (tagO) { tagO = null; tag.style.display = 'none'; } return; }
-    if (!tagO || tagO.m !== n.m) { tag.textContent = n.type === 'bench' ? '坐一下' : n.type === 'view' ? '看風景' : '有東西！'; tag.style.display = 'block'; }
+    if (!tagO || tagO.m !== n.m) { tag.textContent = n.type === 'bench' ? '坐一下' : n.type === 'view' ? '看風景' : n.type === 'twig' ? '撿樹枝' : '有東西！'; tag.style.display = 'block'; }
     const x = Math.round(n.x), y = Math.round(n.y - 6);   // 位置沒變就不寫（每格寫樣式會讓瀏覽器重排版面）
     if (!tagO || tag._x !== x || tag._y !== y) { tag._x = x; tag._y = y; tag.style.left = x + 'px'; tag.style.top = y + 'px'; }
     tagO = n;
@@ -1261,6 +1280,19 @@
     if (mt && tr.name.includes('紀念章')) SV.stats.magpie[mt] = 1;
     save();
   }
+  // 重複的寶物（data.js SX.TRADE）：一定留一件。多的可以換山幣，或湊 SWAP 件換一件還沒有的同稀有度寶物（季節限定的不換）
+  const swapPool = tr => SX.TREASURES.filter(x => x.rarity === tr.rarity && !x.season && !(SV.bag[x.id] > 0));
+  function tradeHtml(tr){
+    const n = SV.bag[tr.id] || 0; if (n < 2) return '';
+    const sell = SX.gearOn && SX.TRADE.SELL[tr.rarity] ? '<small>到背包「收集品」換山幣</small>' : '';   // 換山幣統一在背包「收集品」頁（價錢只寫在那裡）
+    const swap = n - 1 >= SX.TRADE.SWAP && swapPool(tr).length ? `<button class="cbtn sm go" id="tdSwap">${SX.TRADE.SWAP} 件換 1 件新的${tr.rarity}寶物</button>` : '';
+    return `<div class="tdRow"><small>多出來的 ${n - 1} 件可以</small>${sell}${swap}${swap || n - 1 >= SX.TRADE.SWAP ? '' : `<small>湊到多 ${SX.TRADE.SWAP} 件可以換一件新的</small>`}</div>`;
+  }
+  function tradeBind(tr, again, bagScroll){
+    const w = $('#tdSwap');
+    if (w) w.onclick = () => { const L = swapPool(tr); if (!(SV.bag[tr.id] - 1 >= SX.TRADE.SWAP) || !L.length) return;
+      SV.bag[tr.id] -= SX.TRADE.SWAP; const nt = L[Math.floor(Math.random() * L.length)]; putInBag(nt, null); checkBadges(); showTreasure(nt, { label:'收進背包', after:null }); const b = $('#trOk'); if (b) b.onclick = () => { A.pop(); closeModal(); checkQuests(); openBag(bagScroll); }; };
+  }
   // 寶物卡（寶物已經在背包裡了，這裡只負責給玩家看）
   function showTreasure(tr, after){
     A.sparkle(); if (tr.rarity === '傳說') A.chime();
@@ -1291,11 +1323,11 @@
   }
   const pickEncounter = () => pickEncounterAt(M.id, st.dist / M.dist, wx, [lastEnc]);
   // 依山、走到幾成、天氣時段挑一個奇遇（skip：這次不要重複的；date：哪一天，不給就是今天）
-  // away：關著遊戲時自己走的路上補抽。稀有奇遇（rare）只在玩家開著遊戲時才會遇到，關著遊戲不會抽到
+  // away：關著遊戲時自己走的路上補抽。稀有奇遇（rare）只有 AWAY_RARE_P 的機率會一起抽（開著遊戲比較容易遇到）
   function pickEncounterAt(mid, f, wx, skip, date, away){
-    const k = WXD[wx.kind];
+    const k = WXD[wx.kind], noRare = away && Math.random() >= AWAY_RARE_P;
     const pool = SX.ENCOUNTERS.filter(e => { const w = e.where || {}, ws = e.wx || w.wx, ts = e.time || w.time;
-      return !skip.includes(e.id) && !(away && e.rare) && (!e.season || seasonOk(e.season, mid, wx, date)) && (!w.mountains || w.mountains.includes(SX.groupOf(mid))) && (!w.peaks || w.peaks.includes(mid)) && (w.minFrac == null || f >= w.minFrac) && (w.maxFrac == null || f <= w.maxFrac)
+      return !skip.includes(e.id) && !(noRare && e.rare) && (!e.season || seasonOk(e.season, mid, wx, date)) && (!w.mountains || w.mountains.includes(SX.groupOf(mid))) && (!w.peaks || w.peaks.includes(mid)) && (w.minFrac == null || f >= w.minFrac) && (w.maxFrac == null || f <= w.maxFrac)
         && (!ws || ws.includes(k) || ws.includes(wx.kind)) && (!ts || ts.includes(wx.time)); });
     if (!pool.length) return null;
     const wt = e => encWeight(e) * (e.wxPref && e.wxPref.includes(wx.kind) ? WXPREF_X : 1);   // wxPref：在這種天氣比較容易遇到
@@ -1579,28 +1611,69 @@
     const areas = ms ? [...new Set(ms.map(id => (SX.M[id] || {}).area).filter(Boolean))] : [];
     return `？ ${x.rarity === '傳說' ? '傳說中的寶物' : '稀有的寶物'}・${s ? `季節限定：${s.name}` : areas.length ? `聽說在${areas.slice(0, 2).join('、')}一帶的山上` : '聽說藏在某座山上'}`;
   }
+  let bagTab = 'tr';   // 背包分頁：tr 寶物、col 收集品
   function openBag(back, from){   // back：從寶物放大卡回來時，捲回原本的位置；from：{ id, rect } 大卡片的位置，圖飛回格子
     const have = SX.TREASURES.filter(x => SV.bag[x.id] > 0).length;
-    modal(`<button class="cbtn sm mBack" id="bagOk">← 返回</button><h3>背包</h3>${SX.gearOn ? `<div class="mBtns" style="margin:0 0 10px"><button class="cbtn sm" id="bagGear">裝備・${SX.COIN.NAME} ${Math.floor(SV.coin || 0).toLocaleString('en-US')}</button></div>` : ''}
+    const head = `<button class="cbtn sm mBack" id="bagOk">← 返回</button><h3>背包</h3>${SX.gearOn ? `<div class="mBtns" style="margin:0 0 10px"><button class="cbtn sm" id="bagGear">裝備・${SX.COIN.NAME} ${Math.floor(SV.coin || 0).toLocaleString('en-US')}</button></div>` : ''}
+      <div class="bagTabs"><button class="cbtn sm${bagTab === 'tr' ? ' go' : ''}" data-btab="tr">寶物</button><button class="cbtn sm${bagTab === 'col' ? ' go' : ''}" data-btab="col">收集品</button></div>`;
+    if (bagTab === 'col') return openCollect(head, back);
+    modal(head + `
       ${SV.titles.length ? `<div class="grp" style="margin-top:0">稱號（點一個掛在身上）</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${SV.titles.map(x => `<button class="chip" data-title="${x}"${SV.title === x ? ' style="background:#ffe08a"' : ''}>${x}</button>`).join('')}</div>` : ''}
       <div class="grp" style="margin-top:0">寶物 ${have} / ${SX.TREASURES.length}</div>
       <div class="bag">${SX.TREASURES.map(x => SV.bag[x.id] > 0 ? `<button class="slot${x.rarity !== '普通' ? ' rare' : ''} ${RAR_CLS[x.rarity] || ''}" data-tr="${x.id}" style="${RAR_BG[x.rarity] || ''}">${trSvg(x)}${SV.bag[x.id] > 1 ? `<b>×${SV.bag[x.id]}</b>` : ''}</button>`
         : `<button class="slot empty" data-hint="${x.id}" aria-label="還沒找到的寶物">${x.rarity === '普通' ? `<span class="sil">${trSvg(x)}</span>` : '<i>？</i>'}</button>`).join('')}</div>
       <p class="summitBig" id="bagInfo" style="margin-top:10px;min-height:52px">${have ? '點寶物看故事；點淡淡的影子，看哪裡找得到。' : '步道上閃閃發亮的地方，點一下看看。'}</p>
-      <div class="grp">隱藏任務 ${Object.keys(SV.quests).length} / ${SX.QUESTS.length}</div>
-      <ul class="quest">${SX.QUESTS.map(q => SV.quests[q.id] ? `<li class="done"><span>${q.name}<small>${q.desc}</small></span></li>` : `<li class="hid"><span>？？？<small>${q.hint}</small></span></li>`).join('')}</ul>`);
+      <div class="grp">隱藏任務 ${Object.keys(SV.quests).length + (rgHave() ? 1 : 0)} / ${SX.QUESTS.length + 1}</div>
+      <ul class="quest">${SX.QUESTS.map(q => SV.quests[q.id] ? `<li class="done"><span>${q.name}<small>${q.desc}</small></span></li>` : `<li class="hid"><span>？？？<small>${q.hint}</small></span></li>`).join('')}${rgHave() ? '<li class="done"><span>紅衣小女孩<small>霧裡的小女孩，現在跟著你走</small></span></li>' : '<li class="hid"><span>？？？<small>？</small></span></li>'}</ul>`);   // 最後一格是超級隱藏任務（紅衣小女孩）：不給提示
     $$('#mCard [data-tr]').forEach(b => b.onclick = () => { A.pop(); treasureCard(b.dataset.tr, $('#mCard').scrollTop, b.getBoundingClientRect()); });
     $$('#mCard [data-hint]').forEach(b => b.onclick = () => {
       A.pop(); $$('#mCard .slot.pick').forEach(k => k.classList.remove('pick')); b.classList.add('pick');
       toast(bagHint(SX.TREASURES.find(x => x.id === b.dataset.hint)), 3000);   // 提示框浮在最上面，格子在背包下面也看得到
     });
     $$('#mCard [data-title]').forEach(b => b.onclick = () => { A.pop(); SV.title = b.dataset.title; save(); $$('#mCard [data-title]').forEach(k => { k.style.background = k === b ? '#ffe08a' : ''; }); });
-    $('#bagOk').onclick = () => { A.pop(); closeModal(); };
+    bagHead();
     if ($('#bagGear')) $('#bagGear').onclick = () => { A.pop(); gearFrom = null; openGear(); };
     if (typeof back === 'number') $('#mCard').scrollTop = back;
     else MO.stagger($('#mCard'), '.bag .slot');
     if (from) MO.flip($(`#mCard [data-tr="${from.id}"]`), from.rect, { lift:true });
   }
+
+  function bagHead(){
+    $('#bagOk').onclick = () => { A.pop(); closeModal(); };
+    if ($('#bagGear')) $('#bagGear').onclick = () => { A.pop(); gearFrom = null; openGear(); };
+    $$('#mCard [data-btab]').forEach(b => b.onclick = () => { if (bagTab === b.dataset.btab) return; A.pop(); bagTab = b.dataset.btab; openBag(); });
+  }
+  // 收集品：路上撿的樹枝、紅檜香枝、多出來的寶物、圖鑑重複看到的。價錢都在 data.js SX.TRADE；不在山上、或走到山屋才能賣
+  function sellWhere(){ const tr = onTrail(); return !tr ? { ok:true } : (() => { const h = SX.hutAt(SX.M[tr], P(tr).dist); return h ? { ok:true, hut:h.name } : { ok:false }; })(); }
+  function openCollect(head, back){
+    const T = SX.TRADE, W = sellWhere(), N = SX.COIN.NAME, canSell = SX.gearOn && W.ok;
+    const btn = (k, price) => SX.gearOn ? `<button class="cbtn sm${canSell ? ' go' : ''}" data-sell="${k}"${canSell ? '' : ' disabled'}>賣 1 個 +${price}</button>` : '';
+    const row = (ico, name, sub, k, price) => `<div class="colRow"><span class="colI">${ico}</span><span class="colT">${name}<small>${sub}</small></span>${price ? btn(k, price) : ''}</div>`;
+    const items = SX.COLLECT.filter(c => SV.items[c.id] > 0).map(c => row(colIco(c.id), `${c.name} ×${SV.items[c.id]}`, c.desc, 'i:' + c.id, T.ITEM[c.id]));
+    const trs = SX.TREASURES.filter(x => SV.bag[x.id] > 1).map(x => row(trSvg(x), `${x.name} 多 ${SV.bag[x.id] - 1} 件`, T.SELL[x.rarity] ? `${x.rarity}・留一件在背包` : `${x.rarity}・不能賣，可以在寶物卡上換新的`, 't:' + x.id, T.SELL[x.rarity]));
+    const zks = SX.ZUKAN.LIST.filter(z => zkSpecies(z) && zkSpare(z) > 0).map(z => row(zkIco(z), `${z.name} 多 ${zkSpare(z)} 次`, `圖鑑・${z.rar}・看過 ${SV.zk[z.id].n} 次`, 'z:' + z.id, T.ZUKAN[z.rar]));
+    const none = !items.length && !trs.length && !zks.length;
+    const tip = !SX.gearOn ? '' : W.ok ? (W.hut ? `在${W.hut}，可以賣。` : '在山下，隨時可以賣。') : '正在山上：走到山屋才能賣。';
+    modal(head + `<p class="summitBig" style="margin:0 0 10px">${none ? '路上撿到的樹枝、多出來的寶物、圖鑑重複看到的，都會放在這裡。' : tip}</p>
+      ${items.length ? `<div class="grp" style="margin-top:0">路上撿的</div><div class="colList">${items.join('')}</div>` : ''}
+      ${trs.length ? `<div class="grp">多出來的寶物</div><div class="colList">${trs.join('')}</div>` : ''}
+      ${zks.length ? `<div class="grp">圖鑑重複看到的</div><div class="colList">${zks.join('')}</div>` : ''}`);
+    bagHead();
+    $$('#mCard [data-sell]').forEach(b => b.onclick = () => {
+      if (!sellWhere().ok) return; const [kind, id] = b.dataset.sell.split(':'); let price = 0;
+      if (kind === 'i' && SV.items[id] > 0) { SV.items[id]--; price = T.ITEM[id]; }
+      else if (kind === 't') { const x = SX.TREASURES.find(t => t.id === id); if (x && SV.bag[id] > 1 && T.SELL[x.rarity]) { SV.bag[id]--; price = T.SELL[x.rarity]; } }
+      else if (kind === 'z') { const z = SX.ZK[id]; if (z && zkSpare(z) > 0) { SV.zk[id].sold = (SV.zk[id].sold || 0) + 1; price = T.ZUKAN[z.rar]; } }
+      if (!price) return;
+      A.pop(); SV.coin = (SV.coin || 0) + price; save(); toast(`換到 ${price} ${N}`); openBag($('#mCard').scrollTop);
+    });
+    if (typeof back === 'number') $('#mCard').scrollTop = back; else MO.stagger($('#mCard'), '.colRow');
+  }
+  const zkSpare = z => { const o = SV.zk[z.id]; return o ? o.n - 1 - (o.sold || 0) : 0; };   // 圖鑑：重複看到、還沒賣掉的次數（第一次那張一定留著）
+  // 收集品小圖：美術圖 item_<代號> 到了就用，還沒到先畫
+  const colIco = id => SX.art.img('item_' + id, id === 'cedar'
+    ? `<svg viewBox="0 0 60 60"><path d="M10 40L50 22" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M10 40L50 22" stroke="#9a4a32" stroke-width="3.5" stroke-linecap="round"/><path d="M36 28q4-12 14-14q-2 10-14 14zM28 32q-2-12 6-18q2 10-6 18z" fill="#6aa86a" stroke="${INK}" stroke-width="1.8"/></svg>`
+    : `<svg viewBox="0 0 60 60"><path d="M8 40L52 24M26 34l4-12M40 29l6 6" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M8 40L52 24M26 34l4-12M40 29l6 6" stroke="#8a5d3a" stroke-width="3.5" stroke-linecap="round"/></svg>`);
 
   // ───────── 裝備（試作：背包裡的「裝備」）─────────
   // 買、換上、修理、賣回。換裝、買、賣隨時都可以（2026-11-27 主人說換裝要打開）；修理也隨時可以，走到山屋修理打八折（2026-12-03 主人決定）；價錢都問 data.js
@@ -1722,6 +1795,7 @@
         <p class="tzTags"><span class="chip" style="background:${RAR_COL[tr.rarity] || '#fff'}">${tr.rarity}</span><span class="chip">× ${SV.bag[tr.id]}</span>${tr.season ? `<span class="chip" style="background:#ffd9e4">季節限定・${SX.SEASON[tr.season].name}</span>` : ''}${many ? `<small>${i + 1} / ${owned.length}</small>` : ''}</p>
         <p class="tzDesc">${tr.desc}</p>
         ${log && log.first ? `<p class="tzFirst">第一次拿到：${log.first}${mt ? `・${mt.name}` : ''}</p>` : ''}
+        ${tradeHtml(tr)}
         <div class="mBtns tzBtns">${many ? '<button class="cbtn tzArr" id="tzPrev" aria-label="上一件">‹</button>' : ''}${many ? '<button class="cbtn tzArr" id="tzNext" aria-label="下一件">›</button>' : ''}</div>`);
       const wrap = $('#tzWrap'), stage = $('#tzStage');
       const step = d => { A.pop(); i = (i + d + owned.length) % owned.length; show(d); };
@@ -1745,6 +1819,7 @@
       wrap.onpointerleave = () => { if (!p0) untilt(); };
       if (many) { $('#tzPrev').onclick = () => step(-1); $('#tzNext').onclick = () => step(1); }
       $('#tzBack').onclick = () => { A.pop(); const f = $('#mCard .tzFrame'); openBag(bagScroll, { id:owned[i].id, rect:f && f.getBoundingClientRect() }); };
+      tradeBind(owned[i], () => treasureCard(owned[i].id, bagScroll), bagScroll);
     };
     show(0);
     if (fromRect) { MO.flip($('#mCard .tzFrame'), fromRect); MO.fadeIn($$('#mCard h3, #mCard .tzTags, #mCard .tzDesc, #mCard .tzFirst, #mCard .tzBtns')); }
@@ -1918,8 +1993,10 @@
     const fit0 = SX.fitness(SV), day = SX.twDay();
     if (SV.done[M.id] > 0 && SX.fitCanCount(SV, M.id, day)) { SV.fitRep[M.id] = (SV.fitRep[M.id] || 0) + 1; SV.fitDay[M.id] = day; }
     SV.done[M.id] = (SV.done[M.id] || 0) + 1;
+    if (!SV.zk.m_summit) zkNote('m_summit', true);   // 圖鑑：第一次登頂記下「三角點」（登頂畫面已經很熱鬧，不另外跳通知）
     const fit1 = SX.fitness(SV), fitUp = fit1 - fit0 > 1e-9 ? `體能 +${(fit1 - fit0).toFixed(3)}（${fit1.toFixed(3)}）` : '';
     SV.stamps[M.id] = SV.stamps[M.id] || today();
+    qsMark(M.id, Date.now());
     const S = SV.stats; if (wx.time === 'night') S.night++; if (wx.kind === 'rain') S.rain++; if (!st.fast) S.nofast++;
     if (SX.social && SX.social.party && SX.social.party.mountain === M.id) S.withFriends = (S.withFriends || 0) + 1;
     const amates = SX.social ? SX.social.affMates(M.id) : [];   // 同隊的好友（含好感等級）
@@ -1934,8 +2011,14 @@
     const tq = st.team ? followDone(st.team) : null;   // 好友跟隨：這一趟登頂了，分到全隊寶物裡我的那幾件、告訴伺服器
     st.seg = null;   // 小目標是山頂時，登頂卡片就是它的獎勵
     save(); A.yay();
-    const m = M;
+    const seen = !(st.frontAt && Date.now() - st.frontAt > SX.TOPVIEW.WAIT_H * 3600e3), seenNew = seen && !SV.seenTop[M.id];   // 親眼登頂：一路在線走上來，或登山客在山頂前等你的時間內回來
+    if (seenNew) SV.seenTop[M.id] = today();
+    const m = M, rec = topRecord(m, st, wx);
     setTimeout(() => {
+      if (M !== m) return;
+      if (seen && SX.art.has('summit_' + m.id)) topView(m, card); else card();
+    }, 1400);
+    function card(){
       if (M !== m) return;
       const img = SC.snapshot();
       if (img) { SV.photos.push({ id:M.id, m:M.dist, alt:M.alt, img, cap:`${M.name}・登頂`, wx:wxText(wx) || '晴', date:today() }); imgDirty = true; save(); }
@@ -1949,6 +2032,7 @@
       const nx = recommendNext(), nxt = nx && nx.id !== M.id ? nx : null;   // 登頂後推薦下一座
       modal(`${SX.art.img(groupArt('summit_', M.id), '', 'artImg summitArt')}<h3>抵達終點！</h3>
         <div class="summitBig"><b>${M.name} ${M.alt.toLocaleString('en-US')} m</b>${M.end}</div>
+        ${rec}
         ${img ? `<div class="pol"${photoAttrs(SV.photos[SV.photos.length - (duoImg ? 2 : 1)])}><img src="${img}"><p>${M.name}・登頂紀念</p></div>` : ''}
         ${duoImg ? `<div class="pol"${photoAttrs(SV.photos[SV.photos.length - 1])}><img src="${duoImg}"><p>和${escH(duoF.name)}的合照</p></div>` : ''}
         ${carved.length ? `<p class="summitBig carved">山頂的石頭上刻著：${escH(me)} ＆ ${carved.map(escH).join(' ＆ ')}</p>` : ''}
@@ -1957,6 +2041,7 @@
         ${wall.length ? `<h3>山友照片牆・山頂</h3>${wallHtml(wall)}` : ''}
         ${tq && tq.items.length ? `<p class="summitBig">隊伍的寶物袋分到 ${tq.items.length} 件：${tq.items.map(x => `「${x.name}」`).join('')}</p>` : ''}
         <p class="summitBig">集印帳蓋上新的章了！</p>
+        <p class="summitBig">${seenNew ? '你親眼看著登頂，這枚章多了一圈「親眼登頂」的金框。' : seen ? '' : `等了你 ${SX.TOPVIEW.WAIT_H} 個小時，登山客先自己登頂了。章照樣蓋上，下次早點回來一起看山頂。`}</p>
         ${coinGot ? `<p class="summitBig">${SX.art.img('icon_coin', '')}${SX.COIN.NAME} +${coinGot}</p>` : ''}
         ${fitUp ? `<p class="summitBig fitUp">${fitUp}</p>` : ''}
         ${tq ? '<p class="summitBig">先在山頂等隊友，全員登頂後隊長會選下一座山。</p>' : nxt ? `<p class="summitBig">下一座推薦：${nxt.name}（難度 ${'★'.repeat(nxt.diff)}）</p>` : ''}
@@ -1970,7 +2055,42 @@
       // 留在山頂：收起卡片、留在登山畫面看風景（這趟一樣算完成；想走了用底部「地圖」）
       if ($('#aStay')) $('#aStay').onclick = () => { A.pop(); closeModal(); if (SV.cur === m.id) SV.cur = null; save(); unpark(); };
       checkQuests();
-    }, 1400);
+    }
+  }
+  // 登頂紀錄卡：這趟花多久、爬升、天氣、遇到幾次奇遇、這座山的一句話（舊存檔沒有出發時間就不寫花多久）
+  function topRecord(m, p, w){
+    const min = p.t0 ? Math.max(1, Math.round((Date.now() - p.t0) / 60000)) : 0, d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), mm = min % 60;
+    const dur = min ? (d ? d + ' 天 ' : '') + (h ? h + ' 小時 ' : '') + (d ? '' : mm + ' 分') : '';
+    const rows = [dur && ['花了', dur.trim()], ['爬升', Math.round(m.alt - altAt(m, 0)).toLocaleString('en-US') + ' 公尺'], ['天氣', wxText(w)], ['奇遇', (p.encN || 0) + ' 次']].filter(Boolean);
+    const line = SX.TOPLINE[m.id];
+    return `<div class="topRec"><h4>登頂紀錄</h4><dl>${rows.map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl>${line ? `<p>${line}</p>` : ''}</div>`;
+  }
+  // 山頂時刻：登頂後先換成第一人稱看出去（登頂插圖放大成整個畫面）。不動手時鏡頭自己慢慢左右看；手指拖就是轉頭；可以拍一張；看夠了再出登頂卡片
+  function topView(m, done){
+    const u = SX.art.url('summit_' + m.id); if (!u) { done(); return; }
+    paused = true;
+    const el = document.createElement('div'); el.id = 'topView'; el.className = 'tv-' + wx.time + ' tv-' + wx.kind;
+    el.innerHTML = `<img alt="" draggable="false" src="${u}"><i></i><p><b>${m.name}</b>${m.alt.toLocaleString('en-US')} m</p><div><button class="cbtn" id="tvShot">拍一張</button><button class="cbtn go" id="tvDone">看夠了</button></div>`;
+    $('#app').appendChild(el);
+    const im = el.querySelector('img'); let f = 0.5, drag = null, shots = 0;
+    const span = () => Math.max(0, im.offsetWidth - el.clientWidth);
+    const place = () => { im.style.transform = `translateX(${-f * span()}px)`; };
+    let stop = MO.drift(SX.TOPVIEW.PAN_SEC, v => { f = v; place(); });
+    im.onload = place; MO.veil(el, true);
+    el.onpointerdown = e => { if (e.target.closest('button')) return; stop(); drag = { x:e.clientX, f }; el.setPointerCapture(e.pointerId); };
+    el.onpointermove = e => { if (drag && span()) { f = clamp(drag.f - (e.clientX - drag.x) / span(), 0, 1); place(); } };
+    el.onpointerup = el.onpointercancel = () => { drag = null; };
+    el.querySelector('#tvShot').onclick = () => {
+      // 拍下現在看到的這一塊（比例跟拍立得相框一樣）
+      const ih = im.naturalHeight, iw = im.naturalWidth, k = ih / im.offsetHeight, cw0 = Math.min(iw, ih * SC.PHOTO_AR), cx = clamp((f * span() + el.clientWidth / 2) * k, cw0 / 2, iw - cw0 / 2);
+      const c = document.createElement('canvas'); c.width = 600; c.height = Math.round(600 / SC.PHOTO_AR);
+      c.getContext('2d').drawImage(im, cx - cw0 / 2, (ih - cw0 / SC.PHOTO_AR) / 2, cw0, cw0 / SC.PHOTO_AR, 0, 0, c.width, c.height);
+      let img = ''; try { img = c.toDataURL('image/jpeg', 0.85); } catch(e){ console.error('topView', e); }
+      if (!img) return;
+      SV.photos.push({ id:m.id, m:m.dist, alt:m.alt, img, cap:`${m.name}・山頂看出去`, wx:wxText(wx) || '晴', date:today() }); if (SV.photos.length > 60) SV.photos.shift(); imgDirty = true; save();
+      A.pop(); MO.flash(el); toast(++shots > 1 ? '又拍了一張，收進相簿了' : '拍好了，收進相簿了');
+    };
+    el.querySelector('#tvDone').onclick = () => { stop(); MO.veil(el, false).then(() => { el.remove(); done(); }); };
   }
 
   // ───────── 好友跟隨（隊伍）─────────
@@ -2032,6 +2152,7 @@
     if (SV.done[m.id] > 0 && SX.fitCanCount(SV, m.id, day)) { SV.fitRep[m.id] = (SV.fitRep[m.id] || 0) + 1; SV.fitDay[m.id] = day; }
     SV.done[m.id] = (SV.done[m.id] || 0) + 1;
     const fresh = !SV.stamps[m.id]; SV.stamps[m.id] = SV.stamps[m.id] || date;
+    qsMark(m.id, when);
     SV.stats.withFriends = (SV.stats.withFriends || 0) + 1;
     const stamp = SX.TREASURES.find(x => x.id === SUMMIT_STAMP); if (stamp) putInBag(stamp, m.id);
     const gift = giftTreasure('summit', m.id), items = (gift ? [gift] : []).concat(teamShare(F.trips[tr.key]));
@@ -2121,6 +2242,166 @@
     segTick();
   }
 
+  // ───────── 路上的小東西：撿樹枝、小營火、紅衣小女孩、圖鑑（2026-12-16 主人核准；數字都在 data.js SX.TWIG、SX.REDGIRL、SX.ZUKAN）─────────
+  const rndIn = (r, R) => r[0] + R() * (r[1] - r[0]);
+  // 樹枝的位置：每座山每天一組（同一天再爬同一座山位置一樣，撿過的這趟不會再出現）
+  let twigKey = '', twigList = [];
+  function twigSpots(){
+    const k = M.id + dayKey(); if (k === twigKey) return twigList;
+    const R = C.rng(C.hash('twig' + k)), T = SX.TWIG, L = [];
+    for (let m = rndIn(T.first, R); m < M.dist - 30; m += rndIn(T.gap, R)) L.push({ m:Math.round(m), side:R() < 0.5 ? -1 : 1 });
+    twigKey = k; return (twigList = L);
+  }
+  const twigToday = () => SV.twigDay.d === dayKey() ? SV.twigDay.n : 0;
+  function pickTwig(o, cx, cy){
+    const k = 'w' + Math.round(o.m);
+    if (st.got[k]) return;
+    if (twigToday() >= SX.TWIG.day) return toast(`今天撿夠 ${SX.TWIG.day} 根了，明天再來`);
+    st.got[k] = 1; SV.twigDay = { d:dayKey(), n:twigToday() + 1 };
+    const cedar = Math.random() < SX.TWIG.cedarP, id = cedar ? 'cedar' : 'twig';
+    SV.items[id] = (SV.items[id] || 0) + 1;
+    const r = cv.getBoundingClientRect(); SC.burst(cx - r.left, cy - r.top, 'star', cedar ? 12 : 6); if (cedar) { A.sparkle(); MO.sparks(cx, cy, 14); } else A.pop();
+    toast(cedar ? '撿到一根紅檜香枝！有淡淡的檜木香' : `撿到一根樹枝（今天 ${SV.twigDay.n} / ${SX.TWIG.day}）`, 2400);
+    save(); pathExtras();
+  }
+  // 紅衣小女孩：這座山是不是她會出現的山、現在到第幾段
+  const rgMt = () => !!M && SX.REDGIRL.mountains.includes(SX.groupOf(M.id));
+  const rgHave = () => SV.pets.includes('redgirl');
+  const rgSeen = () => SV.redgirl.days.length >= SX.REDGIRL.seeDays;
+  let rgT = 0, rgFade = 0;   // rgT：還要走幾秒才再試一次；rgFade：小女孩淡出到哪了（1 → 0）
+  function rgTick(dt, moving){
+    const G = SX.REDGIRL, g = st.rg;
+    if (g) {   // 她在前面：走近就不見（淡出），記下今天看見了
+      if (g.gone) { rgFade = Math.max(0, rgFade - dt / 0.8); if (rgFade <= 0) { st.rg = null; pathExtras(); } return; }
+      if (st.dist >= g.m - G.near) { g.gone = true; rgFade = 1; if (!SV.redgirl.days.includes(dayKey())) SV.redgirl.days.push(dayKey()); save(); say('咦？剛剛前面好像有個穿紅雨衣的小孩…', 3400); }
+      return;
+    }
+    if (rgHave() || rgSeen() || !rgMt() || !moving || st.team || st.rest || SV.redgirl.days.includes(dayKey())) return;
+    if (wx.kind !== G.kind || !G.time.includes(wx.time)) return;
+    rgT -= dt; if (rgT > 0) return; rgT = G.tryS;
+    const m = st.dist + rndIn(G.ahead, Math.random);
+    if (Math.random() < G.p && m < M.dist - 20) { st.rg = { m:Math.round(m), side:Math.random() < 0.5 ? -1 : 1 }; rgFade = 1; pathExtras(); }
+  }
+  // 交給 trail.js 畫的路上小東西（S.extras）：還沒撿的樹枝、緞帶、小女孩、營火
+  function pathExtras(){
+    if (!st || !M) return;
+    const L = [], d = st.dist;
+    if (twigToday() < SX.TWIG.day) twigSpots().forEach(o => { if (o.m > d - 8 && o.m < d + 160 && !st.got['w' + o.m]) L.push({ type:'twig', m:o.m, side:o.side }); });
+    if (rgMt() && rgSeen() && !rgHave()) SC.props(d - 10, d + 220).forEach(o => { if (o.type === 'bench') L.push({ type:'ribbon', m:o.m - 0.3, side:o.side }); });
+    if (st.rg) L.push({ type:'girl', m:st.rg.m, side:st.rg.side, a:st.rg.gone ? rgFade : 1 });
+    if (st.fire && st.rest) L.push({ type:'fire', m:Math.round(st.fireM), side:1 });
+    SC.extras(L);
+  }
+  // 休息時生小營火：一般樹枝 SX.TWIG.fire 根。在紅色小緞帶的長椅旁生火 → 紅衣小女孩跟著走
+  const ribbonHere = () => rgMt() && rgSeen() && !rgHave() && st.rest && st.restType === 'bench';
+  function fireBtn(){
+    const b = $('#rsFire'); if (!b) return;
+    const can = !!st && st.rest && !st.fire && !arrived && ((SV.items.twig || 0) >= SX.TWIG.fire || ribbonHere());
+    b.style.display = can ? '' : 'none';
+  }
+  function lightFire(){
+    if (!st || !st.rest || st.fire) return;
+    const n = SX.TWIG.fire;
+    if ((SV.items.twig || 0) < n) return say(`要 ${n} 根樹枝才生得起火，路上留意看看`, 3000);
+    SV.items.twig -= n; st.fire = true; st.fireM = st.dist + 1.8; A.chime(); pathExtras(); fireBtn();
+    if (ribbonHere()) { SV.redgirl.fire = today(); if (!SV.pets.includes('redgirl')) SV.pets.push('redgirl'); save(); setTimeout(rgMeet, 1600); return; }
+    say(wx.time === 'night' || wx.time === 'dusk' ? '小營火暖暖的，好舒服' : '生了一小堆火，坐著烤烤手', 3000); save();
+  }
+  function rgMeet(){
+    modal(`<div class="encounter rare"><div class="ec-pic">${petSvg('redgirl')}</div><h3>紅衣小女孩</h3><p>霧裡走出一個穿紅色雨衣的小女孩，在營火旁邊坐下來烤手。她看了你一眼，小聲說：「我可以跟你走一段嗎？」</p><p style="margin-top:6px;font-size:12px">她會走在你後面一點，偶爾一閃不見，又從前面冒出來。</p></div>
+      <div class="mBtns" style="margin-top:12px"><button class="cbtn" id="rgLater">之後再說</button><button class="cbtn go" id="rgGo">一起走吧</button></div>`, true);
+    A.yay(); MO.petals(MO.petalKind(M), 24);
+    $('#rgLater').onclick = () => { A.pop(); closeModal(); };
+    $('#rgGo').onclick = () => { A.pop(); closeModal(); SX.art.prefetch('climb', artOpts('climb', 'redgirl'), true).then(() => { SV.pet = 'redgirl'; save(); artRefresh(); }); };
+  }
+
+  // ───── 圖鑑 ─────
+  const ZK = SX.ZUKAN, zkSpecies = z => z.cat === 'animal' || z.cat === 'plant' || z.cat === 'bug';
+  const monOk = (r, mon) => !r || (r[0] <= r[1] ? mon >= r[0] && mon <= r[1] : mon >= r[0] || mon <= r[1]);
+  const twMonth = date => new Date(date.getTime() + 8 * 3600e3).getUTCMonth() + 1;
+  // 這個海拔、這一天、這個時段遇得到哪些（rare：要不要稀有的）
+  function zkPool(alt, date, time, rare){
+    const mon = twMonth(date);
+    return ZK.LIST.filter(z => zkSpecies(z) && (z.rar === '稀有') === rare && alt >= z.alt[0] && alt <= z.alt[1] && monOk(z.mon, mon) && (!z.time || z.time.includes(time)));
+  }
+  function zkNote(id, quiet, mt){
+    const z = SX.ZK[id]; if (!z) return false;
+    const o = SV.zk[id], first = !o;
+    SV.zk[id] = { n:(o ? o.n : 0) + 1, sold:o ? o.sold || 0 : 0, first:o ? o.first : today(), mt:o ? o.mt : mt || (M ? M.id : SV.cur) };
+    if (!quiet) { if (first) { A.sparkle(); notice(`圖鑑多了一頁：${z.name}`, 2600); } else toast(`又看到${z.name}了（第 ${SV.zk[id].n} 次）`, 2200); }
+    return first;
+  }
+  // 步道類型、地標：走過就記（只記一次）。每座山各種路段從哪裡開始（公尺），照 SX.TRAIL 和路線地標算一次
+  let zkRunKey = null, zkRuns = [];
+  function zkRunsOf(m){
+    if (zkRunKey === m.id) return zkRuns;
+    const T = SX.TRAIL, W = m.waypoints || [], at = n => { const w = W.find(x => x.name === n); return w ? w.m : null; }, L = [];
+    const add = (id, mm) => { if (mm != null && isFinite(mm)) L.push({ id, m:Math.max(0, mm) }); };
+    ZK.LIST.forEach(z => { if (z.theme && ((m.theme && m.theme.trail) || 'dirt') === z.theme) add(z.id, 50); });
+    (T.SURF_RUN[m.id] || []).forEach(r => { const id = 't_' + r.k; if (!SX.ZK[id]) return; add(id, r.before ? (at(r.before) != null ? at(r.before) - (r.back || 0) : null) : r.to ? (r.every ? r.every[0] : 0) : null); });
+    if (T.RAILBED[m.id]) add('t_rail', at(T.RAILBED[m.id].from));
+    (T.RIDGE_RUN[m.id] || []).forEach(r => add('t_ridge', at(r[0])));
+    (T.TUNNEL_RUN[m.id] || []).forEach(r => add('t_tunnel', at(r[0])));
+    (T.LOG_RUN[m.id] || []).forEach(r => add('t_log', at(r[0])));
+    if (T.CHAIN[m.id]) add('t_chain', at(T.CHAIN[m.id].from));
+    W.forEach(w => ZK.LIST.forEach(z => { if (z.cat === 'mark' && ((z.wp && z.wp.test(w.name)) || (z.hut && SX.isHut(w.name)))) add(z.id, w.m); }));
+    zkRunKey = m.id; return (zkRuns = L);
+  }
+  // from～to 公尺之間走過的路段、地標記進圖鑑；回傳新記到的
+  function zkPass(m, from, to, quiet){
+    const got = [];
+    zkRunsOf(m).forEach(r => { if (r.m > from - 0.01 && r.m <= to && !SV.zk[r.id]) { zkNote(r.id, true, m.id); got.push(r.id); } });
+    if (got.length && !quiet) notice(`圖鑑記下了：${got.map(id => SX.ZK[id].name).join('、')}`, 2600);
+    return got;
+  }
+  const zkAuto = id => { if (!SV.zk[id]) { zkNote(id, true); notice(`圖鑑記下了：${SX.ZK[id].name}`, 2600); } };
+  // 開著遊戲走路：每 gap 秒有一隻（一株）出現；先有一聲鳥叫或窸窣聲，停 show 秒，點一下記下來；沒點到不罰
+  let zkT = rndIn(ZK.gap, Math.random), zkCur = null, zkD = -1, zkM = null;   // zkD、zkM：上次記到哪座山的幾公尺
+  const zkPop = document.createElement('button'); zkPop.id = 'zkPop'; zkPop.type = 'button'; zkPop.setAttribute('aria-label', '路邊有東西');
+  $('#scrClimb').appendChild(zkPop);
+  const zkCue = z => A.critter(z.cat === 'bug' ? 'buzz' : z.cat === 'plant' ? 'wind' : /[鳥鵲雉鷴眉雀]$/.test(z.name) ? 'bird' : 'rustle');
+  const zkMiss = z => z.cat === 'plant' ? `剛剛路邊好像開著${z.name}…` : z.cat === 'bug' ? `剛剛好像有隻${z.name}飛過去` : `剛剛好像有隻${z.name}跑過去`;
+  function zkShow(z){
+    zkCur = { z, t:ZK.show }; zkCue(z); SC.calm(true);
+    zkPop.innerHTML = `<span class="zkI">${zkIco(z)}</span><span><b>咦？</b><small>點一下看看</small></span>`;
+    setTimeout(() => { if (zkCur && zkCur.z === z) zkPop.classList.add('on'); }, 700);   // 聲音先到，玩家聽到再看
+  }
+  function zkHide(miss){ const c = zkCur; zkCur = null; zkPop.classList.remove('on'); if (miss && c) say(zkMiss(c.z), 3000); }
+  zkPop.onclick = e => { e.stopPropagation(); if (!zkCur) return; A.unlock(); const z = zkCur.z, r = zkPop.getBoundingClientRect(); MO.sparks(r.left + r.width / 2, r.top + r.height / 2, 10); zkHide(false); zkNote(z.id); save(); };
+  function zkTick(dt, moving){
+    if (zkCur) { zkCur.t -= dt; if (zkCur.t <= 0 || st.rest || arrived) zkHide(!st.rest && !arrived); return; }
+    if (!moving || st.rest || st.sleep || paused) return;
+    zkT -= dt; if (zkT > 0 || SC.calm() > 0 || bigT > 0) return;
+    zkT = rndIn(ZK.gap, Math.random);
+    const alt = altAt(M, st.dist / M.dist), date = testDate || new Date(), rare = zkPool(alt, date, wx.time, true), com = zkPool(alt, date, wx.time, false);
+    const L = rare.length && Math.random() < ZK.rareP ? rare : com.length ? com : rare;
+    if (L.length) zkShow(L[Math.floor(Math.random() * L.length)]);
+  }
+  // 關掉遊戲時（離開時的日記）：普通的動物植物昆蟲照「當時」的海拔、日期、時段記幾種
+  function zkAway(p, m, from, to, t0, t1){
+    const n = Math.min(ZK.offMax, Math.floor((t1 - t0) / 1000 / ZK.offEvery)), got = [];
+    for (let i = 0; i < n * 3 && got.length < n; i++) {
+      if (Math.random() >= ZK.offP) continue;
+      const k = Math.random(), ts = t0 + k * (t1 - t0), f = (from + k * (to - from)) / m.dist, L = zkPool(altAt(m, f), new Date(ts), calcWx(m.id, ts, f).time, false).filter(z => !got.includes(z.id));
+      if (L.length) { const z = L[Math.floor(Math.random() * L.length)]; zkNote(z.id, true, m.id); got.push(z.id); }
+    }
+    return got;
+  }
+  // 圖鑑小圖：美術圖 zk_<代號> 到了就用，還沒到先畫一張寫著字的小卡（步道、地標用寫字的小卡）
+  const ZK_COL = { animal:'#f2c35a', plant:'#a8d68a', bug:'#f3a98a', trail:'#d9c09a', mark:'#9cc4e4' };
+  const zkIco = z => SX.art.img('zk_' + z.id.replace(/^[tm]_/, ''), `<svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="24" fill="${ZK_COL[z.cat]}" stroke="${INK}" stroke-width="2.5"/><text x="30" y="${z.name.length > 3 ? 35 : 37}" text-anchor="middle" font-size="${z.name.length > 3 ? 12 : 16}" fill="${INK}">${z.name.length > 4 ? z.name.slice(0, 4) : z.name}</text></svg>`);
+  // 每一格：撿樹枝的路、小女孩、圖鑑、營火（走路才算）
+  let pxT = 0;
+  function pathTick(dt, moving){
+    if (!st || !M || arrived) { if (zkCur) zkHide(false); return; }
+    if (!st.rest && st.fire) { st.fire = false; pathExtras(); }
+    rgTick(dt, moving && !paused); zkTick(dt, moving);
+    if (zkM !== M.id || zkD > st.dist) { zkM = M.id; zkPass(M, -1, st.dist, true); zkD = st.dist; }   // 換了山（或接著上次爬）：前面已經走過的一起記上
+    if (st.dist - zkD > 5) { zkPass(M, zkD, st.dist); zkD = st.dist; }
+    if (moving && !SV.zk.t_steps) { const g = SC.gait && SC.gait(); if (g && g.stair) zkAuto('t_steps'); }
+    pxT -= dt; if (pxT <= 0) { pxT = 0.5; pathExtras(); fireBtn(); }
+  }
+
   // ───────── 主迴圈 ─────────
   // 每秒最多畫幾格：走路 60；休息、睡覺、暫停、開著視窗、到山頂 30（畫面幾乎不動，省電、手機不會熱）。120 Hz 的手機也最多 60 格
   const FPS = { walk:60, idle:30 }, ECO_K = 0.5;   // ECO_K：省電模式（設定）每秒畫的次數乘多少，畫質、美術圖不變（2026-11-24 加）
@@ -2169,6 +2450,7 @@
       st.last = Date.now();
     }
     const moving = d > 0;
+    pathTick(dt, moving);
     const snowy = wx.kind === 'snow' || (M.theme.snow && wx.kind !== 'rain' && st.dist / M.dist > 0.55);
     if (LAB) labSound(moving && !paused, snowy ? 'snow' : M.theme.trail, dt, wx.kind === 'rain' || wx.time === 'night'); else A.walk(moving && !paused, snowy ? 'snow' : M.theme.trail, boost);
     lineT -= dt;
@@ -2221,7 +2503,9 @@
     const body = $('#albumBody');
     if (albumTab === 'badges') return renderBadges(body);
     if (albumTab === 'enc') return renderEncLog(body);
+    if (albumTab === 'zukan') return renderZukan(body);
     if (albumTab === 'baiyue') return renderBaiyue(body);
+    if (albumTab === 'hut') return renderHut(body);
     if (albumTab === 'photos') {
       if (!SV.photos.length) { body.innerHTML = '<div class="empty">還沒有照片。<br>每走 500 公尺自動拍一張拍立得，<br>在長椅和觀景台也能自己拍。</div>'; return; }
       const nLike = SV.photos.filter(p => SV.likes[photoKey(p)]).length;
@@ -2251,7 +2535,7 @@
       $('#upGo').onclick = e => { A.pop(); pickUpload(selM.value, mOf(), e.currentTarget); };
     } else {
       const pio = new Set(Object.keys(SV.pioneer).map(k => k.split(':')[0]));   // 開拓者：那座山的章多一圈金框
-      body.innerHTML = '<div class="stamps">' + SX.MOUNTAINS.map(m => `<div class="stampSlot${pio.has(m.id) ? ' pio' : ''}">${SV.stamps[m.id] ? stampSvg(m.id, SV.stamps[m.id]) : m.name}</div>`).join('') + '</div>'; MO.stagger(body, '.stampSlot');
+      body.innerHTML = '<div class="stamps">' + SX.MOUNTAINS.map(m => `<div class="stampSlot${SV.seenTop[m.id] && SV.stamps[m.id] ? ' seen' : ''}${pio.has(m.id) ? ' pio' : ''}">${SV.stamps[m.id] ? stampSvg(m.id, SV.stamps[m.id]) : m.name}</div>`).join('') + '</div>'; MO.stagger(body, '.stampSlot');
     }
   }
 
@@ -2356,18 +2640,81 @@
 
   // ───────── 百岳帳（相簿分頁）：100 座百岳照 23 個山群排，登頂過的蓋章、遊戲裡還沒有的變淡 ─────────
   const byPlay = r => SX.MOUNTAINS.find(m => m.by === r);   // 百岳排名 → 遊戲裡的山（連結只寫在山身上的 by）
+  // 四季登頂（data.js SX.QSEASONS）：SV.qs[山 id][季節] = 第一次在那個季節登頂的日期（台灣時間）
+  function qsMark(id, ts){ const t = new Date(ts + 8 * 36e5), q = SX.qseasonOfMonth(t.getUTCMonth() + 1); SV.qs = SV.qs || {}; const o = SV.qs[id] = SV.qs[id] || {}; if (!o[q]) o[q] = SX.twDay(ts); }
+  const qsCount = id => SV.qs && SV.qs[id] ? SX.QSEASONS.filter(q => SV.qs[id][q.id]).length : 0;
+  const qsDots = id => `<span class="qsDots">${SX.QSEASONS.map(q => `<i class="${SV.qs && SV.qs[id] && SV.qs[id][q.id] ? 'on' : ''}"></i>`).join('')}</span>`;
+  // 舊存檔：以前登頂過的山，照集印帳的日期補上那一季（日期寫法有 2026-12-16 和 2026/12/16 兩種）
+  if (!SV.qs) { SV.qs = {}; for (const id in SV.stamps) { const mm = /^\d{4}\D(\d{1,2})\D/.exec(SV.stamps[id] || ''); if (mm && SX.M[id]) SV.qs[id] = { [SX.qseasonOfMonth(+mm[1])]:SV.stamps[id] }; } }
+  // 我的山屋（data.js SX.HUT）：牆上的展示格擺自己的寶物；SV.hut = { n:幾格, s:[寶物 id 或 null] }。花山幣可以多開格子
+  const hutSave = () => { SV.hut = SV.hut || { n:SX.HUT.BASE, s:[] }; return SV.hut; };
+  function renderHut(body){
+    const H = hutSave(), more = H.n < SX.HUT.MAX, coin = Math.floor(SV.coin || 0);
+    body.innerHTML = '<div class="colHead">我的山屋・點格子擺上寶物</div><div class="hutWall">' + Array.from({ length:H.n }, (_, i) => {
+      const t = H.s[i] && SX.TREASURES.find(x => x.id === H.s[i] && SV.bag[x.id] > 0);
+      return '<button class="hutSlot' + (t ? ' on' : '') + '" data-hs="' + i + '">' + (t ? trSvg(t) + '<small>' + t.name + '</small>' : '<i>＋</i>') + '</button>';
+    }).join('') + '</div>'
+      + (more ? '<div class="hutMore"><button class="cbtn sm' + (coin >= SX.HUT.PRICE ? ' go' : '') + '" id="hutAdd"' + (coin >= SX.HUT.PRICE ? '' : ' disabled') + '>多開 ' + SX.HUT.ADD + ' 格（' + SX.HUT.PRICE.toLocaleString('en-US') + ' ' + SX.COIN.NAME + '）</button><small>現在有 ' + coin.toLocaleString('en-US') + ' ' + SX.COIN.NAME + '</small></div>' : '<div class="hutMore"><small>山屋的牆已經全部打開了</small></div>');
+    MO.stagger(body, '.hutSlot');
+    $$('#albumBody [data-hs]').forEach(el => el.onclick = () => { A.pop(); hutPick(+el.dataset.hs); });
+    if ($('#hutAdd')) $('#hutAdd').onclick = () => { if ((SV.coin || 0) < SX.HUT.PRICE || H.n >= SX.HUT.MAX) return; A.pop(); SV.coin -= SX.HUT.PRICE; H.n = Math.min(SX.HUT.MAX, H.n + SX.HUT.ADD); save(); renderHut(body); };
+  }
+  function hutPick(i){
+    const H = hutSave(), own = SX.TREASURES.filter(x => SV.bag[x.id] > 0);
+    modal('<button class="cbtn sm mBack" id="hpX">← 返回</button><h3>擺哪一件？</h3>' + (own.length ? '<div class="bag">' + own.map(x => '<button class="slot' + (x.rarity !== '普通' ? ' rare' : '') + ' ' + (RAR_CLS[x.rarity] || '') + '" data-hp="' + x.id + '" style="' + (RAR_BG[x.rarity] || '') + '">' + trSvg(x) + '</button>').join('') + '</div>' : '<p class="summitBig">背包裡還沒有寶物，爬山時撿到就能擺上來。</p>')
+      + '<div class="mBtns">' + (H.s[i] ? '<button class="cbtn" id="hpClear">拿下來</button>' : '') + '</div>');
+    const back = () => { closeModal(); renderHut($('#albumBody')); };
+    $('#hpX').onclick = () => { A.pop(); back(); };
+    if ($('#hpClear')) $('#hpClear').onclick = () => { A.pop(); H.s[i] = null; save(); back(); };
+    $$('#mCard [data-hp]').forEach(el => el.onclick = () => { A.pop(); H.s[i] = el.dataset.hp; save(); back(); });
+  }
   function renderBaiyue(body){
     const isDone = r => { const m = byPlay(r); return !!(m && SV.done[m.id]); };
     const n = SX.BAIYUE.filter(p => isDone(p.rank)).length;
-    body.innerHTML = `<div class="colHead">百岳 <b>${n}</b>／${SX.BAIYUE.length}</div>` + SX.BAIYUE_GROUPS.map(g => {
+    if (n >= SX.BAIYUE.length && !SV.cert100) { SV.cert100 = today(); save(); }   // 完百的日期（第一次看到 100 座都登頂的那天）
+    const q4 = SX.MOUNTAINS.filter(m => m.by && qsCount(m.id) === SX.QSEASONS.length).length;
+    body.innerHTML = `<div class="colHead">百岳 <b>${n}</b>／${SX.BAIYUE.length}${n ? `・四季都登頂 <b>${q4}</b> 座` : ''}</div><div class="byShare">${SV.cert100 ? '<button class="cbtn sm go" id="byCert">完百證書</button>' : ''}${n ? '<button class="cbtn sm" id="byShareMap">分享我的百岳地圖</button>' : ''}</div>` + SX.BAIYUE_GROUPS.map(g => {
       const rs = g.peaks.map(p => SX.BYNAME[p[0]]);
       return `<div class="grp byG">${g.name}<small>${rs.filter(p => isDone(p.rank)).length}／${rs.length}</small></div><div class="byGrid">` + rs.map(p => {
         const s = isDone(p.rank) ? 'done' : byPlay(p.rank) ? 'open' : 'soon';
-        return `<button class="byCell ${s}" data-by="${p.rank}"><b>${p.name}</b><span class="byMeta"><small>${p.alt.toLocaleString('en-US')} m</small>${gradeChip(p.grade)}</span>${s === 'soon' ? '<em>敬請期待</em>' : ''}${s === 'done' ? '<i class="byStamp">登頂</i>' : ''}</button>`;
+        return `<button class="byCell ${s}" data-by="${p.rank}"><b>${p.name}</b><span class="byMeta"><small>${p.alt.toLocaleString('en-US')} m</small>${gradeChip(p.grade)}</span>${s === 'soon' ? '<em>敬請期待</em>' : ''}${s === 'done' ? '<i class="byStamp">登頂</i>' + qsDots(byPlay(p.rank).id) : ''}</button>`;
       }).join('') + '</div>';
     }).join('');
     MO.stagger(body, '.byG, .byCell');
     $$('#albumBody [data-by]').forEach(el => el.onclick = () => { A.pop(); openBaiyue(+el.dataset.by); });
+    if ($('#byShareMap')) $('#byShareMap').onclick = () => { A.pop(); shareByMap(); };
+    if ($('#byCert')) $('#byCert').onclick = () => { A.pop(); openCert(); };
+  }
+  // 百岳地圖：台灣粗略海岸線（data.js SX.TW_COAST）上，登頂過的百岳蓋紅點、還沒的淡淡一點；完百了右下角蓋「完百」大章
+  function byMapCanvas(){
+    const W = 720, H = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+    const F = getComputedStyle(document.documentElement), fT = F.getPropertyValue('--fontT').trim() || 'serif', fB = F.getPropertyValue('--fontB').trim() || 'sans-serif';
+    x.fillStyle = '#f4ead4'; x.fillRect(0, 0, W, H); x.strokeStyle = '#8a6a48'; x.lineWidth = 6; x.strokeRect(18, 18, W - 36, H - 36);
+    const lon0 = 119.9, lon1 = 122.2, lat0 = 21.8, lat1 = 25.4, P = (lo, la) => [70 + (lo - lon0) / (lon1 - lon0) * (W - 140), 170 + (lat1 - la) / (lat1 - lat0) * (H - 300)];
+    x.beginPath(); SX.TW_COAST.forEach((p, i) => { const q = P(p[0], p[1]); if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.closePath();
+    x.fillStyle = '#dfe8c8'; x.fill(); x.strokeStyle = '#7d8a5a'; x.lineWidth = 3; x.stroke();
+    const by = SX.MOUNTAINS.filter(m => m.by), done = by.filter(m => SV.done[m.id]);
+    by.forEach(m => { const q = P(m.lon, m.lat), d = SV.done[m.id]; x.beginPath(); x.arc(q[0], q[1], d ? 9 : 4, 0, 7); x.fillStyle = d ? '#c0392b' : 'rgba(90,70,50,.35)'; x.fill(); });
+    x.textAlign = 'center'; x.fillStyle = '#3a2a20'; x.font = '54px ' + fT; x.fillText('我的百岳地圖', W / 2, 100);
+    x.font = '28px ' + fB; x.fillText('已登頂 ' + done.length + '／' + SX.BAIYUE.length + ' 座', W / 2, 145);
+    x.font = '24px ' + fB; x.fillStyle = '#6b5440'; x.fillText('森呼吸', W / 2, H - 50);
+    if (SV.cert100) { x.save(); x.translate(W - 150, H - 190); x.rotate(-0.2); x.strokeStyle = '#c0392b'; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, 80, 0, 7); x.stroke(); x.fillStyle = '#c0392b'; x.font = '52px ' + fT; x.fillText('完百', 0, 10); x.font = '20px ' + fB; x.fillText(SV.cert100, 0, 44); x.restore(); }
+    return c;
+  }
+  async function shareCanvas(c, name, title){
+    const blob = await new Promise(r => c.toBlob(r, 'image/png')), file = blob && typeof File === 'function' ? new File([blob], name, { type:'image/png' }) : null;
+    try { if (file && navigator.canShare && navigator.canShare({ files:[file] })) { await navigator.share({ files:[file], title }); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = name; a.click(); toast('下載了一張圖，可以傳給朋友', 2800);
+  }
+  const shareByMap = () => shareCanvas(byMapCanvas(), '森呼吸-我的百岳地圖.png', '我的百岳地圖');
+  // 完百證書：完百那天（SV.cert100）、開始玩的那天（SV.born）、暱稱；可以把百岳地圖一起分享出去
+  function openCert(){
+    const nm = String((SX.social && SX.social.acct && SX.social.acct.name) || '山友').replace(/[<>&"]/g, '');
+    modal('<button class="cbtn sm mBack" id="ctX">← 返回</button><div class="cert"><h3>完百證書</h3><p class="certName">' + nm + '</p>'
+      + '<p>登頂台灣百岳 ' + SX.BAIYUE.length + ' 座<br>從 ' + (SV.born || '第一天') + ' 到 ' + SV.cert100 + '</p><i class="certSeal">完百</i></div>'
+      + '<div class="mBtns"><button class="cbtn go" id="ctShare">分享百岳地圖</button></div>', true);
+    $('#ctX').onclick = () => { A.pop(); closeModal(); };
+    $('#ctShare').onclick = () => { A.pop(); shareByMap(); };
   }
   function openBaiyue(rank){
     const p = SX.BY[rank], m = byPlay(rank), G = SX.GRADES[p.grade];
@@ -2376,9 +2723,10 @@
         <div><span>百岳排名</span><b>第 ${p.rank} 名</b></div>
         <div><span>海拔</span><b>${p.alt.toLocaleString('en-US')} m</b></div>
         <div><span>官方分級</span><b>${gradeChip(p.grade)}</b></div>
-        <p>${p.grade} 級：${G.text}。${G.need ? `要先登頂 ${G.need} 級以上的百岳才能申請。` : '不用先有百岳經驗。'}</p>
+        <p>${p.grade} 級：${G.text}。${G.need ? `要先登頂 ${SX.GRADE_NEED_N} 座 ${G.need} 級以上的百岳才能申請。` : '不用先有百岳經驗。'}</p>
         <div><span>山群</span><b>${p.group}</b></div>
-        <div><span>狀態</span><b>${state}</b></div></div>
+        <div><span>狀態</span><b>${state}</b></div>
+        ${m ? `<div><span>四季登頂</span><b class="qsRow">${SX.QSEASONS.map(q => `<i class="${SV.qs && SV.qs[m.id] && SV.qs[m.id][q.id] ? 'on' : ''}">${q.name}</i>`).join('')}</b></div>` : ''}</div>
       <div class="mBtns" style="margin-top:12px">${m ? '<button class="cbtn" id="byMap">到地圖看看</button>' : ''}</div>`);
     $('#byOk').onclick = () => { A.pop(); closeModal(); };
     if (m) $('#byMap').onclick = () => { A.pop(); closeModal(); go('map', () => { try { WM.focus(SX.groupOf(m.id)); } catch(e){} showRoute(m.id); }); };
@@ -2391,7 +2739,7 @@
   // 遇到奇遇時記進圖鑑（記錄方式只在 noteEncounterSeen 一個地方；第一次遇到才跳提示）
   function noteEnc(e){
     const first = !SV.encSeen[e.id];
-    noteEncounterSeen(e.id);
+    noteEncounterSeen(e.id); if (st) st.encN = (st.encN || 0) + 1;
     if (first) toast(e.rare ? '難得的奇遇，記進奇遇圖鑑了！' : '奇遇圖鑑多了一頁');
   }
   // 徽章數值：每個 stat 都要在這裡算（tools/check.js 會檢查 data.js 的 SX.BADGES 用到的 stat 這裡都有）
@@ -2413,7 +2761,8 @@
       case 'stamps': return SX.MOUNTAINS.filter(m => SV.stamps[m.id]).length;
       case 'groupPeaks': return SX.peaksOf(b.group).filter(m => SV.done[m.id]).length;   // 山群徽章：這個山群登頂過幾座
       case 'lifeMates': return SX.lifeMates();   // 一輩子的山友：好感 Lv10 的好友有幾位（好感在伺服器，social.js 拿好友清單時算）
-      case 'baiyue': return SX.MOUNTAINS.filter(m => m.by && SV.done[m.id]).length;   // 完百之路：登頂過幾座不同的百岳
+      case 'baiyue': return SX.MOUNTAINS.filter(m => m.by && SV.done[m.id]).length;
+      case 'fourSeasons': return SX.MOUNTAINS.filter(m => qsCount(m.id) === SX.QSEASONS.length).length;   // 完百之路：登頂過幾座不同的百岳
     }
     return 0;
   }
@@ -2514,6 +2863,28 @@
       A.pop(); const e = L.find(x => x.id === el.dataset.enc), r = SV.encSeen[e.id];
       modal(`<button class="cbtn sm mBack" id="ecOk">← 返回</button><div class="encounter${e.rare ? ' rare' : ''}"><div class="ec-pic">${encSvg(e)}</div><h3>${superRare(e) ? '極稀有的奇遇' : e.rare ? '難得的奇遇' : '路上的小插曲'}</h3><p>${e.text}</p><p style="margin-top:6px;font-size:12px">第一次遇到：${r.first}・遇過 ${r.n} 次</p></div>`);
       $('#ecOk').onclick = () => { A.pop(); closeModal(); };
+    });
+  }
+
+  // 圖鑑（相簿分頁）：動物、植物、昆蟲、步道、地標。沒看過的：普通的寫海拔（和月份）當提示，稀有的只寫「？」和「稀有」
+  let zkCat = 'animal';
+  function zkHint(z){
+    if (z.cat === 'trail' || z.cat === 'mark') return '走過就會記下來';
+    if (z.rar === '稀有') return '稀有・？';
+    return `${z.mon ? `${z.mon[0]}～${z.mon[1]} 月・` : ''}${z.alt[0]}～${z.alt[1]} m`;   // 海拔（公尺）和月份，卡片窄，寫短
+  }
+  function renderZukan(body){
+    const L = SX.ZUKAN.LIST, seen = L.filter(z => SV.zk[z.id]).length, cats = SX.ZUKAN.CATS, list = L.filter(z => z.cat === zkCat);
+    body.innerHTML = `<div class="colHead">記下 <b>${seen}</b> / ${L.length}</div>
+      <div class="zkChips">${cats.map(c => { const n = L.filter(z => z.cat === c.id), k = n.filter(z => SV.zk[z.id]).length; return `<button class="chip" data-zkc="${c.id}"${c.id === zkCat ? ' style="background:#ffe08a"' : ''}>${c.name} ${k}/${n.length}</button>`; }).join('')}</div>
+      <div class="zkGrid">${list.map(z => SV.zk[z.id] ? `<button class="zkCard${z.rar === '稀有' ? ' rare' : ''}" data-zk="${z.id}"><span class="zkI">${zkIco(z)}</span>${z.name}<small>${zkSpecies(z) ? `看過 ${SV.zk[z.id].n} 次` : SV.zk[z.id].first}</small></button>`
+        : `<div class="zkCard hid"><span class="zkI">${zkIco(z)}</span>？？？<small>${zkHint(z)}</small></div>`).join('')}</div>`;
+    MO.stagger(body, '.zkCard');
+    $$('#albumBody [data-zkc]').forEach(b => b.onclick = () => { A.pop(); zkCat = b.dataset.zkc; renderZukan(body); });
+    $$('#albumBody [data-zk]').forEach(b => b.onclick = () => {
+      A.pop(); const z = SX.ZK[b.dataset.zk], o = SV.zk[z.id], mt = o.mt && SX.M[o.mt];
+      modal(`<button class="cbtn sm mBack" id="zkOk">← 返回</button><div class="encounter${z.rar === '稀有' ? ' rare' : ''}"><div class="ec-pic">${zkIco(z)}</div><h3>${z.name}</h3><p>${z.rar ? `<span class="chip">${z.rar}</span> ` : ''}${z.desc}</p><p style="margin-top:6px;font-size:12px">第一次：${o.first}${mt ? `・${mt.name}` : ''}${zkSpecies(z) ? `・看過 ${o.n} 次` : ''}</p></div>`);
+      $('#zkOk').onclick = () => { A.pop(); closeModal(); };
     });
   }
 
@@ -2789,6 +3160,25 @@
       if (got.length) save();
       checkBadges();
     },
+    // 社交四項（social.js 用）：奇遇總次數（全服排行）、送禮挑東西、收到禮物、隊伍每週目標的山幣
+    encTotal:() => Object.values(SV.encSeen || {}).reduce((a, x) => a + ((x && x.n) || 0), 0),
+    giftDups:() => SX.TREASURES.filter(t => SV.bag[t.id] > 1).map(t => ({ tr:t, n:SV.bag[t.id] })),   // 多出來的寶物（第一件永遠留著）
+    giftPhotos:() => SV.photos.map((p, i) => ({ i, img:p.img, cap:p.cap, mt:p.id, from:p.from })).filter(p => p.img && !p.from).reverse(),   // 自己拍的才能寄（好友寄來的不再轉寄）
+    trImg:tr => trSvg(tr),
+    giftOut:id => { if (!(SV.bag[id] > 1)) return false; SV.bag[id]--; save(); return true; },   // 送出去一件（只剩一件時不送）
+    // 收到：supply 小補給（山幣 SX.SOCIAL.SUPPLY_COIN）、card 明信片（收進相簿，寫誰寄的）、treasure 寶物（進背包）；回傳收到了什麼（給卡片寫）
+    giftIn:list => {
+      const out = [];
+      list.forEach(g => {
+        const who = g.from_name || '山友';
+        if (g.kind === 'supply') { SV.coin = (SV.coin || 0) + SX.SOCIAL.SUPPLY_COIN; out.push(`${who}的小補給：${SX.SOCIAL.SUPPLY_COIN} ${SX.COIN.NAME}`); }
+        if (g.kind === 'card' && g.img) { SV.photos.push({ id:SX.M[g.item] ? g.item : null, m:0, img:g.img, cap:`${g.cap || '明信片'}・${who}寄的`, wx:'', date:today(), from:who }); if (SV.photos.length > 60) SV.photos.shift(); imgDirty = true; out.push(`${who}寄來的明信片，收進相簿了`); }
+        const tr = g.kind === 'treasure' && SX.TREASURES.find(t => t.id === g.item);
+        if (tr) { putInBag(tr, null); out.push(`${who}送的${tr.name}（${tr.rarity}）`); }
+      });
+      save(); checkBadges(); checkQuests(); return out;
+    },
+    coinAdd:n => { SV.coin = (SV.coin || 0) + n; save(); },
     applySave:txt => { resetting = true; localStorage.setItem(KEY, txt); location.reload(); } };
   setTimeout(() => { dailyState(); updateDailyBadge(); }, 300);
   purgeBlackPhotos();
@@ -2801,5 +3191,6 @@
     date:s => { testDate = s ? new Date(s + 'T12:00:00+08:00') : null; dailyNow = 0; return seasonNow().map(x => x.id); },   // 假裝今天是某一天（台灣時間），不帶參數就回到真實日期
     roll:mid => rollTreasure(mid).id,
     wx:(kind, time) => { wxOverride = kind ? { kind, time:time || 'day' } : null; wx = wxOverride || wxHere(); moodNow(); artRefresh(); return wx; },
+    zk:id => { const z = SX.ZK[id]; if (z && st) zkShow(z); return !!z; }, fire:() => lightFire(), extras:() => { pathExtras(); return SC.allProps().filter(o => ['twig', 'ribbon', 'girl', 'fire'].includes(o.type)); },   // 測試掛鉤：圖鑑出現一隻、生火、路上的小東西
     get st(){ return st; }, get M(){ return M; }, get SV(){ return SV; } };
 })();

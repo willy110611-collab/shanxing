@@ -22,8 +22,8 @@ const CREST = 0.00045; // 遠處地面往下彎（每公尺平方掉幾公尺，
 const TWL = 720;        // 背景圖塊邏輯寬度
 const FONT = getComputedStyle(document.documentElement).getPropertyValue('--fontB').trim() || 'sans-serif';   // 字型在 css/style.css 的 --fontB
 const LW = 0.032;       // 道具墨線粗細（公尺）
-const HIT = { note:1, btree:1, cairn:1, bench:1, view:1, treasure:1 };
-const PXO = { note:RW+0.55, btree:RW+1.9, cairn:RW+0.6, bench:RW+1.0, view:RW+2.3, treasure:RW+0.4, sign:RW+0.7, summit:RW-0.8, mycairn:RW+0.35, fall:RW+3.2, hut:RW+7.8, hut369:RW+6, hutjm:RW+4, shrine:RW+1.5, station:RW+3.6, rockwall:RW+2.2, axle:RW+1.1, railend:RW+1.7, ridgerock:RW+1.5, boulderA:RW+1.3, boulderB:RW+1.6, boulderC:RW+1.5, streamrock:RW+1.6, susptower:RW+0.5, logA:0, logB:0, streamhead:0 };   // 地標放在圖寬一半以外，不會蓋到步道
+const HIT = { note:1, btree:1, cairn:1, bench:1, view:1, treasure:1, twig:1 };
+const PXO = { note:RW+0.55, btree:RW+1.9, cairn:RW+0.6, bench:RW+1.0, view:RW+2.3, treasure:RW+0.4, twig:RW-0.55, ribbon:RW+1.0, girl:RW-0.8, fire:0, sign:RW+0.7, summit:RW-0.8, mycairn:RW+0.35, fall:RW+3.2, hut:RW+7.8, hut369:RW+6, hutjm:RW+4, shrine:RW+1.5, station:RW+3.6, rockwall:RW+2.2, axle:RW+1.1, railend:RW+1.7, ridgerock:RW+1.5, boulderA:RW+1.3, boulderB:RW+1.6, boulderC:RW+1.5, streamrock:RW+1.6, susptower:RW+0.5, logA:0, logB:0, streamhead:0 };   // 地標放在圖寬一半以外，不會蓋到步道
 const DEFWX = { kind:'sunny', time:'day' };
 
 let cv = null, ctx = null, W = 375, H = 812, DPR = 1, F = 450, HOR = 276, HOR0 = 276, CAMH = 5, U = 1;
@@ -44,7 +44,7 @@ const HEDGE_J = 38, HEDGE_N = 3, HEDGE_P = 1, TRUNK_P = 0.14;   // TRUNK_P：森
 // 長椅：椅面約 0.45 公尺高（圖裡椅面在圖高 47% 左右）；石頭、路標、欄杆約 1.1 公尺；樹比人高很多
 const SCALE = {
   hero:1.76, heroSit:1.6, heroBench:1.8, heroSleep:1.0, heroSummit:1.96, heroBreath:1.5, heroPose:1.74,   // heroBreath：彎腰喘氣比站著矮；heroPose：喝水、擦汗、看風景（站著）
-  bench:0.96, benchBack:0.95, benchSeat:0.45, rail:1.1, sign:1.2, summit:1.5, rock:0.9, cairn:0.95, mycairn:0.45, note:1.4, treasure:0.6, view:1.75, fall:4.2,
+  bench:0.96, benchBack:0.95, benchSeat:0.45, rail:1.1, sign:1.2, summit:1.5, rock:0.9, cairn:0.95, mycairn:0.45, note:1.4, treasure:0.6, view:1.75, fall:4.2, twig:0.35, ribbon:0.62, girl:1.1, fire:0.5,
   pine:8.2, broad:6.4, bigtree:12.5, sakura:5.6, wishtree:4.4,
   rhodo:1.5, bamboo:1.3, fern:0.75, grass:0.55,   // 2026-11-24 回報石頭、蕨類比例跟登山客對不上：路旁的長苔石頭 1.1 → 0.9 公尺（check 規定 0.9～1.3）、蕨類 0.9 → 0.75 公尺
   flower:0.5, silver:1.9,
@@ -1096,6 +1096,35 @@ function pTreasure(g){
   g.fillStyle = '#f6d36a'; g.fillRect(-0.04, -0.42, 0.08, 0.42); g.strokeStyle = INK; g.lineWidth = LW * 0.6; g.strokeRect(-0.04, -0.42, 0.08, 0.42);
   cel(g, pR(-0.055, -0.3, 0.11, 0.11, 0.02), '#ffe9a0', '#d9a83f', 0.02, -0.01, LW * 0.7);
 }
+// 路上撿的樹枝（美術圖 item_twig 到了就換）
+function pTwig(g){
+  g.beginPath(); g.moveTo(-0.42, -0.06); g.lineTo(0.4, -0.16); g.moveTo(-0.08, -0.1); g.lineTo(0.06, -0.27); g.moveTo(0.18, -0.13); g.lineTo(0.32, -0.03);
+  g.strokeStyle = INK; g.lineWidth = 0.1; g.stroke(); g.strokeStyle = '#c08a52'; g.lineWidth = 0.06; g.stroke();   // 淺一點的木頭色：在泥土、枕木上也看得出來
+}
+// 長椅上的紅色小緞帶
+function pRibbon(g){
+  g.translate(0, -0.36);   // 綁在椅面前緣（約 0.4 公尺高）
+  cel(g, pR(-0.16, -0.24, 0.13, 0.12, 0.05), '#e0463c', '#a82c28', 0.02, -0.01, LW * 0.7); cel(g, pR(0.03, -0.24, 0.13, 0.12, 0.05), '#e0463c', '#a82c28', 0.02, -0.01, LW * 0.7);
+  cel(g, pR(-0.12, -0.14, 0.06, 0.14, 0.02), '#d8403a', '#a82c28', 0.01, 0, LW * 0.6); cel(g, pR(0.06, -0.14, 0.06, 0.14, 0.02), '#d8403a', '#a82c28', 0.01, 0, LW * 0.6);
+  cel(g, pR(-0.04, -0.23, 0.08, 0.1, 0.03), '#f05a4c', '#b8322c', 0.01, 0, LW * 0.7);
+}
+// 小營火：一圈石頭、三根交叉的樹枝、小小的火
+function pFire(g){
+  for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, x = Math.cos(a) * 0.26, y = -0.04 + Math.sin(a) * 0.07; cel(g, pR(x - 0.06, y - 0.05, 0.12, 0.08, 0.04), '#a9a59a', '#6f6b62', 0.02, -0.01, LW * 0.6); }
+  g.strokeStyle = '#6b4428'; g.lineWidth = 0.05; g.beginPath(); g.moveTo(-0.18, -0.02); g.lineTo(0.12, -0.22); g.moveTo(0.18, -0.02); g.lineTo(-0.12, -0.22); g.moveTo(0, 0); g.lineTo(0, -0.24); g.stroke();
+  const f = new Path2D(); f.moveTo(-0.12, -0.08); f.quadraticCurveTo(-0.14, -0.3, 0, -0.46); f.quadraticCurveTo(0.14, -0.3, 0.12, -0.08); f.closePath(); cel(g, f, '#ffb347', '#f06a2a', 0.02, -0.02, LW * 0.6);
+  const f2 = new Path2D(); f2.moveTo(-0.05, -0.1); f2.quadraticCurveTo(-0.06, -0.24, 0, -0.32); f2.quadraticCurveTo(0.06, -0.24, 0.05, -0.1); f2.closePath(); g.fillStyle = '#ffe9a0'; g.fill(f2);
+}
+// 遠處的紅衣小女孩（站著的背影，畫在 (0,0) 腳底，高 1 單位＝SCALE.girl 公尺；夥伴走路用 drawGirl）
+function girlShape(g, k, sw){
+  const H = k, leg = Math.sin(sw || 0) * 0.04 * H;
+  g.fillStyle = '#2f2a2a'; g.fillRect(-0.09 * H + leg, -0.2 * H, 0.07 * H, 0.2 * H); g.fillRect(0.02 * H - leg, -0.2 * H, 0.07 * H, 0.2 * H);   // 黑色雨鞋
+  const c = new Path2D(); c.moveTo(-0.2 * H, -0.2 * H); c.quadraticCurveTo(-0.16 * H, -0.62 * H, -0.1 * H, -0.68 * H); c.lineTo(0.1 * H, -0.68 * H); c.quadraticCurveTo(0.16 * H, -0.62 * H, 0.2 * H, -0.2 * H); c.closePath();
+  cel(g, c, '#e0463c', '#a82c28', 0.03 * H, -0.02 * H, LW * H);   // 紅色雨衣
+  const h = new Path2D(); h.arc(0, -0.8 * H, 0.15 * H, 0, Math.PI * 2); cel(g, h, '#e5503f', '#aa2e29', 0.03 * H, -0.02 * H, LW * H);   // 帽兜（從背後看）
+  g.strokeStyle = 'rgba(120,30,28,0.6)'; g.lineWidth = 0.012 * H; g.beginPath(); g.moveTo(0, -0.66 * H); g.lineTo(0, -0.3 * H); g.stroke();
+}
+function pGirl(g){ girlShape(g, 1); }
 function mkTab(list){ let sum = 0; for (let i = 0; i < list.length; i++) sum += list[i][1]; let acc = 0; return list.map(function(e){ acc += e[1] / sum; return { p:acc, arr:e[0] }; }); }
 function pick(tab, r){ for (let i = 0; i < tab.length; i++) if (r < tab[i].p) return tab[i].arr; return tab[tab.length - 1].arr; }
 // 美術圖山頂三角點（summit_marker）：石柱正面直寫山名。正面位置是照這張圖量的（裁掉透明邊後的比例）
@@ -1138,7 +1167,7 @@ function buildSprites(){
   SPR.broad = artOr('tree_broad', SCALE.broad, [0, 1].map(function(){ return sprite(SCALE.broad * 0.875, SCALE.broad, 44, function(g){ pBroad(g, r); }, SINK_DEF); }));
   if (th.bigtree) SPR.bigtree = artOr('tree_big', SCALE.bigtree, [sprite(SCALE.bigtree * 0.68, SCALE.bigtree, 26, function(g){ pBigTree(g, r); }, SINK_DEF)]);
   if (th.sakura) SPR.sakura = artOr('tree_sakura', SCALE.sakura, [sprite(SCALE.sakura * 1.05, SCALE.sakura, 44, function(g){ pSakura(g, r); }, SINK_DEF)]);
-  SPR.rhodo = artOr('bush_rhodo', SCALE.rhodo, ['#f08fb0', '#f7b4c8', '#e9769e'].map(function(col){ return sprite(SCALE.rhodo * 1.64, SCALE.rhodo, 80, function(g){ pRhodo(g, r, col); }); }));
+  SPR.rhodo = !rhodoOn ? null : artOr('bush_rhodo', SCALE.rhodo, ['#f08fb0', '#f7b4c8', '#e9769e'].map(function(col){ return sprite(SCALE.rhodo * 1.64, SCALE.rhodo, 80, function(g){ pRhodo(g, r, col); }); }));
   SPR.edgeRock = artOr('rock_moss', SCALE.edgeStone, null);   // 石階邊上卡著的小石頭（只有美術圖）
   SPR.rock = artOr('rock_moss', SCALE.rock, [0, 1, 2].map(function(){ return sprite(SCALE.rock * 2.1, SCALE.rock, 80, function(g){ pRock(g, r); }); }));
   SPR.bamboo = artOr('bamboo_dwarf', SCALE.bamboo, [0, 1].map(function(){ return sprite(SCALE.bamboo * 1.25, SCALE.bamboo, 80, function(g){ pTuft(g, r, 13, 1.05, 2.0, 0.03, mixs(VG.grassL, '#e4dc7a', 0.3), VG.grassS); }); }));
@@ -1160,10 +1189,12 @@ function buildSprites(){
   SPR.hedgeFern = artOr('hedge_fern', SCALE.hedgeFern, null); SPR.bambooT = artOr('bamboo_tall', SCALE.bambooTall, null);   // 植物牆：森林的蕨類叢、高山的高箭竹（只有美術圖）
   const tk = TH.alpine ? null : trunkSpr(SCALE.trunk); SPR.trunk = tk ? [tk] : null;   // 森林步道貼近鏡頭的高樹幹
   SPR.treasure = artOr('treasure_box', SCALE.treasure, [sprite(SCALE.treasure * 1.17, SCALE.treasure, 80, pTreasure)]);
+  SPR.twig = artOr('item_twig', SCALE.twig, [sprite(SCALE.twig * 2.4, SCALE.twig, 110, pTwig)]); SPR.ribbon = artOr('item_ribbon', SCALE.ribbon, [sprite(SCALE.ribbon * 0.6, SCALE.ribbon, 110, pRibbon)]);   // 路上的樹枝、長椅上的紅色小緞帶（S.extras）
+  SPR.fire = artOr('item_campfire', SCALE.fire, [sprite(SCALE.fire * 1.5, SCALE.fire, 100, pFire)]); SPR.girl = artOr('redgirl_back', SCALE.girl, [sprite(SCALE.girl * 0.6, SCALE.girl, 90, pGirl)]);   // 小營火、遠處的紅衣小女孩背影
   SPR.summit = [artSummitSpr((M && M.name) || '山頂') || sprite(SCALE.summit * 0.76, SCALE.summit, 80, function(g){ pSummit(g, (M && M.name) || '山頂'); })];
   // 依山的主題決定路旁植物比例
   const al = th.alpine;
-  const smallL = [[SPR.rhodo, al ? 3 : 1.4], [SPR.rock, (al || th.rocks || th.trail === 'scree') ? 3 : 1], [SPR.bamboo, al ? 3 : 0.5], [SPR.fern, al ? 0.3 : 2.5], [SPR.grass, 3], [SPR.flower, 1.5], [SPR.silver, th.grass ? 3 : 0.3]];
+  const smallL = [[SPR.rhodo, al ? 3 : 1.4], [SPR.rock, (al || th.rocks || th.trail === 'scree') ? 3 : 1], [SPR.bamboo, al ? 3 : 0.5], [SPR.fern, al ? 0.3 : 2.5], [SPR.grass, 3], [SPR.flower, 1.5], [SPR.silver, th.grass ? 3 : 0.3]].filter(e => e[0]);
   smallTab = mkTab(smallL);
   const cl = clumps(); SPR.clump = cl ? cl.slice(0, CLUMP_V).map(function(c){ return clumpSpr(c, SCALE.clump); }) : null;   // 美術圖切開的小草叢（石階邊緣、欄杆柱腳），染上這座山的草色
   stairTab = mkTab([[SPR.clump, 4], [SPR.grass, 2], [SPR.fern, al ? 0.5 : 2]].filter(e => e[0]));   // 從石階兩側長進石頭上的苔草、蕨類
@@ -1351,7 +1382,15 @@ function buildShade(){
 // 地標、長椅前面那一側（clrS）：路緣的小草叢、蕨類也不長（不然會蓋住坐在長椅上的人、擋住山神廟）
 function clrAt(i, side){ return i >= 0 && i <= N && (clrS[i] & (side < 0 ? 1 : 2)) !== 0; }
 function cleared(i, side){ return i * SEG > total - TOP.land || (i >= 0 && i <= N && (clrS[i] & (side < 0 ? 1 : 2)) !== 0); }   // 山頂再過去（往下掉的那面）不種東西
-function mergeProps(){ AP = props.concat(cairns); AP.sort(function(a, b){ return a.m - b.m; }); }
+function mergeProps(){ AP = props.concat(cairns, EXTRA); AP.sort(function(a, b){ return a.m - b.m; }); }
+// 遊戲端放到路上的小東西（game.js 決定放哪、什麼時候拿掉）：twig 樹枝（點了撿起來）、ribbon 長椅上的紅色小緞帶、girl 遠處的紅衣小女孩背影（a 不透明度）、fire 休息時的小營火
+// list：[{ type, m, side, a }]；同一份清單再給一次不重做
+let EXTRA = [], extraKey = '';
+S.extras = function(list){
+  const k = list.map(function(o){ return o.type + o.m + (o.side || 1); }).join(',');
+  if (k === extraKey) { let ch = false; for (let i = 0; i < list.length; i++) { const a = list[i].a == null ? 1 : list[i].a; if (EXTRA[i] && EXTRA[i].a !== a) { EXTRA[i].a = a; ch = true; } } if (ch) farReset(); return; }   // 只變不透明度（小女孩淡出，約一秒）：不用重排，遠景快取重畫
+  extraKey = k; EXTRA = list.map(function(o){ return { type:o.type, m:o.m, side:o.side || 1, text:'', a:o.a == null ? 1 : o.a, ex:true }; }); mergeProps(); farReset();
+};
 // 彎道內側擋著一棵大樹、一顆長苔的大石頭、一片岩壁或一叢高箭竹：看起來路是為了繞過它才轉彎。
 // 大彎再沿著內側多種幾叢灌木：擋住彎過去那一段路，要走到彎裡才慢慢看到前面的路（只靠前後順序和位置，不多畫一層）
 const BEND_MIN = 0.17;          // 轉超過這麼多弧度（約 10 度）的彎才放
@@ -1898,9 +1937,13 @@ S.resize = function(){
   WARM.addColorStop(0, 'rgba(255,214,140,1)'); WARM.addColorStop(0.55, 'rgba(255,200,130,0.55)'); WARM.addColorStop(1, 'rgba(255,190,120,0)');
   buildStars();
 };
-S.setMountain = function(m){
-  if (M === m && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
-  M = m; TH = m.theme || {}; seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
+// 路邊開花的杜鵑叢：只有杜鵑季（SX.SEASONS 的 rhodo 那段日期）才放；花季以外不放，位置讓給箭竹、石頭、草。o.rhodo 由遊戲傳進來
+let rhodoOn = false;
+S.setMountain = function(m, o){
+  const ro = !!(o && o.rhodo);
+  EXTRA = []; extraKey = '';   // 路上的小東西跟著山換（遊戲端下一次 S.extras 再放）
+  if (M === m && ro === rhodoOn && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
+  M = m; rhodoOn = ro; TH = m.theme || {}; seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
   N = Math.ceil((total + 320) / SEG);
   curve = new Float32Array(N + 1); elev = new Float32Array(N + 2); head = new Float64Array(N + 2); stepF = new Uint8Array(N + 1);
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
@@ -2476,11 +2519,11 @@ const PET_COL = {
 // 寵物美術圖：pet_<id>_step8（一列八格，播放順序在 art.js PET_ORDER）；沒有就用舊的四格 pet_<id>_walk；柴犬也接受第一批的 shiba_walk／shiba_sit。高度單位公分
 // 2026-11-24 回報寵物大小不一致（柴犬比黑熊大很多、藍鵲像一個藍色小人）：大小只寫在這裡，照真實比例 小黑熊 > 柴犬 ≈ 石虎 > 藍鵲（登山客 176 公分）；
 // 藍鵲飛的時候翅膀張開，飛行圖畫 PET_FLY.k 倍高；坐著的圖都畫 PET_SIT 倍高（別的地方不准另外寫寵物的高度）
-const PET_H = { bear:72, shiba:50, leopardcat:48, magpie:28 }, PET_SIT = 0.95;
+const PET_H = { bear:72, shiba:50, leopardcat:48, magpie:28, redgirl:100 }, PET_SIT = 0.95;   // 紅衣小女孩：六歲左右的小孩
 // 寵物步伐：跟登山客一樣照「走了多遠」換格（腳不會在地上滑），節奏從登山客的步頻來：照這座山平常速度走時，登山客每秒走 GAIT.walkHz 步（半個循環），
 // 寵物每秒走完「登山客的循環數 × 這個倍數」個循環（八格一輪）。小狗腿短步子碎、黑熊慢吞吞、石虎輕快；登山客累了、爬階梯變慢時寵物跟著慢
 // （2026-11-24 回報寵物走路怪：以前每秒固定 0.85～1.25 輪，跟登山客的步伐不搭，柴犬看起來在原地狂踩）
-const PET_GAIT = { shiba:1.7, bear:1.2, leopardcat:1.5 };
+const PET_GAIT = { shiba:1.7, bear:1.2, leopardcat:1.5, redgirl:1.6 };
 // 藍鵲：在登山客右邊飛（約肩膀到頭的高度），一直拍翅膀、輕輕上下浮、左右飄；休息、睡覺時慢慢飛下來停在旁邊（pet_magpie_sit）
 // x：比地上寵物的位置再往右幾公分；y：飛的時候圖的下緣離地幾公分（飛在登山客肩膀上方，看得出是鳥）；k：飛行圖畫 PET_H.magpie 的幾倍高（翅膀張開）；hz：每秒拍幾下翅膀（十二格一輪）；bob、drift：上下、左右飄幾公分，幾秒一輪；land：飛下來、飛回去要幾秒
 const PET_FLY = { ids:{ magpie:1 }, x:-6, y:128, k:1.6, hz:2.1, bob:4, bobT:2.3, drift:5, driftT:5.5, land:1.2 };
@@ -2528,11 +2571,32 @@ function petFly(s, P, x, y, u, t){
   ctx.restore();
   return true;
 }
+// 紅衣小女孩（沒有美術圖時）：程式畫的背影，邊走邊輕輕上下、雨鞋一前一後
+function drawGirl(x, y, u, s, ph){
+  const H = PET_H.redgirl * u, walk = !(s.rest || s.sleep) && hero.mv > 0.3, sw = walk ? ph : 0, bob = walk ? Math.abs(Math.sin(ph)) * 2 * u : 0;
+  if (LIT.on) footShadow(x, y, u, 40, 16, PET_H.redgirl, 1, jhG); else ctx.drawImage(SHADOW, x - 20 * u, y - 8 * u, 40 * u, 16 * u);
+  on2D(function(){ ctx.save(); ctx.translate(x, y - bob); ctx.lineJoin = ctx.lineCap = 'round'; girlShape(ctx, H, sw); ctx.restore(); });
+}
+// 紅衣小女孩當夥伴：走在登山客後面一點（離鏡頭近一點、旁邊一點）；走一陣子會一閃不見，幾秒後從前面冒出來，再慢慢落回後面
+// next 下一次不見是幾秒後 [最短, 最長]；out 淡出幾秒；gone 不見幾秒；back 從前面落回後面要幾秒；behind／ahead：(x 公分, y 公分, 大小倍數)
+const GIRL = { next:[40, 90], out:0.35, gone:2.6, back:5, behind:[62, 16, 0.96], ahead:[30, -70, 0.8] };
+const girlS = { at:-1, ph:0 };   // at：這一段開始的時間；ph 0 跟在後面、1 淡出、2 不見、3 從前面落回來
+function girlPos(t, moving){
+  const G = GIRL, R = RMOT && RMOT.matches;
+  if (girlS.at < 0 || t < girlS.at) { girlS.at = t; girlS.ph = 0; girlS.wait = G.next[0] + Math.random() * (G.next[1] - G.next[0]); }
+  const e = t - girlS.at, bh = G.behind, ah = G.ahead;
+  if (girlS.ph === 0 && e > girlS.wait && moving && !R) { girlS.ph = 1; girlS.at = t; return girlPos(t, moving); }
+  if (girlS.ph === 1) { if (e > G.out) { girlS.ph = 2; girlS.at = t; } return [bh[0], bh[1], bh[2], 1 - e / G.out]; }
+  if (girlS.ph === 2) { if (e > G.gone) { girlS.ph = 3; girlS.at = t; } return [0, 0, 1, 0]; }
+  if (girlS.ph === 3) { const k = Math.min(1, e / G.back), q = k * k * (3 - 2 * k); if (k >= 1) { girlS.ph = 0; girlS.at = t; girlS.wait = G.next[0] + Math.random() * (G.next[1] - G.next[0]); } return [ah[0] + (bh[0] - ah[0]) * q, ah[1] + (bh[1] - ah[1]) * q, ah[2] + (bh[2] - ah[2]) * q, Math.min(1, e / 0.4)]; }
+  return [bh[0], bh[1], bh[2], 1];
+}
 function drawPet(s, x, y, u, t, ph){
   if (!s.pet) return;
   if (petArt(s, x, y, u, t, ph || 0)) return;
   if (s.pet === 'shiba') { on2D(function(){ drawDog(x, y, u * 0.98, s, t); }); return; }
   if (s.pet === 'magpie') { on2D(function(){ drawBird(x, y, u, s, t); }); return; }
+  if (s.pet === 'redgirl') { drawGirl(x, y, u, s, ph || 0); return; }
   const pc = PET_COL[s.pet]; if (!pc) return;
   const keep = [DOG_L, DOG_S, CRM_L, CRM_S];
   [DOG_L, DOG_S, CRM_L, CRM_S] = pc;
@@ -2612,7 +2676,8 @@ function drawHero(s, t, bx, by, bs, bart){
   hero.sx = X; hero.sy = Y; hero.u = u; hero.top = Y - (bart ? SCALE.heroBench : sit ? SCALE.heroSit : SCALE.hero) * 95 * u;
   ctx.globalAlpha = 1;
   LIT.on = true; benchArt = !!bart;   // 自己和寵物照登山畫面的陽光上光（artFrame）
-  drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
+  if (s.pet === 'redgirl' && !onB && !rock && !sit) { const g = girlPos(t, hero.mv > 0.3); if (g[3] > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * g[3]; drawPet(s, X + g[0] * u, Y + g[1] * u - 6 * u, u * g[2], t, hero.pph); ctx.globalAlpha = a0; } }   // 紅衣小女孩：跟在後面、偶爾一閃不見從前面冒出來（girlPos）
+  else drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
   if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
@@ -4243,16 +4308,26 @@ function drawBend(o, i, j, fq, fade, snowTrees){
   proj(j, o.f, false);
   plantAt(sp, i, o.side, xo, o.sc, fq, farA(j, 64, 8), fade, !tree);
 }
+// 營火的暖光：一圈會輕輕閃的橘色光（疊亮）
+function fireGlow(x, y, gs, t){
+  const r = gs * (2.2 + 0.15 * Math.sin(t * 7) + 0.1 * Math.sin(t * 13)), a0 = ctx.globalAlpha, op = ctx.globalCompositeOperation;
+  ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a0 * 0.5; ctx.drawImage(GLOW_W(), x - r, y - r, r * 2, r * 2); ctx.globalAlpha = a0; ctx.globalCompositeOperation = op;
+}
+let glowW = null;
+function GLOW_W(){ if (glowW) return glowW; glowW = mk(64, 64); const g = glowW.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,190,90,0.9)'); gr.addColorStop(0.4, 'rgba(255,140,50,0.35)'); gr.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return glowW; }
 function drawProp(o, i, j, f, fq, t, fade){
   const sp = o.type === 'sign' ? getSign(o.text) : o.type === 'bench' && o.side < 0 && SPR.benchL ? SPR.benchL[0] : (SPR[o.type] && SPR[o.type][0]); if (!sp) return;   // 長椅背面的圖是斜的：左邊那張鏡射，兩邊都朝前方的風景
   proj(j, f, false);
-  const mid = PXO[o.type] === 0, P = mid ? null : seatAt(i, o.side, PXO[o.type] - RW + rwAt(i), sp.w * 0.5), x = mid ? gx : P.x, y = mid ? gy : P.y, dw = sp.w * gs, dh = sp.hm * gs;   // 離路 0 的（倒木）：橫在路中間
+  const road = o.ex && (o.type === 'twig' || o.type === 'girl');   // 遊戲放在路面上的小東西（樹枝、遠處的小女孩）：跟隊友一樣照路面（階梯踏面）的高度放，不經過路旁的 seatAt
+  const mid = PXO[o.type] === 0 || road, P = mid ? null : seatAt(i, o.side, PXO[o.type] - RW + rwAt(i), sp.w * 0.5), x = road ? gx + o.side * (PXO[o.type] - RW + rwAt(i)) * gs : mid ? gx : P.x, y = road && sAt(i) === 1 ? HOR - (stairLift(pW[j], pW[j + 1], true, f, false) - camY) * gs : mid ? gy : P.y, dw = sp.w * gs, dh = sp.hm * gs;   // 離路 0 的（倒木）：橫在路中間
+  if (o.ex && o.type === 'fire' && (isNight || sunVis < 0.5)) fireGlow(x, y - dh * 0.4, gs, t);   // 小營火：天暗了有一圈暖光
+  if (o.ex && o.a < 1) { if (o.a <= 0.01) return; ctx.globalAlpha = fade * o.a; }
   const bArt = o === benchO && !heroDone && !!ART.get('hiker_bench');   // 坐長椅休息：整張「人坐在長椅上」的圖取代空長椅
   if (bArt) { drawHero(curS, t, x, y, gs, true); heroDone = true; ctx.globalAlpha = fade; }
   else drawSpr(sp, x, y, gs, fq, 1, fade);
   if (o === benchO && !heroDone && !bArt) { drawHero(curS, t, x, y - SCALE.benchSeat * 1.12 * gs, gs); heroDone = true; ctx.globalAlpha = fade; }   // 坐在長椅上：畫在長椅前面（椅面在圖高 47%，椅面中間再往後一點）
   ctx.globalAlpha = fade * clamp((dh - 2) / 2.5, 0, 1);
-  if (o.type === 'treasure' && ctx.globalAlpha > 0.01) sparkle(x, y - dh * 0.6, gs, t, o.m);
+  if ((o.type === 'treasure' || o.type === 'twig') && ctx.globalAlpha > 0.01) sparkle(x, y - dh * 0.6, gs, t, o.m);
   ctx.globalAlpha = fade;
   if (HIT[o.type] && dh > 14 && x > -dw && x < W + dw && y > 0 && y - dh < H) {
     const h = hits[hitN] || (hits[hitN] = { o:{ type:'', m:0 }, x:0, y:0, w:0, h:0, cx:0, top:0 }); hitN++;
@@ -5155,7 +5230,7 @@ S.nearby = function(){
   const d = curS ? (curS.dist || 0) : 0; let best = null;
   for (let i = 0; i < hitN; i++) {
     const h = hits[i], ty = h.o.type;
-    if (ty !== 'bench' && ty !== 'view' && ty !== 'treasure') continue;
+    if (ty !== 'bench' && ty !== 'view' && ty !== 'treasure' && ty !== 'twig') continue;
     if (h.o.m < d - 1.5 || h.cx < 12 || h.cx > W - 12 || h.top < HOR - 60 || h.top > H - 40) continue;
     if (!best || h.o.m < best.o.m) best = h;
   }
@@ -5164,6 +5239,7 @@ S.nearby = function(){
 S.charPos = function(){ return { x:hero.sx, y:hero.top }; };
 // 拍立得的比例（寬 / 高）：要跟 css 的 .pol img aspect-ratio 一樣（check 會檢查）
 const PHOTO_AR = 36 / 26;
+S.PHOTO_AR = PHOTO_AR;   // 山頂時刻拍的照片用同一個比例（game.js topView）
 // 構圖：lens 鏡頭焦距倍數（小於 1 是廣角，登山客變小、拍進更多風景）、zw 取景寬度（佔畫面寬的比例）、
 //       fx 登山客在照片左右的位置、fy 腳底在照片上下的位置（0 頂、1 底）
 const PHOTO_COMPS = [

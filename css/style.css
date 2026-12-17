@@ -273,6 +273,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .petPick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .petPick .pet{border:2.5px solid var(--ink);border-radius:var(--irrS);padding:8px 4px 6px;text-align:center;font-size:13px;background:linear-gradient(170deg,#fff7e2,#f0dfb8);color:var(--ink);text-shadow:none;box-shadow:0 3px 0 var(--ink);transition:transform .1s}
 .petPick .pet canvas,.petPick .pet svg,.petPick .pet img{width:52px;height:52px;display:block;margin:0 auto 2px}
+.petPick .petQ{display:flex;align-items:center;justify-content:center;width:52px;height:52px;margin:0 auto 2px;font-size:28px;font-weight:700;color:#8a7a5a}   /* 超級隱藏的夥伴：解鎖前只有一個「？」 */
 .petPick .pet.on{background:linear-gradient(170deg,#fff2b8,#ffd978);transform:translateY(-3px) rotate(-1.5deg);box-shadow:0 6px 0 var(--ink)}
 .petPick .pet:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
 
@@ -538,6 +539,37 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .affList{list-style:none;margin:0 0 8px;padding:0}
 .affList li{display:flex;align-items:center;gap:8px;padding:4px 2px;border-top:1px dashed rgba(58,42,32,.2);font-size:13px;color:var(--ink2);opacity:.6}
 .affList li.on{opacity:1;color:var(--ink)}
+/* 社交四項（social.js）：送禮物視窗、收到禮物、隊伍每週目標、全服排行分頁、好感最高等級的紀念日和合照相簿 */
+.gList{display:flex;flex-direction:column;gap:8px;margin:6px 0 8px}
+.gOpt{display:flex;align-items:center;gap:10px;padding:9px 10px;border:2px solid var(--ink);border-radius:var(--irrS);background:var(--paperBg);color:var(--ink);text-shadow:none;font-size:14px}
+.gOpt>i{font-style:normal;font-size:26px;width:36px;height:36px;flex:none;display:flex;align-items:center;justify-content:center}
+.gOpt>i img,.gOpt>i svg{width:36px;height:36px;object-fit:contain}
+.gOpt>span{flex:1;min-width:0;line-height:1.4}.gOpt small{display:block;color:var(--ink2);font-size:12px}
+.gOpt .cbtn{flex:none;white-space:nowrap}
+.gOpt.off{opacity:.55}
+.mCard .gNote{color:#fff7e4;opacity:1;margin-bottom:4px}
+.mCard .gH{margin-top:12px}
+.gPick{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px;margin:6px 4px}
+.mCard .gPick .pol{margin:0;transform:rotate(-1.5deg);padding:5px 5px 20px;font:inherit}.mCard .gPick .pol:nth-child(2n){transform:rotate(1.5deg)}
+.mCard .gPick .pol p{font-size:11px;bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.goal{margin-top:8px;padding:8px 10px;border:2px dashed rgba(58,42,32,.4);border-radius:12px;background:#fff8e6;font-size:13px;color:var(--ink);line-height:1.5}
+.goal .dyBar{margin:6px 0}
+.seg{display:flex;gap:6px;margin-bottom:8px}
+.rankMe{position:sticky;bottom:0;background:#fff1c8;border:2px solid var(--ink);border-radius:10px;padding:6px 10px;display:flex;gap:8px;font-size:14px;color:var(--ink)}
+.rankMe i{font-style:normal}.rankMe b{flex:1;font-weight:normal;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.affAnn,.affAlbum{margin-top:10px}
+.annList{list-style:none;font-size:13px;color:var(--ink);margin:4px 0 2px}
+.annList li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1.5px dashed rgba(58,42,32,.25)}
+.annList li:first-child{border-top:0}.annList small{color:var(--ink2);white-space:nowrap}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px 8px;margin:10px 4px}
+.mCard .duoPol{margin:0;transform:rotate(-1.5deg);padding:5px 5px 20px;font:inherit;width:100%}.duo .duoPol:nth-child(2n){transform:rotate(1.5deg)}
+.mCard .duoPol p{font-size:11px;bottom:3px}
+.mCard .duoPol.big{transform:rotate(-1deg);margin:4px 8px 14px;width:auto;display:block;padding:7px 7px 24px}.mCard .duoPol.big p{font-size:13px}
+.duoPh{aspect-ratio:36/26;border:1.5px solid var(--ink);background:linear-gradient(#bfe0ee 0 55%,#8fbf7a 55%);position:relative;overflow:hidden}
+.duoPh::after{content:"";position:absolute;left:18%;right:18%;bottom:22%;height:46%;background:#6f8f64;clip-path:polygon(0 100%,45% 0,100% 100%)}
+.duoPh i{position:absolute;bottom:8%;width:9%;height:26%;border-radius:40% 40% 20% 20%;background:#d9533f;z-index:2}
+.duoPh i::before{content:"";position:absolute;left:50%;top:-48%;width:80%;aspect-ratio:1;margin-left:-40%;border-radius:50%;background:#f3d2b0;border:1px solid var(--ink)}
+.duoPh i:nth-child(1){left:36%}.duoPh i:nth-child(2){left:52%;background:#4f8f45}
 .affList li i{flex:none;width:40px;font-style:normal;font-size:12px;text-align:center;border-radius:8px;background:#e6dccb}
 .affList li.on i{background:#ffd3e0;color:#b8325f}
 .affList li span{flex:1;min-width:0}
@@ -621,6 +653,19 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .tzTags small{font-size:12px;opacity:.7}
 .tzDesc{text-align:center;font-size:15px;line-height:1.6;padding:0 6px}
 .tzFirst{text-align:center;font-size:13px;margin-top:8px;opacity:.75}
+.tdRow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:10px 0 0}
+.tdRow small{width:100%;text-align:center;font-size:13px;opacity:.8}
+.byShare{display:flex;gap:8px;justify-content:center;margin:-2px 0 10px}
+.cert{position:relative;text-align:center;padding:18px 10px 26px;border:3px double #8a6a48;border-radius:8px;background:#fbf4e2}
+.cert p{font-size:16px;line-height:1.7;margin:6px 0}
+.cert .certName{font-size:26px;font-family:var(--fontT);margin:10px 0 4px}
+.certSeal{position:absolute;right:12px;top:12px;width:64px;height:64px;line-height:64px;border:3px solid #c0392b;border-radius:50%;color:#c0392b;font-style:normal;font-size:20px;transform:rotate(-12deg)}
+.qsDots{position:absolute;left:6px;bottom:5px;display:flex;gap:3px}.qsDots i{width:6px;height:6px;border-radius:50%;background:rgba(90,70,50,.2)}.qsDots i.on{background:#c0392b}
+.qsRow{display:flex;gap:6px}.qsRow i{font-style:normal;width:26px;height:26px;line-height:24px;text-align:center;border:2px solid rgba(90,70,50,.3);border-radius:50%;color:rgba(90,70,50,.4);font-size:14px}.qsRow i.on{border-color:#c0392b;color:#c0392b}
+.hutWall{box-sizing:border-box;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:14px;border-radius:10px;background:repeating-linear-gradient(90deg,#9a6a3e 0 46px,#8a5c33 46px 48px);box-shadow:inset 0 0 0 4px #6e4826}
+.hutSlot{min-width:0;box-sizing:border-box;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:3px solid #5a3a1e;border-radius:6px;background:#f4ead4;font:inherit;color:#5a4030;padding:4px}
+.hutSlot i{font-style:normal;font-size:26px;opacity:.35}.hutSlot small{font-size:11px;line-height:1.2;text-align:center}.hutSlot .artImg,.hutSlot svg{width:70%;height:auto}
+.hutMore{display:flex;flex-direction:column;align-items:center;gap:4px;margin:12px 0}.hutMore small{font-size:13px;opacity:.8}
 .tzBtns{margin-top:14px;align-items:stretch;justify-content:space-between}
 .tzBtns .tzArr{flex:none}   /* 左右箭頭固定寬，不跟「回背包」平分（平分會把「回背包」擠到被切掉） */
 .tzArr{width:48px;padding:6px 0;font-size:24px;line-height:1}
@@ -643,7 +688,7 @@ input[type=range]{width:100%;accent-color:#6fb257}
 .awayParcel b{font-size:18px;color:#c0602a}
 @keyframes awWiggle{0%,70%,100%{transform:rotate(0)}76%{transform:rotate(-8deg)}84%{transform:rotate(7deg)}92%{transform:rotate(-4deg)}}
 /* ───── 相簿第二排分頁、徽章、奇遇圖鑑 ───── */
-.tabs.tabsGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}   /* 相簿 6 個分頁：一排 3 個、兩排，375 寬也不會擠成兩行字 */
+.tabs.tabsGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}   /* 相簿 7 個分頁：一排 4 個、兩排（2026-12-16 加山屋），375 寬也不會擠成兩行字 */
 .tabsGrid .tab{white-space:nowrap;min-width:0}
 @media (max-width:389px){.tabsGrid .tab{font-size:14px}}
 .colHead{margin:4px 0 10px;text-align:center;font-size:15px;color:#fff7e4;text-shadow:var(--txo)}
@@ -985,6 +1030,28 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .summitBig>img{height:1.15em;width:auto;vertical-align:-3px;margin-right:4px}   /* 登頂卡片「山幣 +N」的小錢幣 */
 #scrClimb #restSheet #rsDown{position:absolute;right:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時想下山：木牌右上角，按兩次 */
 #restSheet h4{padding:0 64px}   /* 右上角留給「下山」 */
+
+/* ───────── 山頂時刻：登頂後第一人稱看出去（登頂插圖放大成整個畫面，可以左右轉頭） ───────── */
+#topView{position:absolute;inset:0;z-index:60;overflow:hidden;background:#1d2433;opacity:0;touch-action:none;cursor:grab}
+#topView>img{position:absolute;left:0;top:0;height:100%;width:auto;max-width:none;will-change:transform;pointer-events:none}
+#topView>i{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(20,26,40,.28),transparent 22%,transparent 70%,rgba(20,26,40,.45))}
+#topView.tv-night>i{background:linear-gradient(rgba(8,14,44,.78),rgba(14,22,60,.62));mix-blend-mode:multiply}
+#topView.tv-dusk>i{background:linear-gradient(rgba(190,80,40,.3),rgba(60,30,60,.4));mix-blend-mode:multiply}
+#topView.tv-fog>i,#topView.tv-rain>i,#topView.tv-snow>i{background:linear-gradient(rgba(226,232,238,.72),rgba(226,232,238,.5))}
+#topView>p{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 64px);margin:0;text-align:center;color:#fff7e4;text-shadow:var(--txo);font-size:15px;pointer-events:none}
+#topView>p>b{display:block;font-family:var(--fontT,inherit);font-size:26px;letter-spacing:.08em}
+#topView>div{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);display:flex;justify-content:center;gap:14px}
+#topView>div .cbtn{white-space:nowrap;min-width:112px}
+.mFlash{position:absolute;inset:0;background:#fff;pointer-events:none;opacity:0}
+/* 登頂紀錄卡（抵達終點視窗裡） */
+.topRec{margin:10px 0;padding:10px 12px;border:2px dashed var(--ink2);border-radius:12px;background:rgba(255,250,232,.7);text-align:left}
+.topRec h4{margin:0 0 6px;font-size:16px;text-align:center}
+.topRec dl{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+.topRec dl>div{display:flex;justify-content:space-between;gap:6px;font-size:14px;white-space:nowrap}
+.topRec dt{color:var(--ink2)}.topRec dd{margin:0;font-weight:bold}
+.topRec p{margin:8px 0 0;font-size:14px;line-height:1.5;text-align:center}
+/* 親眼登頂：集印帳的章多一圈金框 */
+.stampSlot.seen{border:3px solid #d9a521;background:radial-gradient(circle,rgba(255,244,200,.9) 55%,rgba(245,205,95,.55));box-shadow:0 0 0 2px #fff3c4,0 0 0 4px #b8860b,0 2px 6px rgba(120,80,10,.35)}
 /* 走到那裡看照片：路邊小木牌（固定在步道右邊，不跟著物件走）、拍立得牆、看大圖的照片旁那句話和檢舉 */
 .phTag{left:auto;right:10px;top:44%;transform:none;text-align:center;line-height:1.35;white-space:nowrap}
 .spSub{text-align:center;font-size:13px;opacity:.85;margin:-4px 0 10px}
@@ -1003,6 +1070,36 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .ucWhere small{display:block;opacity:.85;font-size:12.5px;line-height:1.5;margin-bottom:8px}
 .ucCap{width:100%;font:inherit;font-size:15px;padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fffdf6;color:var(--ink);margin-bottom:10px}
 .ucRules{list-style:disc;padding-left:20px;margin-bottom:12px;font-size:13.5px;line-height:1.65}
+
+/* ───────── 路上的小東西、收集品、圖鑑（2026-12-16 主人核准）───────── */
+#scrClimb #restSheet #rsFire{position:absolute;left:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時生小營火：木牌左上角（有樹枝才出現） */
+#zkPop{position:absolute;left:10px;top:42%;z-index:7;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:2.5px solid var(--ink);border-radius:999px;background:linear-gradient(170deg,#fff7e2,#f0dfb8);color:var(--ink);box-shadow:0 3px 0 var(--ink);
+  transform:translateX(calc(-100% - 20px));opacity:0;transition:transform var(--t) var(--ease),opacity var(--t) var(--ease);pointer-events:none;text-align:left}
+#zkPop.on{transform:none;opacity:1;pointer-events:auto;animation:zkBob 2.4s ease-in-out infinite}
+#zkPop .zkI{width:44px;height:44px;display:block;flex:none;filter:brightness(0) opacity(.55)}   /* 還沒點：只看到影子 */
+#zkPop .zkI>*{width:100%;height:100%;display:block}
+#zkPop b{display:block;font-size:15px;font-weight:normal}
+#zkPop small{display:block;font-size:12px;opacity:.75}
+@keyframes zkBob{50%{transform:translateY(-4px)}}
+@media (prefers-reduced-motion:reduce){#zkPop.on{animation:none}}
+.bagTabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px}
+.colList{display:flex;flex-direction:column;gap:6px}
+.colRow{display:flex;align-items:center;gap:8px;padding:6px 8px;border:2px solid rgba(60,40,20,.25);border-radius:12px;background:rgba(255,250,235,.7)}
+.colRow .colI{width:40px;height:40px;flex:none;display:block}
+.colRow .colI>*{width:100%;height:100%;display:block}
+.colRow .colT{flex:1;min-width:0;font-size:14px;line-height:1.25}
+.colRow .colT small{display:block;font-size:11.5px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.colRow .cbtn{flex:none;white-space:nowrap}
+.zkChips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.zkGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.zkCard{border:2.5px solid var(--ink);border-radius:var(--irrS);padding:6px 4px;text-align:center;background:linear-gradient(170deg,#fff7e2,#f0dfb8);color:var(--ink);font-size:13px;line-height:1.2;min-width:0}
+.zkCard .zkI{width:56px;height:56px;margin:0 auto 4px;display:block}
+.zkCard .zkI>*{width:100%;height:100%;display:block}
+.zkCard.rare{background:linear-gradient(170deg,#fff1f6,#f4d4e2)}
+.zkCard.hid{opacity:.6;border-style:dashed}
+.zkCard.hid .zkI{filter:brightness(0) opacity(.25)}
+.zkCard small{display:block;font-size:11px;opacity:.75;margin-top:2px}
+.bagTabs .cbtn{font-size:15px!important}
 /* 實景照片：每週「你的照片幫了山友」、開拓者小卡、集印帳的金色章框 */
 .hpL{list-style:none;background:#fff3c8;border:2px solid #b08050;border-radius:10px;padding:8px 12px;margin:0 4px 10px;font-size:14.5px;line-height:1.6}
 .hpL li{margin-bottom:6px}.hpL li b{display:block;font-weight:normal}.hpL li span{display:block;padding-left:1.6em}

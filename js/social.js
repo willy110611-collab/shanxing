@@ -111,7 +111,7 @@
     catch(e){ throw new Error('連不上伺服器，檢查一下網路'); }
     const d = await r.json().catch(() => ({}));
     if (r.status === 401 && acct) { throw new Error('登入失效，請到「我的帳號」用名字＋密碼或復原碼重新登入'); }
-    if (!r.ok) { const er = new Error(d.error || ('連線出了點狀況（' + r.status + '），晚點再試')); er.data = d; throw er; }   // data：伺服器回的整包（例如暫停上傳的 pause）
+    if (!r.ok) { const e = new Error(d.error || ('連線出了點狀況（' + r.status + '），晚點再試')); e.status = r.status; e.data = d; throw e; }   // status：舊伺服器沒有新網址（404）時，新功能自己藏起來；data：伺服器回的整包（例如暫停上傳的 pause）
     return d;
   }
   async function register(name){
@@ -287,6 +287,7 @@
       friends = f.friends || []; friendMax = f.max || 0; friendsAt = Date.now(); affRule = f.aff || affRule;
       affSync();
       renderFriends();
+      giftPull(); annCheck();   // 收到的禮物、今天是不是最高等級好友的紀念日
       updateBadge();
     } catch(e){ if (tab !== 'plaza') toast(e.message, 3000); }
     if (!netReady) { netReady = true; renderFriends(); }
@@ -300,7 +301,7 @@
     if (!acct) return renderWelcome();   // 沒有帳號時每個分頁都先顯示取暱稱的卡（好友、帳號分頁都要有帳號）
     const body = $('#lobbyBody'); if (body) body.classList.toggle('plazaMode', tab === 'plaza');
     if (tab !== 'plaza' && PZ()) PZ().unmount();
-    if (tab === 'plaza') renderPlaza(); else if (tab === 'friends') renderFriends(); else renderMe();
+    if (tab === 'plaza') renderPlaza(); else if (tab === 'friends') renderFriends(); else if (tab === 'rank') renderRank(); else renderMe();
   }
   // 廣場分頁：整塊是廣場畫面，左下角聊天框，右下角打招呼
   function renderPlaza(){
@@ -373,11 +374,12 @@
       ${pet ? `<div class="frPet">${SX.art.img('pet_' + pet.id + '_face', '', 'frPetImg')}<span>夥伴：<b>${esc(pet.name)}</b></span></div>` : ''}
       <div class="affStats frStats"><span>總共走了<b>${km(f.walked)}</b></span><span>登頂<b>${f.summits || 0} 次</b></span><span>本週<b>${km(f.week)}</b></span></div>
       ${a ? `<div class="frAff"><span class="affTag${SX.affHas(a.lv, 'heart') ? ' pink' : ''}">♥ Lv${a.lv}</span><span>一起走了 <b>${(a.km || 0).toFixed(1)} km</b>・一起登頂 <b>${a.tops || 0} 次</b></span><button class="cbtn sm" id="fcAff">好感詳情</button></div>` : ''}
-      <div class="mBtns">${mate ? '<span class="tmTag">隊友</span>' : canInv ? '<button class="cbtn go" id="fcInv">邀請跟隨</button>' : ''}<button class="cbtn" id="fcOk">關閉</button></div>`;
+      <div class="mBtns">${mate ? '<span class="tmTag">隊友</span>' : canInv ? '<button class="cbtn go" id="fcInv">邀請跟隨</button>' : ''}${giftOk !== false ? '<button class="cbtn" id="fcGift">送禮物</button>' : ''}<button class="cbtn" id="fcOk">關閉</button></div>`;
     const close = () => $('#modal').classList.remove('on');
     $('#fcX').onclick = close; $('#fcOk').onclick = close;
     if ($('#fcAff')) $('#fcAff').onclick = () => affCard(f);
     if ($('#fcInv')) $('#fcInv').onclick = () => { close(); teamInvite(f.id); };
+    if ($('#fcGift')) $('#fcGift').onclick = () => { if (A().pop) A().pop(); giftCard(f); };
   }
   // 移除好友：先問一下；伺服器兩邊一起刪，兩人之間還沒回覆的邀請也取消，已經在一起爬的隊伍不受影響
   function removeCard(f){
@@ -498,6 +500,7 @@
     if (had && !T && !teamGone) bgNote('隊伍解散了，接下來自己慢慢走', 3600);
     teamGone = false;
     if (d.handover) bgNote(`${d.handover}接手當隊長了`, 4200);
+    goalClaim();   // 隊伍每週目標達成了還沒領：領一次（一人一週一次）
     const p = partyOf(T);
     if (JSON.stringify(p) !== JSON.stringify(party)) setParty(p);
     // 裝備系統：同一趟的隊友帶著的隊伍裝備（帳篷、爐具）我也有效；隊友幫我修好的裝備收下來、回報收到
@@ -558,6 +561,7 @@
     const L = [...T.members].sort((a, b) => (b.id === T.leader) - (a.id === T.leader));
     return `<div class="setRow tmCard"><h4>我的隊伍（${T.members.length}／${teamMax}）</h4><p>${esc(head)}</p>
       ${L.map(x => `<div class="frRow"><span><b>${x.id === T.leader ? '👑 ' : ''}${esc(x.name)}</b>${x.id === acct.id ? '（我）' : ''}<small>${esc(memberLine(x))}</small></span></div>`).join('')}
+      ${goalHtml(T)}
       <div class="mBtns tmBtns">${lead && T.pick ? `<button class="cbtn go sm" data-tm="pick">${tr ? '選下一座山' : '選山出發'}</button>` : ''}<button class="cbtn sm${lead ? ' red' : ''}" data-tm="end">${lead ? '解散隊伍' : '離開隊伍'}</button></div></div>`;
   }
   // 隊長選山：每一座列出來，大家都能爬的才能按；不能選的寫原因（誰還沒解鎖、雪季要幾人以上組隊）
@@ -622,7 +626,7 @@
     if (meRoom) { meRoom.close(); meRoom = null; }
     if (!acct || !acct.id || document.hidden) return;
     const pull = () => teamFetch();
-    meRoom = room('u:' + acct.id, d => { if (d.type === 'invite') teamP ? teamP.then(pull) : pull(); });
+    meRoom = room('u:' + acct.id, d => { if (d.type === 'invite') teamP ? teamP.then(pull) : pull(); if (d.type === 'gift') giftPull(); });   // gift：好友送了禮物
   }
   document.addEventListener('visibilitychange', () => { meConnect(); if (!document.hidden && acct) teamFetch(); });
   meConnect();
@@ -941,9 +945,11 @@
       <div class="affHead"><span class="affTag big${SX.affHas(a.lv, 'heart') ? ' pink' : ''}">♥ Lv${a.lv}</span><span>好感 <b>${a.pts}</b>${top ? '・已經是最高等級' : `・下一級還差 <b>${a.next - a.pts}</b>`}</span></div>
       <div class="dyBar"><i style="width:${pct}%"></i></div>
       <div class="affStats"><span>一起走了<b>${(a.km || 0).toFixed(1)} km</b></span><span>一起登頂<b>${a.tops || 0} 次</b></span>${R ? `<span>今天<b>+${a.today || 0}</b></span>` : ''}</div>
+      ${affTopHtml(f)}
       <ul class="affList">${SX.AFF_REWARDS.map(r => `<li class="${r.lv <= a.lv ? 'on' : ''}"><i>Lv${r.lv}</i><span>${esc(r.text)}</span>${L[r.lv - 1] != null ? `<small>${L[r.lv - 1]}</small>` : ''}</li>`).join('')}</ul>
       ${R ? `<p class="tiny">怎麼增加：一起爬時一起走每 ${R.walkM / 1000} km +${R.walkPts}（每天最多 +${R.walkCap}）、一起登頂 +${R.top}（同一座山一天一次）、按對方照片的愛心 +${R.like}（每天最多 +${R.likeCap}）；每天每位好友最多 +${R.day}。刪除好友後好感會留著，再加回來接著算。</p>` : ''}`;
     MO.progress(mc);
+    if (a.lv >= LV_TOP() && a.since) affAlbum(f);   // 最高等級：合照相簿從伺服器拿
     $('#afX').onclick = () => $('#modal').classList.remove('on');
   }
   function tick(){
@@ -973,12 +979,184 @@
     partyBox(); hintTick(); invPop();
   }
   setInterval(tick, 1000);
+  // ───────── 社交四項：好友送禮、隊伍每週目標、全服排行、好感最高等級的紀念日和合照相簿 ─────────
+  // 次數規則（每天送幾件、週目標每人幾次、排行列幾名）只在伺服器，跟著資料回來；收到時給多少山幣在 data.js 的 SX.SOCIAL。
+  // 舊伺服器沒有這些網址（回 404）：送禮鈕、相簿不出現，排行分頁寫「暫時看不到」，隊伍沒有目標那一塊
+  const KEY_ANNIV = 'shanxing-anniv-v1';   // 跳過的紀念日小卡：{ 好友 id:第幾天 }
+  let giftOk = null, giftSent = null, giftBusy = false, giftShown = {}, goalBusy = false, annSeen = load(KEY_ANNIV, {});
+  const LV_TOP = () => SX.AFF_REWARDS.length;   // 好感最高等級（Lv10）
+  const notFound = e => e && e.status === 404;
+  // 視窗、讀取畫面、封面、山的卡片都沒開：可以跳收到禮物、紀念日這種小卡（不然等一下再看）
+  const cardFree = () => { const L = $('#loading'); return !$('#modal').classList.contains('on') && !(L && !L.classList.contains('done')) && !$('#cover').classList.contains('on') && !$('#routeCard').classList.contains('on'); };
+  const cardQ = [];
+  function cardPump(){ if (!cardQ.length) return; if (!cardFree()) { setTimeout(cardPump, 1500); return; } cardQ.shift()(); }
+  const cardPush = fn => { cardQ.push(fn); cardPump(); };
+  async function giftPull(){
+    if (!acct || giftBusy || giftOk === false) return; giftBusy = true;
+    try {
+      const d = await api('/gifts'); giftOk = true; giftSent = d.sent || giftSent;
+      const fresh = (d.gifts || []).filter(g => !giftShown[g.id]);
+      if (fresh.length) { fresh.forEach(g => giftShown[g.id] = 1); cardPush(() => giftRecv(fresh)); }
+    } catch(e){ if (notFound(e)) giftOk = false; }
+    finally { giftBusy = false; }
+  }
+  const giftRow = (icon, name, sub, btn) => `<div class="gOpt${btn === null ? ' off' : ''}"><i>${icon}</i><span>${name}<small>${sub}</small></span>${btn || ''}</div>`;
+  // 收到禮物的小卡：按「收下」才真的收（伺服器回真的收下的那幾件，兩支手機不會收兩次）
+  function giftRecv(list){
+    const who = [...new Set(list.map(g => g.from_name || '山友'))], one = who.length === 1 ? list[0].frm : null;
+    const mc = $('#mCard'); $('#modal').classList.add('on'); mc.scrollTop = 0;
+    mc.innerHTML = `<h3>${who.length === 1 ? `${esc(who[0])}寄來${list.length === 1 ? '一份' : ` ${list.length} 份`}禮物` : `收到 ${list.length} 份禮物`}</h3>
+      ${list.map(g => g.kind === 'card' && g.img ? `<div class="pol"><img src="${esc(g.img)}" alt=""><p>${esc(g.cap || '明信片')}・${esc(g.from_name || '山友')}寄的</p></div>`
+        : g.kind === 'supply' ? `<div class="gList">${giftRow('🎒', '小補給', `${esc(g.from_name || '山友')}送的・${SX.SOCIAL.SUPPLY_COIN} ${SX.COIN.NAME}`)}</div>`
+        : (t => t ? `<div class="gList">${giftRow(SX.game.trImg(t), `${esc(t.name)}（${t.rarity}）`, `${esc(g.from_name || '山友')}多出來的寶物送你`)}</div>` : '')(SX.TREASURES.find(t => t.id === g.item))).join('')}
+      <div class="mBtns"><button class="cbtn go" id="gvOk">收下</button>${one && friends.some(f => f.id === one) ? '<button class="cbtn" id="gvBack">回送一份</button>' : ''}</div>`;
+    const take = async () => {
+      $('#gvOk').disabled = true; if ($('#gvBack')) $('#gvBack').disabled = true;
+      try {
+        const d = await api('/gifts/ack', { json: { ids: list.map(g => g.id) } });
+        const got = SX.game.giftIn(list.filter(g => d.ids.includes(g.id)));
+        if (got.length) { toast(got.join('、'), 3600); if (A().chime) A().chime(); }
+        return true;
+      } catch(e){ toast(e.message, 3000); $('#gvOk').disabled = false; if ($('#gvBack')) $('#gvBack').disabled = false; return false; }
+    };
+    $('#gvOk').onclick = async () => { if (await take()) { $('#modal').classList.remove('on'); cardPump(); } };
+    if ($('#gvBack')) $('#gvBack').onclick = async () => { if (await take()) { const f = friends.find(x => x.id === one); if (f) giftCard(f); else $('#modal').classList.remove('on'); } };
+  }
+  // 送禮物視窗（好友資訊卡的「送禮物」）
+  async function giftCard(f, mode){
+    const mc = $('#mCard'); $('#modal').classList.add('on'); mc.scrollTop = 0;
+    if (!giftSent) { mc.innerHTML = `<h3>送禮物給${esc(f.name)}</h3><div class="setRow">${MO.skeleton(3, 34)}</div>`; await giftPull(); if (!giftSent) { $('#modal').classList.remove('on'); toast('現在送不了禮物，晚點再試', 3000); return; } }
+    const S = giftSent, dailyDone = S.daily.includes(f.id), tLeft = Math.max(0, S.max - S.treasure);
+    if (mode === 'card') {   // 從相簿挑一張明信片
+      const P = SX.game.giftPhotos().slice(0, 30);
+      mc.innerHTML = `<button class="cbtn sm mBack" id="gfBack">← 返回</button><h3>挑一張明信片寄給${esc(f.name)}</h3>
+        ${P.length ? `<div class="gPick">${P.map(p => `<button class="pol" data-gp="${p.i}"><img src="${esc(p.img)}" alt=""><p>${esc(p.cap || '')}</p></button>`).join('')}</div>` : '<p class="summitBig">相簿裡還沒有照片，爬山時拍一張吧。</p>'}`;
+      $('#gfBack').onclick = () => giftCard(f);
+      $$('[data-gp]').forEach(b => b.onclick = () => { const p = P.find(x => x.i === +b.dataset.gp); if (p) giftSend(f, { kind: 'card', img: p.img, cap: p.cap, item: p.mt }, b); });
+      return;
+    }
+    const dups = SX.game.giftDups();
+    mc.innerHTML = `<button class="cbtn sm mBack" id="gfX">← 返回</button><h3>送禮物給${esc(f.name)}</h3>
+      <div class="gList">
+        ${giftRow('🎒', '小補給', `${esc(f.name)}收到 ${SX.SOCIAL.SUPPLY_COIN} ${SX.COIN.NAME}（不用花你的${SX.COIN.NAME}）`, dailyDone ? null : '<button class="cbtn sm go" id="gfSup">送</button>')}
+        ${giftRow('📮', '明信片', '從你的相簿挑一張寄給他', dailyDone ? null : '<button class="cbtn sm" id="gfCard">挑一張</button>')}
+      </div>
+      <p class="tiny gNote">${dailyDone ? `今天已經送過${esc(f.name)}了，明天再送。` : '小補給和明信片：每位好友每天選一樣送。'}</p>
+      <h3 class="gH">送多出來的寶物</h3>
+      <div class="gList">${dups.length ? dups.map(x => giftRow(SX.game.trImg(x.tr), `${esc(x.tr.name)}（${x.tr.rarity}）`, `你有 ${x.n} 件，送 1 件後還有 ${x.n - 1} 件`, tLeft ? `<button class="cbtn sm" data-gt="${x.tr.id}">送 1 件</button>` : null)).join('')
+        : '<p class="tiny gNote">沒有多出來的寶物。同一件拿到兩件以上，多的才能送（第一件永遠留著）。</p>'}</div>
+      <p class="tiny gNote">${tLeft ? `寶物每天最多送 ${S.max} 件（所有好友加起來），今天還能送 ${tLeft} 件。` : `今天的寶物送完了（每天 ${S.max} 件），明天再送。`}</p>`;
+    $('#gfX').onclick = () => friendCard(f);
+    if ($('#gfSup')) $('#gfSup').onclick = e => giftSend(f, { kind: 'supply' }, e.currentTarget);
+    if ($('#gfCard')) $('#gfCard').onclick = () => giftCard(f, 'card');
+    $$('[data-gt]').forEach(b => b.onclick = () => giftSend(f, { kind: 'treasure', item: b.dataset.gt }, b));
+  }
+  async function giftSend(f, g, btn){
+    if (g.kind === 'treasure' && !SX.game.giftDups().some(x => x.tr.id === g.item)) return;   // 已經只剩一件了
+    if (btn) btn.disabled = true;
+    try {
+      const d = await api('/gift', { json: Object.assign({ to: f.id }, g) });
+      giftSent = d.sent || giftSent;
+      if (g.kind === 'treasure') SX.game.giftOut(g.item);   // 伺服器收下了才從背包拿出來
+      const what = g.kind === 'supply' ? '小補給' : g.kind === 'card' ? '明信片' : ((SX.TREASURES.find(t => t.id === g.item) || {}).name || '寶物');
+      toast(`把${what}送給${f.name}了`, 2600); if (A().sparkle) A().sparkle();
+      giftCard(f);
+    } catch(e){ toast(e.message, 3200); if (btn) btn.disabled = false; if (e.status === 409) { giftSent = null; giftPull(); } }
+  }
+  // 隊伍每週目標：卡片上那一塊（人數不到伺服器的下限就沒有 goal）
+  function goalHtml(T){
+    const g = T && T.goal; if (!g) return '';
+    const done = g.have >= g.need, name = id => id === acct.id ? '我' : ((T.members.find(x => x.id === id) || {}).name || '隊友');
+    return `<div class="goal"><b>本週隊伍目標：一起登頂 ${g.need} 次</b><div class="dyBar"><i style="width:${Math.min(100, g.have / g.need * 100)}%"></i></div>
+      <span>${done ? `達成了！${g.claimed ? `每人 ${SX.SOCIAL.GOAL_COIN} ${SX.COIN.NAME}已經收到` : '正在送獎勵…'}` : `目前 ${g.have}／${g.need}・還差 ${g.need - g.have} 次`}・週一早上重新開始</span><br>
+      <span class="tiny">${g.per.map(x => `${esc(name(x.id))} ${x.n}`).join('・')}</span><br><span>達成：全隊每人 ${SX.SOCIAL.GOAL_COIN} ${SX.COIN.NAME}</span></div>`;
+  }
+  async function goalClaim(){
+    const g = team && team.goal; if (!g || g.have < g.need || g.claimed || goalBusy) return; goalBusy = true;
+    try {
+      const d = await api('/team/goal/claim', { json: {} });
+      if (team && team.goal) team.goal.claimed = true;
+      if (d.granted) { SX.game.coinAdd(SX.SOCIAL.GOAL_COIN); (SX.game.notice || toast)(`隊伍本週目標達成！拿到 ${SX.SOCIAL.GOAL_COIN} ${SX.COIN.NAME}`, 4200); }
+      renderFriends();
+    } catch(e){} finally { goalBusy = false; }
+  }
+  // 全服排行分頁：登頂次數／奇遇次數（都是累積總數）
+  let rankBy = 'summits';
+  async function renderRank(){
+    const body = $('#lobbyBody'); if (!body) return;
+    const head = `<div class="seg">${[['summits', '登頂次數'], ['enc', '奇遇次數']].map(([k, t]) => `<button class="tab${rankBy === k ? ' on' : ''}" data-rk="${k}">${t}</button>`).join('')}</div>`;
+    body.innerHTML = head + `<div class="setRow">${MO.skeleton(6, 28)}</div>`;
+    const bind = () => $$('[data-rk]').forEach(b => b.onclick = () => { if (A().pop) A().pop(); rankBy = b.dataset.rk; renderRank(); });
+    bind();
+    const by = rankBy, unit = '次';
+    try {
+      await report();   // 先把自己最新的次數送上去，名次才是現在的
+      const d = await api('/rank?by=' + by);
+      if (tab !== 'rank' || by !== rankBy) return;
+      body.innerHTML = head + `<div class="setRow"><h4>全服${by === 'enc' ? '奇遇' : '登頂'}排行</h4>
+        ${d.top.length ? d.top.map(x => `<div class="rankRow${x.me ? ' me' : ''}"><i>${x.rank}</i><b>${esc(x.name)}${x.me ? '（我）' : ''}</b><span>${x.n.toLocaleString('en-US')} ${unit}</span></div>`).join('') : '<p>還沒有人排上。</p>'}
+        <p class="tiny">前 ${d.max} 名。大約每 ${Math.round(d.every / 60000)} 分鐘更新一次。</p></div>
+        <div class="rankMe"><i>${d.me.rank ? `第 ${d.me.rank.toLocaleString('en-US')} 名` : '還沒排上'}</i><b>${esc(acct.name)}（我）</b><span>${(d.me.n || 0).toLocaleString('en-US')} ${unit}</span></div>`;
+      bind();
+    } catch(e){
+      if (tab !== 'rank') return;
+      body.innerHTML = head + `<div class="setRow"><p>${notFound(e) ? '排行暫時看不到，過幾天再來看看。' : esc(e.message)}</p></div>`; bind();
+    }
+  }
+  // 好感最高等級：紀念日（成為好友那天、第一次一起登頂、到 Lv10 那天、下一個紀念日）和合照相簿
+  const twDayNo = t => Math.floor((t + 8 * 3600e3) / 864e5);   // 台灣日期的第幾天（算「成為好友第幾天」）
+  const dayText = s => { const d = new Date(typeof s === 'number' ? s + 8 * 3600e3 : s + 'T00:00:00Z'); return `${d.getUTCFullYear()}/${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+  // 今天是不是紀念日、下一個紀念日：每 SX.SOCIAL.ANNIV_DAYS 天一次，加上每年成為好友的那一天
+  function annOf(since, t = Date.now()){
+    const days = twDayNo(t) - twDayNo(since), a = new Date(since + 8 * 3600e3), n = new Date(t + 8 * 3600e3);
+    const yrs = n.getUTCFullYear() - a.getUTCFullYear(), sameMD = n.getUTCMonth() === a.getUTCMonth() && n.getUTCDate() === a.getUTCDate();
+    const today = days > 0 && sameMD && yrs > 0 ? `${yrs} 週年` : days > 0 && days % SX.SOCIAL.ANNIV_DAYS === 0 ? `${days} 天` : null;
+    let ny = Date.UTC(n.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate()); if (twDayNo(ny - 8 * 3600e3) <= twDayNo(t)) ny = Date.UTC(n.getUTCFullYear() + 1, a.getUTCMonth(), a.getUTCDate());
+    const toY = twDayNo(ny - 8 * 3600e3) - twDayNo(t), toH = SX.SOCIAL.ANNIV_DAYS - days % SX.SOCIAL.ANNIV_DAYS;
+    const next = toY <= toH ? { name: `好友 ${new Date(ny).getUTCFullYear() - a.getUTCFullYear()} 週年`, left: toY } : { name: `好友 ${days + toH} 天`, left: toH };
+    return { days, today, next };
+  }
+  // 打開遊戲（好友清單拿回來）時：今天是最高等級好友的紀念日，跳一張小卡（同一天只跳一次）
+  function annCheck(){
+    friends.filter(f => f.aff && f.aff.lv >= LV_TOP() && f.aff.since).forEach(f => {
+      const a = annOf(f.aff.since); if (!a.today || annSeen[f.id] === a.days) return;
+      annSeen[f.id] = a.days; store(KEY_ANNIV, annSeen);
+      cardPush(() => { const mc = $('#mCard'); $('#modal').classList.add('on');
+        mc.innerHTML = `<h3>今天是紀念日</h3><p class="summitBig">今天是你和${esc(f.name)}成為好友<br><b>${a.today}</b><br>謝謝一路上有彼此。</p>
+          <div class="mBtns"><button class="cbtn go" id="anOk">好</button><button class="cbtn" id="anSee">看合照相簿</button></div>`;
+        $('#anOk').onclick = () => { $('#modal').classList.remove('on'); cardPump(); };
+        $('#anSee').onclick = () => affCard(f); });
+    });
+  }
+  // 好感卡最高等級多兩塊：先畫紀念日、相簿骨架，再去伺服器拿合照清單
+  function affTopHtml(f){
+    const a = f.aff; if (!a || a.lv < LV_TOP() || !a.since) return '';
+    const n = annOf(a.since);
+    return `<div class="setRow affAnn"><h4>我們的紀念日</h4><ul class="annList">
+        <li><span>成為好友</span><small>${dayText(a.since)}・已經 ${n.days} 天</small></li>
+        <li id="annFirst" hidden></li>
+        ${a.lv10 ? `<li><span>一輩子的山友（Lv${LV_TOP()}）</span><small>${dayText(a.lv10)}</small></li>` : ''}
+        <li><span>下一個：${n.next.name}</span><small>還有 ${n.next.left} 天</small></li></ul></div>
+      <div class="setRow affAlbum"><h4>合照相簿 <small class="tiny" id="albN"></small></h4><div id="albBody">${MO.skeleton(2, 60)}</div></div>`;
+  }
+  const duoPol = (x, big) => `<button class="pol duoPol${big ? ' big' : ''}" data-alb="${esc(x.day)}|${esc(x.mountain)}"><div class="duoPh"><i></i><i></i></div><p>${esc(mName(x.mountain))}・${esc(dayText(x.day).replace(/^\d+\//, ''))}</p></button>`;
+  async function affAlbum(f){
+    try {
+      const d = await api('/friends/album?id=' + encodeURIComponent(f.id)), box = $('#albBody'); if (!box) return;
+      if (d.first && $('#annFirst')) { const li = $('#annFirst'); li.hidden = false; li.innerHTML = `<span>第一次一起登頂（${esc(mName(d.first.mountain))}）</span><small>${dayText(d.first.day)}</small>`; }
+      $('#albN').textContent = d.album.length ? `${d.album.length} 張` : '';
+      box.innerHTML = d.album.length ? `<div class="duo">${d.album.map(x => duoPol(x)).join('')}</div><p class="tiny">點一張看大圖。</p>` : `<p>下次和${esc(f.name)}一起登頂，就會多一張合照。</p>`;
+      $$('[data-alb]').forEach(b => b.onclick = () => { const [day, mountain] = b.dataset.alb.split('|'); if (A().pop) A().pop();
+        $('#mCard').innerHTML = `<button class="cbtn sm mBack" id="albX">← 返回</button><h3>和${esc(f.name)}的合照</h3>${duoPol({ day, mountain }, true)}<p class="summitBig">${dayText(day)}・一起登頂${esc(mName(mountain))}</p>`;
+        $('#albX').onclick = () => affCard(f); });
+    } catch(e){ const box = $('#albBody'); if (box) { if (notFound(e)) box.closest('.setRow').remove(); else box.innerHTML = `<p>${esc(e.message)}</p>`; } }
+  }
   // 每分鐘回報一次：在爬哪座山、累積距離、登頂次數（好友列表與週排行用）
   let myWeek = 0, ulSent = '';
   function report(){
     if (!acct || !SX.game) return Promise.resolve();
     const M = G().M, st = G().st, climbing = M && st && $('#scrClimb.on');
-    const body = { walked: Math.round(SX.game.stats().walked || 0), summits: SX.game.summits() };
+    const body = { walked: Math.round(SX.game.stats().walked || 0), summits: SX.game.summits(), enc: SX.game.encTotal ? SX.game.encTotal() : undefined };   // enc：全服排行的奇遇總次數
     const ul = SX.game.teamUnlocks ? JSON.stringify(SX.game.teamUnlocks()) : ulSent; if (ul !== ulSent) body.unlocks = JSON.parse(ul);   // 我能爬哪幾座山（好友跟隨選山用）：有變才送
     // 現在在哪座山：看著登山畫面就是那座；在地圖、大廳時是還在路上的那座（沒有就清掉，好友那邊不會一直看到上一座山）
     const tr = climbing ? M.id : SX.game.onTrail ? SX.game.onTrail() : undefined;

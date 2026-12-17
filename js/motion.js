@@ -397,5 +397,16 @@
         .concat(run(B, [{ opacity:1 }, { opacity:.35, offset:.5 }, { opacity:0 }], outOpt), run(D, [{ opacity:0, transform:'scale(.85)' }, { opacity:.9, transform:'scale(1)', offset:.45 }, { opacity:0, transform:'scale(1.08)' }], { duration:t(1700), easing:'ease-out', fill:'forwards' })));
     }).then(() => run(cover, [{ opacity:1 }, { opacity:0 }], { duration:t(200), easing:'ease-out', fill:'forwards' })).then(end);
   }
-  SX.motion = { EASE, mist, SPRING, get calm(){ return calm(); }, run, busy, idle, done, beat, progress, toast, toastOff, stagger, shake, rise, fadeIn, slideIn, flip, swipe, pull, skeleton, skeletonGrid, sparks, like, petals, petalKind, burst, pop, morph, toggle, viewOpen, viewClose, viewSwap, settle, pager, fan };
+  // 整片蓋上來的畫面（山頂時刻）：慢慢淡入、淡出；淡出播完才結束，呼叫的人再把它拿掉
+  function veil(el, show){ return run(el, show ? [{ opacity:0 }, { opacity:1 }] : [{ opacity:1 }, { opacity:0 }], { duration:calm() ? 160 : show ? 1200 : 600, easing:'ease', fill:'forwards' }); }
+  // 鏡頭自己慢慢左右看：每一格把 0～1 的位置交給 cb，sec 秒看完一個來回；回傳停下來的函式。「減少動態」時不動，停在中間
+  function drift(sec, cb){
+    if (calm()) { cb(0.5); return () => {}; }
+    let raf = 0; const t0 = performance.now();
+    (function f(now){ cb(0.5 + 0.5 * Math.sin((now - t0) / 1000 / sec * Math.PI * 2)); raf = requestAnimationFrame(f); })(t0);
+    return () => cancelAnimationFrame(raf);
+  }
+  // 拍照的白光：閃一下自己收掉
+  function flash(host){ const d = document.createElement('i'); d.className = 'mFlash'; host.appendChild(d); run(d, [{ opacity:calm() ? 0.4 : 0.85 }, { opacity:0 }], { duration:500, easing:'ease-out' }).then(() => d.remove()); }
+  SX.motion = { EASE, mist, veil, drift, flash, SPRING, get calm(){ return calm(); }, run, busy, idle, done, beat, progress, toast, toastOff, stagger, shake, rise, fadeIn, slideIn, flip, swipe, pull, skeleton, skeletonGrid, sparks, like, petals, petalKind, burst, pop, morph, toggle, viewOpen, viewClose, viewSwap, settle, pager, fan };
 })();

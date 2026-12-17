@@ -144,9 +144,9 @@ The same dog in every image: a small cute red shiba inu with cream underside, cu
 | `rarity_common` `rarity_rare` `rarity_legend` | 1:1 | Three empty item-slot frames: plain wood / silver-blue with small gems / gold with sparkles. |
 | `encounter_frame` | 9:16 | An empty storybook-style illustrated frame with leaves and flowers around the edges for event cards, parchment center, no text. |
 | `title_logo` | 16:9 | A title logo plate: wooden sign with carved Chinese characters 「森呼吸」, small mountain and cloud decorations. （這張可以有字；舊的「山行小日子」木牌已經不用，畫好新的才會出現在地圖左上角） |
-| `cover_portrait` | 9:16 | 不用洋紅底。直版封面（開遊戲讀取完顯示，輕點進入）：森呼吸標題在上方三分之一、登山客和柴犬背影在下方、最下面 12% 只有草和步道（遊戲在那裡放一行字）。提示詞見 `_交付/封面與好友圖示繪圖包/提示詞.md`。 |
+| `cover_portrait` | 9:16 | 不用洋紅底。直版封面（開遊戲讀取完顯示，輕點進入）：森呼吸標題在上方三分之一、登山客和柴犬背影在下方、最下面 12% 只有草和步道（遊戲在那裡放一行字）。（已完成） |
 | `cover_key` | 16:9 | 不用洋紅底。橫版封面（森呼吸主視覺），電腦或橫放的螢幕用。 |
-| `mist_tl` `mist_tr` `mist_bl` `mist_br` | 3:4 | 洋紅底。點封面後「在雲霧裡、雲往四面散開」的四團雲（左上、右上、左下、右下）：雲占滿那個角落約七成、靠畫面中間那邊是蓬鬆不規則的雲邊，其餘洋紅。提示詞見 `_交付/封面與好友圖示繪圖包/提示詞.md` 第 3 段。 |
+| `mist_tl` `mist_tr` `mist_bl` `mist_br` | 3:4 | 洋紅底。點封面後「在雲霧裡、雲往四面散開」的四團雲（左上、右上、左下、右下）：雲占滿那個角落約七成、靠畫面中間那邊是蓬鬆不規則的雲邊，其餘洋紅。（已完成） |
 
 ## 第七批：奇遇插圖（之後再畫也可以）
 
@@ -639,7 +639,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 
 ## 第 28 批：山腰步道兩種（泥土小徑、碎石路＋石壁；放進 `02.素材`）
 
-一邊約 45 度陡降、看得到山谷遠山，另一邊約 40 度陡升。路面貼圖整張是路面、不用洋紅底；其他三張洋紅底，左右要能無縫接續。完整提示詞在 `_交付/山腰土徑繪圖包/提示詞.md`。
+一邊約 45 度陡降、看得到山谷遠山，另一邊約 40 度陡升。路面貼圖整張是路面、不用洋紅底；其他三張洋紅底，左右要能無縫接續。（已完成）
 
 | 檔名 | 比例 | 底 |
 |---|---|---|
@@ -700,7 +700,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 |---|---|---|
 | `icon_daily` | 1:1 | 洋紅底。附 icon_bag 原圖。Keep the exact same round copper badge, lighting, ink outline and painting style as the attached icon. Replace only the backpack with a small paper daily checklist pinned to a wooden clipboard, three short lines with a green check mark on the top one, and a tiny mountain doodle in the corner. Solid magenta (#FF00FF) background outside the badge. |
 
-## 第 30 批：第二輪改善（2026-12-08 主人同意；詳細提示詞在 `_交付/第二輪改善_2026-12-08/Gemini繪圖包.md`）
+## 第 30 批：第二輪改善（2026-12-08 主人同意；繪圖包已完成）
 
 一張一個對話，附圖照繪圖包寫的。檔名在這裡登記，art/process.ps1 才認得。
 
@@ -714,7 +714,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `tree_juniper` `tree_snag` | `02.素材` | 高山：玉山圓柏、白木林 |
 | `rope_post` `chain_post` `rope_bar` | `02.素材` | 拉繩、鐵鍊路段的木樁和繩子（rope_bar 可做可不做） |
 
-**重畫（2026-12-09 主人決定）**：`hk_stairs_1`～`4`、`hk_stairs_6`～`9` 抬起的腳踩在屁股外側、腳尖朝外，爬階梯看起來外八。八張各自附原圖重畫：腳收到屁股正下方、兩腳平行、腳尖朝前，其他不變（第 5、10 張不用）。提示詞和附圖在主資料夾 `_交付/爬階梯外八重畫`。
+**重畫（2026-12-09 主人決定）**：`hk_stairs_1`～`4`、`hk_stairs_6`～`9` 抬起的腳踩在屁股外側、腳尖朝外，爬階梯看起來外八。八張各自附原圖重畫：腳收到屁股正下方、兩腳平行、腳尖朝前，其他不變（第 5、10 張不用）。提示詞和附圖在主資料夾 `_給Gemini畫圖/2_爬階梯外八重畫`。2026-12-16 八張畫好、已換進 `hiker_stairs10`（新圖高 3004，先縮成跟舊圖一樣的 1344×3000 再拼）。
 
 ## 第 31 批：新的地形跨越（2026-12-08 主人同意九種分三批做；放進 `02.素材`，一張一個對話）
 
@@ -725,7 +725,7 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | `ground_rail` | 1:1 | 舊鐵道枕木路（太平山見晴懷古步道）：俯視的枕木鐵軌路面，鐵軌由下往上 |
 | `rail_axle` `rail_broken` | 1:1／16:9，洋紅底 | 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道 |
 | `ridge_rock` | 1:1，洋紅底 | 稜線步道：稜線上的岩石 |
-| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 2026-12-09 重畫成正對著看的一片橋下支架（圖在主資料夾 `_交付/橋重畫`），還沒放進遊戲：支架要畫在橋面底下，現在路旁的東西都畫在地面上面，放了會蓋住橋面 |
+| `ground_bridge` `bridge_trestle` | 1:1／16:9（支架洋紅底） | 棧橋（玉山主峰前段）：橋面、橋下支架。`bridge_trestle` 2026-12-09 重畫成正對著看的一片橋下支架（繪圖包已完成），還沒放進遊戲：支架要畫在橋面底下，現在路旁的東西都畫在地面上面，放了會蓋住橋面 |
 | `ground_stream` `stream_bridge` `stream_rocks` | 16:9／16:9 洋紅底／1:1 洋紅底 | 小溪和小木橋（抹茶山通天橋）：溪水、小木橋、溪邊石頭。`stream_bridge` 2026-12-09 重畫成正對著看的橋頭（左右兩根柱子＋底下橫木，中間空的），放在小木橋兩頭；橋面用 `ground_bridge` |
 | `log_cross` `log_cross2` | 16:9，洋紅底 | 倒木橫路（霧林）：橫在路上的倒木兩款 |
 | `ground_boulder` `boulder_a` `boulder_b` `boulder_c` | 1:1／洋紅底 | 石瀑（玉山前峰、雪山主峰黑森林）：石堆路面、大石塊三款 |
@@ -847,3 +847,80 @@ Redraw this sprite sheet with the SAME 16 poses, but make every figure smaller s
 | 檔名 | 比例 | 內容 |
 |---|---|---|
 | `stamp_dawu` `stamp_nanhua` `stamp_qilai_s` `stamp_zhijia` `stamp_daba` `stamp_xiaoba` `stamp_yize` `stamp_jiali` `stamp_qilai_m` `stamp_qilai_n` `stamp_xiugu` `stamp_dashuiku` `stamp_batong` `stamp_pingfeng` `stamp_baigu` `stamp_liushun` `stamp_dajian` `stamp_jiayang` `stamp_jianshan` `stamp_daxue` `stamp_zhongxue` `stamp_touying` `stamp_huoshi` `stamp_nenggao` `stamp_nenggao_s` `stamp_guangtou` `stamp_baishi` `stamp_andong` `stamp_yushan_south` `stamp_dongxiaonan` `stamp_nanyu` `stamp_lushan` `stamp_yunfeng` `stamp_nanshuang` `stamp_lulu` `stamp_tafen` `stamp_dafen` `stamp_guan` `stamp_xiaoguan` `stamp_hainuo` `stamp_beinan` `stamp_zhuoshe` `stamp_ganzhuo` `stamp_mushan` `stamp_huoshan` `stamp_nanhu` `stamp_shenma` `stamp_nanhu_n` `stamp_nanhu_e` `stamp_nanhu_s` `stamp_baba` `stamp_zhongjian` `stamp_mabi` `stamp_xinkang` `stamp_bulake` `stamp_wuming` `stamp_shuan` `stamp_lingming` `stamp_ganshu` `stamp_xueshan_n` `stamp_taroko` `stamp_pan` `stamp_liwu` `stamp_patuolu` `stamp_mabo` `stamp_penju` `stamp_malijia` `stamp_maxi` `stamp_kaxi` `stamp_dongjun` `stamp_wushuang` `stamp_dongluan` `stamp_yixi` `stamp_neiling` `stamp_danda` | 1:1 | 洋紅底，一張一個章。Round red-ink rubber stamp impression in the same style as the existing mountain stamps, showing that peak's summit view (use the summit scene above), slightly uneven ink, **no text**. |
+
+## 第 34 批：紅衣小女孩、樹枝、小營火、圖鑑小圖（2026-12-16 主人核准）
+
+一張圖開一個新對話；先貼「共通規則」，再貼表格裡那一句，洋紅底的最後加「去背規則」那句。圖沒到之前遊戲用程式畫的代替。
+
+**紅衣小女孩設定**（畫她的每一張都先貼這段）：
+```
+The same little girl in every image: a shy, gentle 6-year-old girl lost in the misty mountains, wearing a bright red hooded raincoat that reaches her knees, small black rain boots, short black hair peeking out of the hood. Soft, warm and cute, not scary at all, healing mood.
+```
+
+### 放進 `05.寵物`
+
+| 檔名 | 比例 | 內容 |
+|---|---|---|
+| `pet_redgirl_step8` | 16:9 | 洋紅底。The girl seen from directly behind, 1 row × 8 frames of small walking steps, same size and same head height in every frame. |
+| `pet_redgirl_walk` | 16:9 | 洋紅底。Same girl from behind, 1 row × 4 frames walking (used on the world map, smaller). |
+| `pet_redgirl_sit` | 1:1 | 洋紅底。The girl seen from behind, sitting on the ground hugging her knees, looking at the view. |
+| `redgirl_back` | 9:16 | 洋紅底。The girl standing still seen from directly behind, small and lonely, looking down the misty trail (used far ahead on the trail before she joins you). |
+| `pet_redgirl_face` | 1:1 | 洋紅底。Front view head-and-shoulders portrait of the girl, hood up, a small shy smile, rosy cheeks. |
+
+不用畫雨天版：她本來就穿雨衣。
+
+### 放進 `02.素材`（路上的小東西，全部 1:1、洋紅底）
+
+| 檔名 | 內容 |
+|---|---|
+| `item_twig` | A single dry fallen tree branch with two small forks and a few bark details, lying flat. |
+| `item_cedar` | A single fragrant red cypress (Taiwan hinoki) twig, reddish-brown bark, a little sprig of flat scale-like green leaves, a faint golden glow. |
+| `item_ribbon` | A small red silk ribbon tied in a bow on a wooden bench slat, the two ends gently fluttering. |
+| `item_campfire` | A tiny campfire of three crossed sticks inside a ring of small grey stones, small warm orange flames and a wisp of smoke. |
+
+### 放進 `06.介面`：圖鑑小圖（全部 1:1、洋紅底；單一隻／一株置中，不要文字）
+
+動物
+| 檔名 | 內容 |
+|---|---|
+| `zk_macaque` | A Formosan rock macaque sitting on a mossy rock. |
+| `zk_muntjac` | A small Reeves's muntjac deer standing in the grass, looking back. |
+| `zk_squirrel` | A Pallas's squirrel with a reddish belly on a short branch. |
+| `zk_bluemagpie` | A Taiwan blue magpie with its long blue-and-white tail and red beak, perched. |
+| `zk_barbet` | A Taiwan barbet (green body, colourful yellow-blue-red head) on a branch. |
+| `zk_whitebrow` | A white-whiskered laughingthrush (golden-winged, white eyebrow) standing on a rock. |
+| `zk_rosefinch` | A vinaceous rosefinch male, wine-red, on a bamboo stem. |
+| `zk_mikado` | A Mikado pheasant male, deep blue-black with a long barred tail, walking. |
+| `zk_swinhoe` | A Swinhoe's pheasant male, blue body, white crest and white tail, walking. |
+| `zk_sambar` | A Formosan sambar deer with antlers standing in alpine grass. |
+| `zk_marten` | A yellow-throated marten, dark head and bright yellow throat, on a log. |
+| `zk_flyingsquirrel` | A white-faced flying squirrel gliding, big round eyes. |
+
+植物
+| 檔名 | 內容 |
+|---|---|
+| `zk_pine` | A small Taiwan red pine branch with long paired needles and a cone. |
+| `zk_juniper` | A twisted Yushan juniper shrub, silver-grey trunk and dense blue-green leaves. |
+| `zk_fir` | A small Taiwan fir tree, dark green tiers, a few upright purple cones. |
+| `zk_cypress` | A huge old red cypress (Taiwan red cedar) trunk with reddish bark, seen small. |
+| `zk_bamboo` | A clump of Yushan dwarf bamboo grass. |
+| `zk_silvergrass` | A clump of Taiwan silver grass with feathery silver plumes. |
+| `zk_treefern` | A tall tree fern with a slender trunk and a crown of lacy fronds. |
+| `zk_rhodo` | A sprig of Yushan rhododendron, pink-white flowers and leathery leaves. |
+| `zk_lily` | A single Formosa lily, long white trumpet flower. |
+| `zk_sakura` | A branch of Taiwan mountain cherry with deep pink bell-shaped blossoms. |
+| `zk_maple` | A branch of Taiwan red maple with bright red autumn leaves. |
+| `zk_edelweiss` | A small clump of Yushan edelweiss, woolly silver-white star flowers. |
+
+昆蟲
+| 檔名 | 內容 |
+|---|---|
+| `zk_leafbutterfly` | An orange oakleaf butterfly, wings half open showing blue and orange. |
+| `zk_cicada` | A cicada clinging to a tree bark. |
+| `zk_dragonfly` | A red dragonfly resting on a grass tip. |
+| `zk_firefly` | A firefly with a soft glowing yellow-green tail. |
+| `zk_beetle` | A Japanese rhinoceros beetle with its big horn, glossy brown. |
+| `zk_swallowtail` | A Taiwan broad-tailed swallowtail, black wings with wide white-and-red tails. |
+| `zk_longarm` | A Formosan long-armed scarab beetle, glossy green with very long front legs. |
+
+步道類型、地標不用另外畫：圖鑑用遊戲裡已經有的路面和山屋圖。
