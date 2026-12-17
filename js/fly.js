@@ -250,55 +250,90 @@ function terrain(m){
   const prof = s => { const f = s * (N - 1), j = Math.min(N - 2, Math.floor(f)); return a0 + (a1 - a0) * lerp(Wc[j], Wc[j + 1], f - j) / Wc[N - 1]; };
   const mpu = m.dist / L;   // 一單位是幾公尺
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
-  const span = Math.max(x1 - x0, y1 - y0) * 1.5 + 0.05, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, G = 110, VS = 1.1;
-  const lake = m.theme && m.theme.lake, end = pts[N - 1], r = rnd(m.id.length * 997 + 13);
-  const nz = Array.from({ length:5 }, () => [r() * 6.28, 3 + r() * 9, r() * 6.28, 3 + r() * 9]);
-  const noise = (x, y) => nz.reduce((a, q, i) => a + Math.sin(x * q[1] + q[0]) * Math.cos(y * q[3] + q[2]) / (i + 1), 0);
-  const V = G + 1, pos = new Float32Array(V * V * 2), hgt = new Float32Array(V * V), nat = new Float32Array(V * V * 3), mapc = new Float32Array(V * V * 3), dd = new Float32Array(V * V), ss = new Float32Array(V * V), HM = new Float32Array(V * V);
-  const range = Math.max(300, a1 - a0);
+  const span = Math.max(x1 - x0, y1 - y0) * 1.5 + 0.05, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, G = 150, VS = 1.1;
+  const lake = m.theme && m.theme.lake, end = pts[N - 1], seed = m.id.split('').reduce((a, c) => a * 31 + c.charCodeAt(0) | 0, 7);
+  // 自然的山：數值雜訊疊幾層（大的山稜用「稜線雜訊」、小的起伏用一般雜訊），步道附近壓平一點，離步道越遠越陡、越往下
+  const hash = (i, j) => { let h = seed ^ Math.imul(i, 0x27d4eb2d); h = Math.imul(h ^ (h >>> 15), 0x85ebca6b); h ^= Math.imul(j, 0x165667b1); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0) / 4294967296; };   // 兩個方向都要打散，不然會排成斜線
+  const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    return lerp(lerp(hash(i, j), hash(i + 1, j), u), lerp(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
+  const fbm = (x, y) => { let a = 0, w = 0.5, t = 0; for (let o = 0; o < 5; o++) { a += vn(x, y) * w; t += w; x = x * 2.03 + 17.1; y = y * 2.03 + 3.7; w *= 0.5; } return a / t; };
+  const ridged = (x, y) => { let a = 0, w = 0.5, prev = 1, t = 0; for (let o = 0; o < 5; o++) { let n = 1 - Math.abs(vn(x, y) * 2 - 1); n *= n; a += n * w * prev; t += w; prev = clamp(n * 1.6, 0, 1); x = x * 2.1 + 31.7; y = y * 2.1 + 9.3; w *= 0.5; } return a / t; };
+  const V = G + 1, pos = new Float32Array(V * V * 2), hgt = new Float32Array(V * V), nat = new Float32Array(V * V * 3), mapc = new Float32Array(V * V * 3), dd = new Float32Array(V * V), ss = new Float32Array(V * V), HM = new Float32Array(V * V), nrm = new Float32Array(V * V * 3), edg = new Float32Array(V * V);
+  const SD = new Float32Array(N), ST = new Float32Array(N), soft = span * 0.015;
+  const range = Math.max(300, a1 - a0), amp = clamp(range * 0.38, 160, 520);
   for (let iy = 0; iy < V; iy++) for (let ix = 0; ix < V; ix++) {
-    const k = iy * V + ix, x = cx - span / 2 + span * ix / G, y = cy - span / 2 + span * iy / G;
-    let bd = 1e9, bs = 0; for (let j = 0; j < N; j += 1) { const p = pts[j], q = (p.x - x) * (p.x - x) + (p.y - y) * (p.y - y); if (q < bd) { bd = q; bs = p.s; } }
-    const d = Math.sqrt(bd), dm = d * mpu;
-    let h = prof(bs) - dm * (0.32 + 0.12 * noise(x * 3, y * 3)) + noise(x * 9, y * 9) * range * 0.025 + 8;
+    const k = iy * V + ix, x = cx - span / 2 + span * ix / G, y = cy - span / 2 + span * iy / G, u = (x - cx) / span, v = (y - cy) / span;
+    // 到步道「每一段」的距離，用「軟的最近」：最近的那段換到另一段時（之字形的步道），地面才不會有一條直直的摺痕
+    let dmin = 1e9; for (let j = 0; j < N - 1; j++) { const p = pts[j], q = pts[j + 1], ex = q.x - p.x, ey = q.y - p.y, l2 = ex * ex + ey * ey || 1e-12, t = clamp(((x - p.x) * ex + (y - p.y) * ey) / l2, 0, 1),
+      dx = p.x + ex * t - x, dy = p.y + ey * t - y; SD[j] = Math.sqrt(dx * dx + dy * dy); ST[j] = lerp(p.s, q.s, t); if (SD[j] < dmin) dmin = SD[j]; }
+    let ws = 0, wsum = 0; for (let j = 0; j < N - 1; j++) { const w = Math.exp(-(SD[j] - dmin) / soft); ws += w * ST[j]; wsum += w; }
+    const bs = ws / wsum;
+    const d = Math.max(0, dmin - soft * Math.log(wsum)), dm = d * mpu, far = sm(d / span, 0.01, 0.12);
+    const wu = u * 3 + (fbm(u * 2 + 5, v * 2) - 0.5) * 0.8, wv = v * 3 + (fbm(u * 2, v * 2 + 9) - 0.5) * 0.8;   // 扭一下，山稜才不會排得整整齊齊
+    let h = prof(bs) - dm * (0.22 + 0.16 * fbm(u * 4, v * 4)) + (ridged(wu, wv) - 0.62) * amp * far + (fbm(u * 24, v * 24) - 0.5) * 45 + 6;
     const lr = lake ? Math.hypot(x - end.x, y - end.y) / (span * 0.035) : 9;
-    if (lr < 1) h = a1 - 20; else if (lr < 1.6) h = Math.max(h, a1 - 10 + (lr - 1) * 30);
-    pos[k * 2] = x - cx; pos[k * 2 + 1] = y - cy; HM[k] = h; dd[k] = d / span; ss[k] = bs;
+    if (lake) h = lerp(a1 - 25, h, sm(lr, 0.95, 2.2));   // 湖：慢慢凹下去的盆地，不是一圈牆
+    pos[k * 2] = x - cx; pos[k * 2 + 1] = y - cy; HM[k] = h; dd[k] = dmin / span; ss[k] = bs;
+    edg[k] = sm(Math.min(ix, iy, G - ix, G - iy) / G, 0, 0.14);   // 邊緣淡進霧裡、往下沉，看不到地形的切口
+    HM[k] -= (1 - edg[k]) * amp * 0.45;
   }
-  // 明暗、顏色（自然色：低處闊葉林、中間針葉林、高處箭竹草原、陡的地方岩石；地圖色：紙、森林淡綠）
+  // 抹平兩次：直直的步道兩側會有一條摺痕，地圖上看起來像虛線
+  for (let pass = 0; pass < 2; pass++) { const B = HM.slice(); for (let iy = 1; iy < G; iy++) for (let ix = 1; ix < G; ix++) { const k = iy * V + ix;
+    HM[k] = (B[k] * 4 + B[k - 1] + B[k + 1] + B[k - V] + B[k + V]) / 8; } }
+  for (let k = 0; k < V * V; k++) hgt[k] = (HM[k] - a0) / mpu * VS / span;
+  // 法線（打光用）和顏色：低處闊葉林、中間針葉林、2900 m 以上箭竹草原、陡坡露出岩石、陰坡偏暗綠，湖是藍的
+  const cell = 1 / G;
   for (let iy = 0; iy < V; iy++) for (let ix = 0; ix < V; ix++) {
-    const k = iy * V + ix, h = HM[k], gx = (HM[iy * V + Math.min(G, ix + 1)] - HM[iy * V + Math.max(0, ix - 1)]) / (2 * span / G * mpu), gy = (HM[Math.min(G, iy + 1) * V + ix] - HM[Math.max(0, iy - 1) * V + ix]) / (2 * span / G * mpu);
-    const sl = Math.hypot(gx, gy), sh = clamp(1 + (gx * 0.5 + gy * 0.8) * 0.9, 0.55, 1.2), lr = lake ? Math.hypot(pos[k * 2] + cx - end.x, pos[k * 2 + 1] + cy - end.y) / (span * 0.035) : 9;
-    let c = h < 1500 ? [0.36, 0.55, 0.30] : h < 2900 ? [0.24, 0.42, 0.27] : [0.55, 0.64, 0.34];
-    if (h >= 2700 && h < 2900) { const f = (h - 2700) / 200; c = c.map((v, i) => lerp(v, [0.55, 0.64, 0.34][i], f)); }
-    const rk = clamp((sl - 0.9) / 0.6, 0, 0.8); c = c.map((v, i) => lerp(v, [0.56, 0.53, 0.47][i], rk));
-    const vv = 1 + 0.08 * Math.sin(ix * 12.9 + iy * 78.2) * Math.cos(ix * 3.1 - iy * 5.7);
-    if (lr < 1) c = [0.2, 0.5, 0.84];
-    for (let i = 0; i < 3; i++) nat[k * 3 + i] = c[i] * sh * (lr < 1 ? 1 : vv);
-    const pc = lr < 1 ? [0.47, 0.71, 0.9] : h < 2900 ? [0.8, 0.86, 0.68] : [0.95, 0.91, 0.8], ms = clamp(1 + (gx * 0.5 + gy * 0.8) * 0.2, 0.92, 1.04);
-    for (let i = 0; i < 3; i++) mapc[k * 3 + i] = pc[i] * ms;
-    hgt[k] = (h - a0) / mpu * VS / span;
+    const k = iy * V + ix, h = HM[k], hx = hgt[iy * V + Math.min(G, ix + 1)] - hgt[iy * V + Math.max(0, ix - 1)], hy = hgt[Math.min(G, iy + 1) * V + ix] - hgt[Math.max(0, iy - 1) * V + ix];
+    let nx = -hx / (2 * cell), ny = 1, nz = -hy / (2 * cell); const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+    nrm[k * 3] = nx; nrm[k * 3 + 1] = ny; nrm[k * 3 + 2] = nz;
+    const u = pos[k * 2] / span, v = pos[k * 2 + 1] / span, lr = lake ? Math.hypot(pos[k * 2] + cx - end.x, pos[k * 2 + 1] + cy - end.y) / (span * 0.035) : 9;
+    const n1 = fbm(u * 18 + 40, v * 18), n2 = fbm(u * 60, v * 60 + 20), tl = 2900 + (n1 - 0.5) * 260;   // 森林界線不是一條直線
+    const broad = [0.30, 0.47, 0.24], conif = [0.17, 0.32, 0.20], grass = [0.58, 0.62, 0.36], rock = [0.60, 0.59, 0.56];
+    let c = h < 1800 + (n1 - 0.5) * 400 ? broad : conif;
+    const g = sm(h, tl - 120, tl + 120); c = c.map((q, i) => lerp(q, grass[i], g));
+    c = c.map((q, i) => q * (0.82 + 0.36 * n2));   // 一叢一叢的樹
+    const rk = sm(1 - ny, 0.45, 0.7) * (0.6 + 0.4 * n1); c = c.map((q, i) => lerp(q, rock[i] * (0.85 + 0.3 * n2), rk));
+    c = c.map((q, i) => lerp([0.16, 0.40, 0.62][i], q, sm(lr, 0.85, 1.05)));
+    for (let i = 0; i < 3; i++) nat[k * 3 + i] = c[i];
+    const pc = lr < 1 ? [0.47, 0.71, 0.9] : h < tl ? [0.8, 0.86, 0.68] : [0.95, 0.91, 0.8];
+    for (let i = 0; i < 3; i++) mapc[k * 3 + i] = pc[i];
   }
   for (let k = 0; k < V * V; k++) { pos[k * 2] /= span; pos[k * 2 + 1] /= span; }
   const idx = new Uint16Array(G * G * 6); let o = 0;
   for (let iy = 0; iy < G; iy++) for (let ix = 0; ix < G; ix++) { const a = iy * V + ix, b = a + 1, c = a + V, e = c + 1; idx.set([a, c, b, b, c, e], o); o += 6; }
   const P = s => { const f = clamp(s, 0, 1) * (N - 1), j = Math.min(N - 2, Math.floor(f)), p = pts[j], q = pts[j + 1], x = (lerp(p.x, q.x, f - j) - cx) / span, y = (lerp(p.y, q.y, f - j) - cy) / span;
     return [x, (prof(s) + 6 - a0) / mpu * VS / span, y]; };
-  return { pos, hgt, nat, mapc, dd, ss, HM, idx, P, hard, mpu, span, prof };
+  const hAt = (x, z) => { const fx = clamp((x + 0.5) * G, 0, G - 0.001), fz = clamp((z + 0.5) * G, 0, G - 0.001), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;   // 這一點的地面多高（鏡頭不鑽進山裡）
+    return lerp(lerp(hgt[j * V + i], hgt[j * V + i + 1], u), lerp(hgt[(j + 1) * V + i], hgt[(j + 1) * V + i + 1], u), v); };
+  return { pos, hgt, nat, mapc, dd, ss, HM, nrm, edg, idx, P, hAt, hard, mpu, span, prof };
 }
-const VSH = `attribute vec2 aP; attribute float aH, aD, aS, aA; attribute vec3 aN, aM; uniform mat4 uMVP; uniform vec3 uEye; uniform float uFlat;
-varying vec3 vN, vM; varying float vD, vS, vA, vF;
-void main(){ vec3 p = vec3(aP.x, aH * uFlat, aP.y); gl_Position = uMVP * vec4(p, 1.0); vN = aN; vM = aM; vD = aD; vS = aS; vA = aA; vF = clamp((distance(p, uEye) - 0.5) / 1.4, 0.0, 0.85); }`;
-const FSH = `precision mediump float; varying vec3 vN, vM; varying float vD, vS, vA, vF; uniform float uMap; uniform vec3 uFog;
+const VSH = `attribute vec2 aP; attribute float aH, aD, aS, aA, aE; attribute vec3 aN, aM, aR; uniform mat4 uMVP; uniform vec3 uEye; uniform float uFlat;
+varying vec3 vN, vM, vR, vW, vQ; varying float vD, vS, vA, vE;
+void main(){ vQ = aR; vec3 p = vec3(aP.x, aH * uFlat, aP.y); gl_Position = uMVP * vec4(p, 1.0); vN = aN; vM = aM; vR = normalize(vec3(aR.x * uFlat, aR.y, aR.z * uFlat)); vW = p; vD = aD; vS = aS; vA = aA; vE = aE; }`;
+const FSH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vN, vM, vR, vW, vQ; varying float vD, vS, vA, vE; uniform float uMap; uniform vec3 uFog, uEye;
+float hs(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0, 0.0)), f.x), mix(hs(i + vec2(0.0, 1.0)), hs(i + 1.0), f.x), f.y); }
 void main(){
-  float onT = 1.0 - smoothstep(0.0025, 0.0055, vD);
-  vec3 nat = mix(vN, vec3(0.88, 0.75, 0.52), onT);
-  float f = fract(vA / 100.0), line = 1.0 - smoothstep(0.0, 0.06, min(f, 1.0 - f));
-  vec3 mp = mix(vM, vec3(0.55, 0.40, 0.28), line * 0.22);
+  vec3 n = normalize(vR), sun = normalize(vec3(-0.55, 0.62, -0.45));
+  float dif = max(dot(n, sun), 0.0), sky = 0.5 + 0.5 * n.y;
+  float onT = (1.0 - smoothstep(0.0020, 0.0042, vD)) * step(0.3, vN.r + vN.g - vN.b);   // 湖上不畫步道；格子比步道寬，門檻要放寬才不會斷成一塊一塊
+  vec3 alb = vN * (0.84 + 0.2 * vn(vW.xz * 160.0) + 0.12 * vn(vW.xz * 520.0));   // 一叢一叢的樹、草（軟的雜訊，不會有方塊）
+  alb = mix(alb, vec3(0.70, 0.60, 0.45), onT * 0.65);
+  vec3 nat = alb * (vec3(1.0, 0.95, 0.85) * dif * 1.05 + vec3(0.46, 0.54, 0.64) * sky * 0.72);
+  float d = distance(vW, uEye), fog = clamp(1.0 - exp(-pow(d * 1.7, 1.6)), 0.0, 0.92);
+  vec3 haze = mix(uFog, vec3(1.0, 0.96, 0.88), pow(max(dot(normalize(vW - uEye), sun), 0.0), 6.0) * 0.5);
+  nat = mix(nat, haze, fog);
+  vec3 mp = vM * clamp(0.9 + 0.35 * dot(normalize(vQ), normalize(vec3(-0.6, 0.5, -0.6))), 0.78, 1.08);   // 地圖的山影
   float dash = step(0.45, fract(vS * 45.0));
-  mp = mix(mp, vec3(0.78, 0.30, 0.20), onT * dash);
-  vec3 c = mix(nat, mp, uMap);
-  gl_FragColor = vec4(mix(c, uFog, vF * (1.0 - uMap)), 1.0);
+  mp = mix(mp, vec3(0.78, 0.30, 0.20), (1.0 - smoothstep(0.0025, 0.0055, vD)) * dash);
+  float fade = vE * (1.0 - smoothstep(0.95, 1.5, d));   // 邊緣和很遠的地方淡掉，直接看到後面的天空，不會有一條切線
+  gl_FragColor = vec4(mix(nat, mp, uMap), mix(fade, 1.0, uMap));
 }`;
 function M4(){ return new Float32Array(16); }
 function persp(fov, asp, n, f){ const t = 1 / Math.tan(fov / 2), m = M4(); m[0] = t / asp; m[5] = t; m[10] = (f + n) / (n - f); m[11] = -1; m[14] = 2 * f * n / (n - f); return m; }
@@ -316,12 +351,12 @@ function glSetup(cv){
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return gl.getShaderParameter(o, gl.COMPILE_STATUS) ? o : null; };
   const v = sh(gl.VERTEX_SHADER, VSH), f = sh(gl.FRAGMENT_SHADER, FSH); if (!v || !f) return null;
   const pr = gl.createProgram(); gl.attachShader(pr, v); gl.attachShader(pr, f); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
-  gl.useProgram(pr); gl.enable(gl.DEPTH_TEST);
+  gl.useProgram(pr); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   return { gl, pr, u:n => gl.getUniformLocation(pr, n) };
 }
 function upload(G, T){
   const gl = G.gl, buf = (data, name, size) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); const l = gl.getAttribLocation(G.pr, name); if (l < 0) return; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 0, 0); };
-  buf(T.pos, 'aP', 2); buf(T.hgt, 'aH', 1); buf(T.nat, 'aN', 3); buf(T.mapc, 'aM', 3); buf(T.dd, 'aD', 1); buf(T.ss, 'aS', 1); buf(T.HM, 'aA', 1);
+  buf(T.pos, 'aP', 2); buf(T.hgt, 'aH', 1); buf(T.nat, 'aN', 3); buf(T.mapc, 'aM', 3); buf(T.dd, 'aD', 1); buf(T.ss, 'aS', 1); buf(T.HM, 'aA', 1); buf(T.nrm, 'aR', 3); buf(T.edg, 'aE', 1);
   const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, T.idx, gl.STATIC_DRAW);
 }
 const T_MAP = 3.6, T_FLY = 6.4, T_TOP = 1.8, T_PHOTO = 2.6;
@@ -373,6 +408,7 @@ function week(list, done){
         eye = [p[0] - dir[0] / dl * lerp(0.09, 0.22, k), p[1] * flat + lerp(0.05, 0.16, k), p[2] - dir[1] / dl * lerp(0.09, 0.22, k)]; at = [p[0], p[1] * flat, p[2]];
         say(`${m.name} ${Math.round(m.alt).toLocaleString('en-US')} m`);
       }
+      if (flat > 0) eye[1] = Math.max(eye[1], T.hAt(eye[0], eye[2]) * flat + 0.025);
       const MVP = mul(persp(0.95, asp, 0.004, 6), look(eye, at, up));
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(uMVP, false, MVP); gl.uniform3fv(uEye, eye); gl.uniform1f(uFlat, flat); gl.uniform1f(uMap, mapK); gl.uniform3fv(uFog, [0.86, 0.92, 0.95]);
