@@ -171,6 +171,10 @@ A.url = function(id){
   const c = A.crop(id, 0); trimmed[id] = c.toDataURL(OUT, 0.9); c.width = c.height = 0;   // 暫用的畫布馬上釋放
   return trimmed[id];
 };
+// 整張的 jpg（不用去背、不用裁邊）：檔案網址和 manifest 記的資料（地圖的投影 fit），不用解開、不在那個畫面也拿得到，<img> 自己載
+// 「我的分享地圖」（js/social.js）在山友大廳畫台灣地圖用；沒有這張圖回 null
+A.file = function(id){ const it = items[id]; return it && /\.jpg$/i.test(it.file) ? urls[id] : null; };
+A.fit = function(id){ const it = items[id]; return (it && it.fit) || null; };
 // 有圖就回 <img>，沒有就回 fallback（原本程式畫的 SVG）
 A.img = function(id, fallback, cls){ const u = A.url(id); return u ? `<img class="${cls || 'artImg'}" src="${u}" alt="" draggable="false">` : fallback; };
 A.has = function(id){ return !!items[id]; };

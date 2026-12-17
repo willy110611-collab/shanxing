@@ -910,10 +910,11 @@ export default {
         if (pz) return J(env, req, { error: `上傳照片暫停到 ${+twDay(pz.until).slice(5, 7)}/${+twDay(pz.until).slice(8)}`, pause: pz }, 403);
         const mt = String(url.searchParams.get('mountain') || '').slice(0, 24), mm = Math.max(0, +url.searchParams.get('m') || 0);
         const alt = Math.round(+url.searchParams.get('alt') || 0), cap = cleanText(url.searchParams.get('caption')).slice(0, 40);
+        const sq = String(url.searchParams.get('shot') || ''), shot = /^\d{4}-\d{2}-\d{2}$/.test(sq) && !isNaN(Date.parse(sq)) && sq <= twDay(now()) ? sq : null;   // 拍攝日期：不能是以後的日子，格式不對就當沒寫
         if (!mt) return E(env, req, '缺少山的名稱');
         const id = rid(10), band = Math.floor(mm / 500);
         await env.DB.batch([
-          env.DB.prepare('INSERT INTO photos (id, owner, mountain, m, alt, band, caption, status, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?, \'pending\', ?, ?)').bind(id, me.id, mt, mm, alt, band, cap, buf.byteLength, now()),
+          env.DB.prepare('INSERT INTO photos (id, owner, mountain, m, alt, band, caption, shot, status, bytes, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'pending\', ?, ?)').bind(id, me.id, mt, mm, alt, band, cap, shot, buf.byteLength, now()),
           env.DB.prepare('INSERT INTO photo_blobs (id, type, data) VALUES (?, ?, ?)').bind(id, type, buf)
         ]);
         return J(env, req, { id, status: 'pending', band });
@@ -922,9 +923,9 @@ export default {
       if (path === '/api/photos' && M === 'GET') {
         const mt = String(url.searchParams.get('mountain') || ''), band = url.searchParams.get('band');
         let r;
-        if (band !== null) r = await env.DB.prepare('SELECT p.id, p.owner, p.mountain, p.m, p.alt, p.band, p.caption, p.status, p.created, pl.name AS by FROM photos p LEFT JOIN players pl ON pl.id = p.owner WHERE p.mountain = ? AND p.band = ? AND (p.status = \'ok\' OR p.owner = ?) ORDER BY p.created DESC LIMIT 30').bind(mt, +band, me.id).all();
-        else if (url.searchParams.get('mine')) {   // 我上傳的：退回的寫原因（why），那句話被拿掉的也說（cut）；pause：現在有沒有暫停上傳
-          r = await env.DB.prepare('SELECT id, mountain, m, alt, band, caption, status, reason, cap_cut, created FROM photos WHERE owner = ? ORDER BY created DESC LIMIT 100').bind(me.id).all();
+        if (band !== null) r = await env.DB.prepare('SELECT p.id, p.owner, p.mountain, p.m, p.alt, p.band, p.caption, p.shot, p.status, p.created, pl.name AS by FROM photos p LEFT JOIN players pl ON pl.id = p.owner WHERE p.mountain = ? AND p.band = ? AND (p.status = \'ok\' OR p.owner = ?) ORDER BY p.created DESC LIMIT 30').bind(mt, +band, me.id).all();
+        else if (url.searchParams.get('mine')) {   // 我上傳的（seen：一共被看過幾次，我的分享地圖用）：退回的寫原因（why），那句話被拿掉的也說（cut）；pause：現在有沒有暫停上傳
+          r = await env.DB.prepare('SELECT id, mountain, m, alt, band, caption, shot, seen, status, reason, cap_cut, created FROM photos WHERE owner = ? ORDER BY created DESC LIMIT 100').bind(me.id).all();
           return J(env, req, { photos: r.results.map(({ reason, cap_cut, ...p }) => Object.assign(p, reason && REVIEW.REASONS[reason] ? { why: REVIEW.REASONS[reason].msg } : {}, cap_cut ? { cut: REVIEW.CUT_MSG } : {})), pause: await pauseOf(env, me.id) });
         }
         else r = await env.DB.prepare('SELECT band, COUNT(*) AS n FROM photos WHERE mountain = ? AND status = \'ok\' GROUP BY band').bind(mt).all();
@@ -1014,14 +1015,21 @@ export default {
         const r = await env.DB.prepare("INSERT OR IGNORE INTO photo_views (photo, player, week) SELECT p.id, ?1, ?2 FROM photos p WHERE p.id IN (SELECT value FROM json_each(?3)) AND p.status = 'ok' AND p.owner != ?1").bind(me.id, twWeek(clock(env, req)), JSON.stringify(ids)).run();
         return J(env, req, { ok: true, n: r.meta.changes });
       }
-      // 實景照片：我的照片某一週（不給就是上週）有幾位山友看過、幾位按了喜歡（只有人數，不說是誰），和我拿到的開拓者
+      // 實景照片：看大圖按「謝謝分享」（只收審核通過、不是自己的；同一人同一張只算一次，跟「看過」共用防亂送的次數）
+      if ((m = path.match(/^\/api\/photos\/([0-9a-f]+)\/thanks$/)) && M === 'POST') {
+        if (await seenLimited(env, me)) return E(env, req, '按太快了，等幾分鐘再試', 429);
+        const r = await env.DB.prepare("INSERT OR IGNORE INTO photo_thanks (photo, player, created) SELECT id, ?2, ?3 FROM photos WHERE id = ?1 AND status = 'ok' AND owner != ?2").bind(m[1], me.id, now()).run();
+        return J(env, req, { ok: true, n: r.meta.changes });
+      }
+      // 實景照片：我的照片某一週（不給就是上週）有幾位山友看過、幾位按了喜歡、幾位說謝謝分享（只有人數，不說是誰），和我拿到的開拓者
       if (path === '/api/photos/stats' && M === 'GET') {
         const q = url.searchParams.get('week') || '', wk = /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : twWeek(clock(env, req) - 7 * 864e5);
         const from = Date.parse(wk + 'T00:00:00+08:00');
         const r = await env.DB.prepare(`SELECT * FROM (SELECT p.id, p.mountain, p.m, p.caption,
             (SELECT COUNT(*) FROM photo_views v WHERE v.photo = p.id AND v.week = ?2) AS views,
-            (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes
-          FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 ORDER BY views + likes DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
+            (SELECT COUNT(*) FROM photo_likes l WHERE l.photo = p.id AND l.created >= ?3 AND l.created < ?4) AS likes,
+            (SELECT COUNT(*) FROM photo_thanks t WHERE t.photo = p.id AND t.created >= ?3 AND t.created < ?4) AS thanks
+          FROM photos p WHERE p.owner = ?1 AND p.status = 'ok') WHERE views > 0 OR likes > 0 OR thanks > 0 ORDER BY views + likes + thanks DESC LIMIT 10`).bind(me.id, wk, from, from + 7 * 864e5).all();
         const pi = await env.DB.prepare('SELECT mountain, slot, season, at FROM pioneers WHERE player = ? ORDER BY at').bind(me.id).all();
         return J(env, req, { week: wk, photos: r.results, pioneers: pi.results, slot: PHOTO.SLOT, seasons: PHOTO.SEASONS, pause: await pauseOf(env, me.id) });
       }

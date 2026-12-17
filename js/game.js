@@ -29,6 +29,7 @@
     gifts:{},   // 新手禮物送過了沒：{ 代號: 日期 }（代號見 FIRST_GIFTS）
     pioneer:{}, helpWeek:null,   // 實景照片：pioneer 拿到的開拓者 { 山:格:季: 時間 }（只增不減，集印帳那座山的章多一圈金框）；helpWeek 上次跳「你的照片幫了山友」的那週
     memo:{}, memoFrom:null, memoWk:null,   // 回憶錄：memo 每天一格（見 memoDay）、memoFrom 從哪一天開始記、memoWk 每週回顧小卡跳過的那一週（週一的日期）
+    thanks:{},   // 看大圖時按了「謝謝分享」的山友照片：{ 照片 id: 時間 }（伺服器也記，只告訴拍照的人人數；這裡記著按過就不再顯示按鈕）
     likes:{},   // 看大圖時按了「我喜歡」的照片：{ 照片代號: 時間 }（自己的記號：不會告訴拍照的人、別人看不到；有帳號時只跟著自己的雲端存檔備份）
     stats:{ walked:0, withFriends:0, notes:0, rests:0, cairns:0, fog:0, night:0, rain:0, nofast:0, away:0, deer:0, magpie:{}, fogTop:0, snowTop:0, bestStreak:0, walkSec:0 },   // walkSec：真的在走的秒數（個人紀錄用）
     set:{ sound:true, vol:0.5, gps:false, eco:false, dev:false, devOn:false, fast:false, clean:false, hudFull:false } });   // hudFull：登山狀態面板展開成完整的（平常精簡一排）
@@ -192,7 +193,7 @@
     SV.helpWeek = d.week; save();
     const from = new Date(d.week + 'T00:00:00+08:00').getTime(), md = t => mmdd(t).replace(/^0/, '').replace('/0', '/');
     modal(`<h3>你的照片幫了山友</h3><p class="spSub">上一週（${md(from)}～${md(from + 6 * 864e5)}），你分享的照片：</p>
-      <ul class="hpL">${d.photos.map(p => `<li><b>📷 ${escH(mtName(p.mountain))}・${kmOf(p.m)}${p.caption ? `「${escH(p.caption)}」` : ''}</b><span>${[p.views ? `${p.views} 位山友看過` : '', p.likes ? `${p.likes} 人按了喜歡` : ''].filter(Boolean).join('・')}</span></li>`).join('')}
+      <ul class="hpL">${d.photos.map(p => `<li><b>📷 ${escH(mtName(p.mountain))}・${kmOf(p.m)}${p.caption ? `「${escH(p.caption)}」` : ''}</b><span>${[p.views ? `${p.views} 位山友看過` : '', p.likes ? `${p.likes} 人按了喜歡` : '', p.thanks ? `${p.thanks} 位山友謝謝你分享` : ''].filter(Boolean).join('・')}</span></li>`).join('')}
       <li class="hpN">不會告訴你是誰按的</li></ul>
       <p class="tiny spTip">看過＝山友走到那裡、打開「山友在這裡拍的」，同一個人一週只算一次</p>
       <div class="mBtns"><button class="cbtn go" id="hpOk">知道了</button></div>`);
@@ -1020,7 +1021,7 @@
     A.chime();
     const duo = SX.social && SX.social.affNear(M, 'chat');   // 好感 Lv6：好友就在旁邊，一起坐下來聊天
     say(ribbonHere() ? '長椅上綁著一條紅色小緞帶…旁邊有一圈小石頭，像是可以生火' : duo ? pick(SX.LINES.duo).replace('{n}', duo.name) : st.restType === 'view' ? '哇，風景好漂亮' : st.restType === 'trail' ? '在路邊坐一下' : '呼～喝口熱茶');
-    $('#rsTitle').textContent = restTitle();
+    $('#rsTitle').textContent = restTitle(); restHint();
     $('#restSheet').classList.add('on');
     save(); checkQuests();
   }
@@ -1086,12 +1087,12 @@
   function spotTick(dt){
     const so = SX.social;
     if (!so || !so.acct) { if (SP) { spotHide(); SP = null; } return; }
-    if (!SP || SP.st !== st) { spotHide(); const me = SP = { st, bands:null, lists:{}, seen:new Set(), sign:null, t:0 }; so.spotBands(M.id).then(b => { if (SP === me) me.bands = b; }); return; }
+    if (!SP || SP.st !== st) { spotHide(); const me = SP = { st, bands:null, lists:{}, seen:new Set(), sign:null, t:0 }; so.spotBands(M.id).then(b => { if (SP === me) { me.bands = b; restHint(); } }); return; }
     if (!SP.bands) return;
     const d = st.dist;
     [Math.floor((d - SPOT_R) / 500), Math.floor((d + SPOT_AHEAD) / 500)].forEach(b => {
       if (b < 0 || !SP.bands.has(b) || SP.lists[b]) return;
-      const me = SP; me.lists[b] = 'wait'; so.spotList(M.id, b).then(L => { if (SP === me) me.lists[b] = L; });
+      const me = SP; me.lists[b] = 'wait'; so.spotList(M.id, b).then(L => { if (SP === me) { me.lists[b] = L; restHint(); } });
     });
     const quiet = paused || arrived || st.rest || st.sleep || st.away;
     if (SP.sign) {
@@ -1118,6 +1119,21 @@
     for (const k in SP.lists) { const L = SP.lists[k]; if (Array.isArray(L) && L.some(p => Math.floor(p.m / R.slot) === slot && sea(p.created) === now)) return null; }
     return now;
   }
+  // 休息木牌上的現場提醒（鼓勵分享①）：前後 SPOT_R 公尺內還沒有通過的照片，寫「你是第一個可以放的人」；有照片但這一格缺現在這一季，寫缺哪一季
+  // 沒有山友帳號、暫停上傳中、這一段的清單還沒拿到，就不寫（寧可不說，也不要說錯）
+  function restHint(){
+    const h = $('#rsHint'), so = SX.social;
+    let t = '';
+    if (st && st.rest && so && so.acct && !so.photoPause && SP && SP.st === st && SP.bands) {
+      const d = st.dist, bs = [Math.floor((d - SPOT_R) / 500), Math.floor((d + SPOT_R) / 500)];
+      if (bs.every(b => b < 0 || !SP.bands.has(b) || Array.isArray(SP.lists[b]))) {
+        const near = spotNear(d), gap = near.length && spotGap(d);
+        t = !near.length ? '📷 這裡還沒有山友的照片\n你是第一個可以放的人' : gap ? `📷 這裡有 ${new Set(near.map(p => p.owner || p.by)).size} 位山友的照片\n還缺${gap}天的` : '';
+      }
+    }
+    if (h.textContent !== t) h.textContent = t;
+    h.hidden = !t; $('#rsUp').classList.toggle('hot', !!t);
+  }
   function spotWall(at){
     const L = spotNear(at), gap = spotGap(at);
     SX.social.photosSeen(L.map(p => p.id));
@@ -1125,7 +1141,7 @@
     modal(`<h3>山友在這裡拍的</h3>
       <p class="spSub">${M.name}・${kmOf(at)}（往前後 ${SPOT_R} 公尺內）・${L.length} 張</p>
       ${gap ? `<p class="spGap">這裡還沒有${gap}天的照片<br>第一個補上、通過審核的山友，可以拿到「開拓者」章框</p>` : ''}
-      <div class="grid spGrid">${L.map((p, i) => `<div class="pol${SV.likes['s:' + p.id] ? ' liked' : ''}"${pvAttrs(p.caption ? `「${p.caption}」` : `${M.name}・${kmOf(p.m)}`, `${p.by || '山友'}・${ymd(p.created)}\n${M.name}・${kmOf(p.m)}・海拔 ${Math.round(p.alt).toLocaleString('en-US')} m`, 's:' + p.id, ` data-rep="${attr(p.id)}"`)} style="transform:rotate(${(i % 3 - 1) * 1.5}deg)"><img src="${attr(p.url)}" alt="" loading="lazy"><p>${escH(p.by || '山友')}<span>${mmdd(p.created)}</span></p></div>`).join('')}</div>
+      <div class="grid spGrid">${L.map((p, i) => `<div class="pol${SV.likes['s:' + p.id] ? ' liked' : ''}"${pvAttrs(p.caption ? `「${p.caption}」` : `${M.name}・${kmOf(p.m)}`, `${p.by || '山友'}・${p.shot ? SX.social.shotTxt(p.shot) : ymd(p.created)}\n${M.name}・${kmOf(p.m)}・海拔 ${Math.round(p.alt).toLocaleString('en-US')} m`, 's:' + p.id, ` data-rep="${attr(p.id)}"`)} style="transform:rotate(${(i % 3 - 1) * 1.5}deg)"><img src="${attr(p.url)}" alt="" loading="lazy"><p>${escH(p.by || '山友')}<span>${p.shot ? p.shot.slice(5).replace('-', '/') : mmdd(p.created)}</span></p></div>`).join('')}</div>
       <p class="tiny spTip">點一張看大圖</p>
       <div class="mBtns"><button class="cbtn go" id="spOk">繼續走</button></div>`);
     $('#spOk').onclick = () => { A.pop(); closeModal(); };
@@ -1410,11 +1426,13 @@
       <div class="ucTop"><div class="ucPic"><img src="${rec.img}" alt=""></div>
         <div class="ucWhere"><p>放在：<b>${mt.name}・${kmOf(rec.m)}</b></p><small>你現在走到的地方。走到這裡的山友會看到。</small><button class="cbtn sm" id="ucRe">換一張照片</button></div></div>
       <input class="ucCap" id="ucCap" maxlength="${CAP_MAX}" placeholder="說一句話（可以不寫，最多 ${CAP_MAX} 字）">
+      <label class="ucDay">拍攝日期<input type="date" id="ucDay" value="${rec.shot}" max="${twToday()}"></label>
+      <p class="ucDayTip">${rec.shotAuto ? '從照片裡讀到的，不對可以改' : '照片裡讀不到，先寫今天，可以改'}</p>
       <ul class="ucRules"><li>只能放你<b>在遊戲裡走到</b>的這座山、這個位置</li><li>送出後先審核，通過了山友才看得到</li><li>照片裡<b>不能有人</b>（自己和同伴也一樣），也不能有車牌、門牌</li><li>好幾位山友檢舉的照片，會先收起來重新審核；常常沒通過的話，會暫停上傳一段時間</li><li>照片裡的手機定位會自動拿掉，不會洩漏你在哪</li>${signed ? '' : '<li>還沒有山友帳號：照片只存在這支手機，到山友大廳建帳號才會分享給山友</li>'}</ul>
       <div class="mBtns"><button class="cbtn" id="ucNo">← 返回</button><button class="cbtn go" id="ucGo">送出</button></div>`);
     $('#ucNo').onclick = () => { A.pop(); closeModal(); };
     $('#ucRe').onclick = e => { A.pop(); closeModal(); pickUpload(rec.mountainId, rec.m, $("#rsUp"), true); };
-    $('#ucGo').onclick = () => { const t = $('#ucCap').value.replace(/\s+/g, ' ').trim().slice(0, CAP_MAX); if (t) rec.cap = t; closeModal(); send(); };
+    $('#ucGo').onclick = () => { const t = $('#ucCap').value.replace(/\s+/g, ' ').trim().slice(0, CAP_MAX), d = $('#ucDay').value; if (t) rec.cap = t; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= twToday()) rec.shot = d; closeModal(); send(); };
   }
   // 暫停上傳照片（一直沒通過；規則在伺服器）：寫到哪天，覺得是誤會可以申訴一次
   function photoPause(){
@@ -1431,12 +1449,36 @@
       try { await SX.social.photoAppeal(t); closeModal(); toast('申訴送出了，主人看過後可能會提早解除', 3200); } catch(err){ MO.idle(b); toast(err.message); }
     };
   }
+  // 拍攝日期（主人 2026-12-17 同意，當作紀念）：手機照片的 EXIF 裡記著拍攝時間，先找 DateTimeOriginal，沒有就用 DateTime；讀不到回 ''
+  // 只拿日期，照片接著會重畫一次（定位等資料都不會留下）；季節空缺、開拓者照舊用上傳日期算（拍攝日期可以自己改）
+  const twToday = () => twDate(Date.now()).toISOString().slice(0, 10);
+  async function shotDate(f){
+    try {
+      const b = new DataView(await f.slice(0, 256 * 1024).arrayBuffer());
+      if (b.getUint16(0) !== 0xFFD8) return '';
+      for (let o = 2; o + 10 < b.byteLength; ) {
+        const mk = b.getUint16(o);
+        if (mk === 0xFFE1 && b.getUint32(o + 4) === 0x45786966) return exifDate(b, o + 10);
+        if ((mk & 0xFF00) !== 0xFF00 || mk === 0xFFDA) break;
+        o += 2 + b.getUint16(o + 2);
+      }
+    } catch(e){}
+    return '';
+  }
+  function exifDate(b, t){
+    const le = b.getUint16(t) === 0x4949, u16 = o => b.getUint16(t + o, le), u32 = o => b.getUint32(t + o, le);
+    const tag = (ifd, want) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === want) return e; } return 0; };
+    const str = e => { if (!e) return ''; const at = t + u32(e + 8); let s = ''; for (let i = 0; i < 10; i++) s += String.fromCharCode(b.getUint8(at + i)); return s; };
+    const ifd0 = u32(4), ex = tag(ifd0, 0x8769), s = (ex && str(tag(u32(ex + 8), 0x9003))) || str(tag(ifd0, 0x0132));
+    const m = /^(\d{4}):(\d{2}):(\d{2})$/.exec(s), d = m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+    return d && !isNaN(Date.parse(d)) && d <= twToday() ? d : '';
+  }
   upFile.onchange = () => {
     const f = upFile.files && upFile.files[0], ctx = upCtx; upCtx = null;
     if (!f || !ctx || !SX.M[ctx.mountainId]) return;
-    const url = URL.createObjectURL(f), im = new Image(), btn = ctx.btn;
+    const url = URL.createObjectURL(f), im = new Image(), btn = ctx.btn, shotP = shotDate(f);
     MO.busy(btn);
-    im.onload = () => {
+    im.onload = async () => {
       const k = Math.min(1, 720 / Math.max(im.width, im.height, 1)), c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
       let img = '';
@@ -1444,9 +1486,9 @@
       URL.revokeObjectURL(url);
       if (!img) { MO.idle(btn); return toast('這張照片讀不出來'); }
       const mt = SX.M[ctx.mountainId], m = clamp(Math.round(ctx.m), 0, mt.dist);
-      const rec = { id:'u' + Date.now().toString(36), mountainId:mt.id, m, alt:Math.round(altAt(mt, m / mt.dist)), img, date:today(), by:'我' };
+      const sh = await shotP, rec = { id:'u' + Date.now().toString(36), mountainId:mt.id, m, alt:Math.round(altAt(mt, m / mt.dist)), img, date:today(), by:'我', shot:sh || twToday(), shotAuto:!!sh };
       const send = () => {
-        SV.userPhotos.push(rec); if (SV.userPhotos.length > 24) SV.userPhotos.shift();
+        delete rec.shotAuto; SV.userPhotos.push(rec); if (SV.userPhotos.length > 24) SV.userPhotos.shift();
         imgDirty = true; save(); A.shutter();
         daily('photo');
         if (SX.social) SX.social.uploadPhoto(c, rec);   // 有山友帳號就同時分享到伺服器（審核後公開）
@@ -2326,7 +2368,7 @@
         mood: st.sleep ? 'sleep' : st.temp < 25 ? 'cold' : st.stam < 25 ? 'tired' : st.stam < 55 ? 'ok' : 'happy', wx });
     } catch(e){}
     const rs = $('#restSheet'), on = !!st.rest && !arrived;
-    if (on && !rs.classList.contains('on')) $('#rsTitle').textContent = restTitle();
+    if (on && !rs.classList.contains('on')) { $('#rsTitle').textContent = restTitle(); restHint(); }
     rs.classList.toggle('on', on);
     $('#restBtn').classList.toggle('off', !!(st.rest || st.sleep || arrived));
     segTick();
@@ -2636,7 +2678,7 @@
   const pv = document.createElement('div'); pv.id = 'pv'; pv.className = 'pv'; pv.setAttribute('aria-hidden', 'true');
   pv.innerHTML = `<div class="pvBg"></div><div class="pvStage"><div class="pvTrack"></div></div>
     <header class="pvTop"><button class="cbtn sm" id="pvBack">← 返回</button><span class="chip pvIdx" id="pvIdx"></span></header>
-    <div class="pvFoot paper"><div class="pvCap"><b id="pvT"></b><small id="pvS"></small></div><button class="cbtn sm" id="pvDel">拿下來</button><button class="cbtn sm" id="pvRep">檢舉</button><button class="pvLike" id="pvLike" aria-label="我喜歡">${HEART}</button></div>`;
+    <div class="pvFoot paper"><div class="pvCap"><b id="pvT"></b><small id="pvS"></small></div><button class="cbtn sm" id="pvDel">拿下來</button><button class="cbtn sm" id="pvThx">謝謝分享</button><button class="cbtn sm" id="pvRep">檢舉</button><button class="pvLike" id="pvLike" aria-label="我喜歡">${HEART}</button></div>`;
   $('#app').insertBefore(pv, $('#toast'));
   const pvTrack = pv.querySelector('.pvTrack'), pvStage = pv.querySelector('.pvStage'), PV = { list:[], i:0, open:false, busy:false, hid:null };
   const pvText = el => el ? [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : '';
@@ -2653,6 +2695,7 @@
     const lk = $('#pvLike'), on = !!(it.like && SV.likes[it.like]);
     lk.style.display = it.like ? '' : 'none'; lk.classList.toggle('on', on); lk.setAttribute('aria-pressed', String(on));
     $('#pvDel').style.display = (it.up && screen === 'album') || it.sdel ? '' : 'none';
+    const thx = !!(it.rep && SX.social && SX.social.acct && !SV.thanks[it.rep]); $('#pvThx').style.display = thx ? '' : 'none'; pv.classList.toggle('pvMany', thx);   // 山友的照片（拍立得牆）才有；按過就收起來。按鈕多的時候換到說明下面一排，說明才不會被擠窄
     const rp = $('#pvRep'), done = pvReported.has(it.rep); rp.style.display = it.rep ? '' : 'none'; rp.textContent = done ? '已檢舉' : '檢舉'; rp.disabled = done;
     pvHide(it.cell);
   }
@@ -2696,6 +2739,20 @@
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); if (it.cell) it.cell.classList.toggle('liked', on);
     if (on) { const r = b.getBoundingClientRect(); MO.like(r.left + r.width / 2, r.top + r.height / 2); MO.pop(b.querySelector('svg')); }
     A.pop();
+  };
+  // 謝謝分享（鼓勵分享②）：伺服器記人數，拍照的人在每週小卡看到「幾位山友謝謝你分享」，不知道是誰
+  $('#pvThx').onclick = async e => {
+    const it = PV.list[PV.i], b = e.currentTarget; if (!it || !it.rep || SV.thanks[it.rep] || b.disabled) return;
+    b.disabled = true; A.pop();
+    try {
+      await SX.social.thankPhoto(it.rep);
+      SV.thanks[it.rep] = Date.now();
+      const ks = Object.keys(SV.thanks); if (ks.length > 300) ks.sort((a, c) => SV.thanks[a] - SV.thanks[c]).slice(0, ks.length - 300).forEach(k => delete SV.thanks[k]);   // 跟「我喜歡」一樣最多記 300 張
+      save();
+      const r = b.getBoundingClientRect(); MO.sparks(r.left + r.width / 2, r.top + r.height / 2, 10); A.sparkle();
+      b.style.display = 'none'; pv.classList.remove('pvMany'); toast('謝謝送出了，拍照的山友下週會知道');
+    } catch(err){ toast(err.message); }
+    b.disabled = false;
   };
   // 檢舉山友的照片（伺服器記一次；夠多人檢舉就先收起來重新審核）
   const pvReported = new Set();
