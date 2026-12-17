@@ -28,6 +28,7 @@
       // 徽章：{ 徽章id: { t:等級, d:日期, s:入門級日期 } }；奇遇圖鑑：{ 奇遇id: { n:次數, first:第一次日期 } }
     gifts:{},   // 新手禮物送過了沒：{ 代號: 日期 }（代號見 FIRST_GIFTS）
     pioneer:{}, helpWeek:null,   // 實景照片：pioneer 拿到的開拓者 { 山:格:季: 時間 }（只增不減，集印帳那座山的章多一圈金框）；helpWeek 上次跳「你的照片幫了山友」的那週
+    memo:{}, memoFrom:null, memoWk:null,   // 回憶錄：memo 每天一格（見 memoDay）、memoFrom 從哪一天開始記、memoWk 每週回顧小卡跳過的那一週（週一的日期）
     likes:{},   // 看大圖時按了「我喜歡」的照片：{ 照片代號: 時間 }（自己的記號：不會告訴拍照的人、別人看不到；有帳號時只跟著自己的雲端存檔備份）
     stats:{ walked:0, withFriends:0, notes:0, rests:0, cairns:0, fog:0, night:0, rain:0, nofast:0, away:0, deer:0, magpie:{}, fogTop:0, snowTop:0, bestStreak:0, walkSec:0 },   // walkSec：真的在走的秒數（個人紀錄用）
     set:{ sound:true, vol:0.5, gps:false, eco:false, dev:false, devOn:false, fast:false, clean:false, hudFull:false } });   // hudFull：登山狀態面板展開成完整的（平常精簡一排）
@@ -98,6 +99,8 @@
   }
   // 舊存檔沒有開始日：用存檔裡最早的日期（集印、寶物、奇遇、照片），都沒有就是今天
   if (!SV.born) { const ds = [...Object.values(SV.stamps), ...Object.values(SV.bagLog).map(x => x && x.first), ...Object.values(SV.encSeen).map(x => x && x.first), ...SV.photos.map(p => p.date)].filter(Boolean).map(d => new Date(d)).filter(d => !isNaN(d)); SV.born = ds.length ? new Date(Math.min(...ds)).toLocaleDateString('zh-TW') : today(); }
+  if (!SV.memo || typeof SV.memo !== 'object') SV.memo = {};
+  if (!SV.memoFrom) SV.memoFrom = SX.twDay();   // 這版以前的公里數、爬升沒有日期，回憶錄從這天開始記
   let saveWarned = false;
   const skipImg = function(k, v){ return (this === SV && (k === 'photos' || k === 'userPhotos')) ? undefined : v; };
   let resetting = false;
@@ -145,7 +148,7 @@
   let goWait = null;
   function go(name, then){
     if (name === screen && !goWait) { if (then) then(); return; }
-    artWait(name, null, () => { goNow(name); if (then) then(); if (name === 'map') setTimeout(() => { annCheck(); photoCheck(); }, 900); });
+    artWait(name, null, () => { goNow(name); if (then) then(); if (name === 'map') setTimeout(() => { annCheck(); photoCheck(); showWeekMemo(); }, 900); });   // 新山開放通知先跳；回憶錄每週小卡等開著的視窗關掉（closeModal → pumpNotice）再跳
   }
   // 新山開放通知（data.js SX.ANNOUNCE）：老玩家打開地圖時跳一次，看過就記在 SV.annSeen；全新的存檔（新手引導）直接當作看過
   function annCheck(){
@@ -269,6 +272,7 @@
   let badgeWait = null;   // 得到新徽章時正開著登頂卡、日記這類視窗：先等著，視窗關了再跳，不蓋住標題
   function pumpNotice(){
     if (showFollowLog()) return;   // 好友跟隨：「隊長帶你走了什麼」先看
+    if (showWeekMemo()) return;   // 回憶錄：每週一跳上週的照片
     const L = $('#loading');
     const diary = screen === 'climb' && st && st.away;   // 「你不在的時候」日記等一下就會打開：等它看完
     while (noticeQ.length && noticeQ[0][2] && !(screen === 'climb' && M && M.id === noticeQ[0][2])) noticeQ.shift();
@@ -742,7 +746,7 @@
     if (gw && p.campAt != null) d = Math.min(d, Math.max(0, p.campAt - p.dist));   // 頭燈沒電：只走到紮營的地方
     if (p.stopAt != null && p.stopAt - 1 - p.dist <= d) { d = Math.max(0, p.stopAt - 1 - p.dist); stop = true; }
     p.dist += d; if (!dry && !offline) fitWalk(d);
-    if (!dry) { SV.stats.walked = (SV.stats.walked || 0) + d; if (d > 0) { daily('walk', d); SV.stats.walkSec = (SV.stats.walkSec || 0) + dt; } } p.stam -= d / DRAIN * 100 / dev * (boost ? 1.8 : 1) * (gw ? 1 - gfx.stam : 1);
+    if (!dry) { SV.stats.walked = (SV.stats.walked || 0) + d; if (d > 0) { daily('walk', d); SV.stats.walkSec = (SV.stats.walkSec || 0) + dt; memoWalk(m, d, ts); } } p.stam -= d / DRAIN * 100 / dev * (boost ? 1.8 : 1) * (gw ? 1 - gfx.stam : 1);
     p.temp = clamp(p.temp + ((boost ? 0.15 : 0) - chill(m, p.dist / m.dist, wx) * 0.08 * (gw ? Math.max(0, 1 - gfx.temp - (gw.kind === 'rain' ? gfx.rainTemp : 0)) : 1)) * dt, 0, 100);
     if (gw && d > 0) {
       const ns = gw.time === 'night' ? dt : 0; p.nightSec = (p.nightSec || 0) + ns;
@@ -806,7 +810,7 @@
   const AWAY_PARCEL = 5;       // 一次包裹最多幾件（保護長期節奏）
   const AWAY_SHOTS = 3;        // 離線經過的 500 公尺點，最多補拍幾張
   // 奇遇圖鑑也用這個：記下看過哪個奇遇、第幾次、第一次是哪天
-  function noteEncounterSeen(id){ const s = SV.encSeen || (SV.encSeen = {}), o = s[id] || {}; s[id] = { n:(o.n || 0) + 1, first:o.first || today() }; daily('enc'); }
+  function noteEncounterSeen(id){ const s = SV.encSeen || (SV.encSeen = {}), o = s[id] || {}; s[id] = { n:(o.n || 0) + 1, first:o.first || today() }; daily('enc'); memoDay().e.push(id); }
   // catchUp 補走完：把這段記下來（存在進度裡，關掉再開也不會不見）；連續幾次回來還沒看，就併成同一篇
   function noteAway(p, m, from, sec, now, naps, rests, sg){
     const a = p.away || (p.away = { from, to:from, sec:0, t0:now - sec * 1000, naps:0, rests:0, marks:[], shot:[], parcel:[], enc:null, v:0 });
@@ -1924,6 +1928,7 @@
     const who = (SX.social && SX.social.acct && SX.social.acct.name) || '山友';
     modal(`<button class="cbtn sm mBack" id="pfX">← 返回</button><h3>我的山行紀錄</h3>
       <div class="pfHead">${petSvg(SV.pet)}<div><b>${who}</b>${SV.title ? `<small>${SV.title}</small>` : ''}<small>${SV.born} 開始登山・第 ${days} 天</small></div></div>
+      <button class="cbtn go pfMemo" id="pfMemo">我的回憶錄</button>
       <div class="ic-meta pfStats">
         <div class="paper"><small>累積步行</small><b>${km >= 100 ? km.toFixed(0) : km.toFixed(1)} km</b></div>
         <div class="paper"><small>走了多久</small><b>${guess && sec ? '約 ' : ''}${hm}</b></div>
@@ -1941,6 +1946,108 @@
       ${row('隱藏任務', Object.keys(SV.quests).length, SX.QUESTS.length)}
       <p class="summitBig pfMore">拍了 ${SV.photos.length} 張照片・休息 ${S.rests || 0} 次・疊了 ${S.cairns || 0} 座石堆</p>`);
     $('#pfX').onclick = () => { A.pop(); closeModal(); };
+    $('#pfMemo').onclick = () => { A.pop(); openMemo(null, true); };
+  }
+  // ───────── 回憶錄（個人紀錄裡，只有自己看得到；分享給山友以後再做）─────────
+  // SV.memo = { 台灣日期 YYYY-MM-DD: { m 走了幾公尺, up 爬升幾公尺, t:[[山id, [一起登頂的好友名字], 1＝跟著隊伍]], e:[奇遇id] } }
+  // 這版以前的存檔沒有每天的公里數和爬升，只有「第一次」的日期（集印、奇遇、寶物）和照片的日期：舊月份只排這些，公里和爬升畫斜線格
+  function memoDay(ts){ const k = SX.twDay(ts || Date.now()); return SV.memo[k] || (SV.memo[k] = { m:0, up:0, t:[], e:[] }); }
+  function memoWalk(m, d, ts){ const o = memoDay(ts); o.m += d; o.up += (m.alt - m.startAlt) / m.dist * d; }   // 每一格只走幾公分：不在這裡四捨五入（會被吃掉），畫面上才取整數
+  const pad2 = n => String(n).padStart(2, '0');
+  const dkOf = s => { if (!s) return null; if (/^\d{4}-\d\d-\d\d$/.test(s)) return s; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };   // 存檔裡的舊日期是「2026/12/17」
+  const dayAdd = (k, n) => { const d = new Date(k + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const weekMon = k => dayAdd(k, -((new Date(k + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  const ymAdd = (ym, n) => { const [y, m] = ym.split('-').map(Number), t = y * 12 + m - 1 + n; return `${Math.floor(t / 12)}-${pad2(t % 12 + 1)}`; };
+  const dayLabel = k => { const d = new Date(k + 'T12:00:00Z'); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}（${'日一二三四五六'[d.getUTCDay()]}）`; };
+  const encShort = id => { const e = SX.ENCOUNTERS.find(x => x.id === id); if (!e) return ''; const s = e.text.split(/[，。！？]/)[0]; return s.length > 16 ? s.slice(0, 15) + '…' : s; };
+  // 自己的照片：拍立得（登頂、合照、山頂看出去）＋自己上傳的實景照片（有拍攝日期就用拍攝日期）
+  const myPhotos = () => SV.photos.map(p => ({ p, k:dkOf(p.shot || p.date), mt:p.id, up:false }))
+    .concat(SV.userPhotos.filter(p => p.by === '我').map(p => ({ p, k:dkOf(p.shot || p.date), mt:p.mountainId, up:true }))).filter(x => x.k && x.p.img);
+  const memoPol = (x, i) => `<div class="pol"${x.up ? upAttrs(x.p) : photoAttrs(x.p)} style="transform:rotate(${(i % 3 - 1) * 2}deg)"><img src="${x.p.img}" alt=""></div>`;
+  function memoMonth(ym){
+    const s = { rec:ym >= SV.memoFrom.slice(0, 7), m:0, up:0, tops:0, enc:0 };
+    for (const k in SV.memo) if (k.startsWith(ym)) { const o = SV.memo[k]; s.m += o.m || 0; s.up += o.up || 0; s.tops += (o.t || []).length; s.enc += (o.e || []).length; }
+    s.newTops = Object.keys(SV.stamps).filter(id => SX.M[id] && (dkOf(SV.stamps[id]) || '').startsWith(ym)).length;
+    s.newEnc = Object.values(SV.encSeen).filter(x => x && (dkOf(x.first) || '').startsWith(ym)).length;
+    return s;
+  }
+  // 這個月發生的事，新的在上面
+  function memoEvents(ym){
+    const ev = [], ph = myPhotos().filter(x => x.k.startsWith(ym)), used = new Set();
+    const pics = (k, mt) => ph.filter(x => !used.has(x) && x.k === k && (!mt || x.mt === mt || SX.groupOf(x.mt) === SX.groupOf(mt))).map(x => (used.add(x), x));
+    const firstDay = id => dkOf(SV.stamps[id]);
+    const topDays = {};
+    for (const k in SV.memo) if (k.startsWith(ym)) {
+      const o = SV.memo[k], seen = new Set();
+      (o.t || []).forEach(([id, w, team]) => { const m = SX.M[id]; if (!m) return; (topDays[id] = topDays[id] || new Set()).add(k);
+        const first = firstDay(id) === k && !seen.has(id); seen.add(id);
+        ev.push({ k, o:0, c:w && w.length ? '#e88fa8' : '#f2c35a', h:(w && w.length ? `和 ${w.map(escH).join('、')} 一起登頂 ` : team ? '跟著隊伍登頂 ' : '登頂 ') + m.name, chip:first ? '第一次' : '', ph:pics(k, id) }); });
+      const es = (o.e || []).filter(id => SX.ENCOUNTERS.some(x => x.id === id));
+      if (es.length) ev.push({ k, o:1, c:'#5aa0d8', h:es.length > 1 ? `遇到 ${es.length} 次奇遇` : '奇遇：' + encShort(es[0]), sub:es.length > 1 ? es.slice(0, 2).map(encShort).join('、') + (es.length > 2 ? '…' : '') : '' });
+    }
+    for (const id in SV.stamps) { const k = firstDay(id), m = SX.M[id]; if (!m || !k || !k.startsWith(ym) || (topDays[id] && topDays[id].has(k))) continue;
+      ev.push({ k, o:0, c:'#f2c35a', h:'第一次登頂 ' + m.name, ph:pics(k, id) }); }
+    for (const id in SV.encSeen) { const x = SV.encSeen[id], k = x && dkOf(x.first); if (!k || !k.startsWith(ym) || (SV.memo[k] && (SV.memo[k].e || []).includes(id))) continue;
+      const t = encShort(id); if (t) ev.push({ k, o:1, c:'#5aa0d8', h:'第一次遇到：' + t }); }
+    for (const id in SV.bagLog) { const x = SV.bagLog[id], k = x && dkOf(x.first), tr = SX.TREASURES.find(z => z.id === id); if (!k || !tr || !k.startsWith(ym)) continue;
+      ev.push({ k, o:2, c:RAR_COL[tr.rarity] || '#b98ad9', h:`拿到新寶物「${tr.name}」`, sub:x.mt && SX.M[x.mt] ? SX.M[x.mt].name : '' }); }
+    const left = {}; ph.filter(x => !used.has(x)).forEach(x => (left[x.k] = left[x.k] || []).push(x));
+    for (const k in left) ev.push({ k, o:3, c:'#7dbb63', h:`拍了 ${left[k].length} 張照片`, ph:left[k] });
+    return ev.sort((a, b) => a.k < b.k ? 1 : a.k > b.k ? -1 : a.o - b.o);
+  }
+  function openMemo(ym, fromProfile){
+    const now = SX.twDay().slice(0, 7), born = (dkOf(SV.born) || SV.memoFrom).slice(0, 7), first = born < now ? born : now;
+    ym = ym && ym >= first && ym <= now ? ym : now;
+    const S = memoMonth(ym), P = memoMonth(ymAdd(ym, -1)), [y, mo] = ym.split('-').map(Number);
+    const more = (a, b, f) => P.rec && a > b ? `<i>比上月多 ${f(a - b)}</i>` : '';
+    const km = v => (v / 1000).toFixed(v >= 100000 ? 0 : 1), mt = v => Math.round(v).toLocaleString('en-US');
+    const tile = (h, b, i) => `<div class="paper"><small>${h}</small><b>${b}</b>${i || ''}</div>`;
+    const tiles = S.rec ? tile('登頂', S.tops + ' 次', more(S.tops, P.tops, n => n + ' 次')) + tile('步行', km(S.m) + ' km', more(S.m, P.m, km)) + tile('爬升', mt(S.up) + ' m', more(S.up, P.up, mt)) + tile('奇遇', S.enc + ' 次', more(S.enc, P.enc, n => n + ' 次'))
+      : tile('新登頂', S.newTops + ' 座') + tile('步行', '▨') + tile('爬升', '▨') + tile('新奇遇', S.newEnc + ' 種');
+    const months = [5, 4, 3, 2, 1, 0].map(n => ymAdd(ym, -n)), vals = months.map(x => memoMonth(x)), top = Math.max(1, ...vals.map(v => v.rec ? v.m : 0));
+    const bars = months.map((x, i) => { const v = vals[i], ok = x >= first && x <= now;
+      return `<button class="${x === ym ? 'on' : ''}${v.rec ? '' : ' old'}" data-ym="${x}"${ok ? '' : ' disabled'}>${v.rec && v.m ? `<em>${km(v.m)}</em>` : ''}<span style="height:${v.rec ? 3 + v.m / top * 44 : 14}px"></span>${Number(x.slice(5))}月</button>`; }).join('');
+    const from = SV.memoFrom, part = from.startsWith(ym) && !from.endsWith('-01');
+    const note = !S.rec ? '<p class="mmNote">這版以前的月份，遊戲只記得第一次登頂的日子、照片、新奇遇和新寶物。公里數和爬升從新版開始記，舊月份用 ▨ 表示。</p>'
+      : part ? `<p class="mmNote">公里數和爬升從 ${Number(from.slice(5, 7))}/${Number(from.slice(8))} 開始記。</p>` : '';
+    const ev = memoEvents(ym);
+    const evHtml = ev.length ? ev.map(e => `<div class="paper mmEv" style="--c:${e.c}"><small>${dayLabel(e.k)}</small><b>${e.h}</b>${e.chip ? `<span class="chip">${e.chip}</span>` : ''}${e.sub ? `<p>${e.sub}</p>` : ''}${e.ph && e.ph.length ? `<div class="mmPh">${e.ph.slice(0, 4).map(memoPol).join('')}${e.ph.length > 4 ? `<span>還有 ${e.ph.length - 4} 張</span>` : ''}</div>` : ''}</div>`).join('')
+      : '<p class="summitBig">這個月還沒有紀錄，慢慢來就好。</p>';
+    modal(`<button class="cbtn sm mBack" id="mmX">← 返回</button><h3>我的回憶錄</h3>
+      <div class="mmMo"><button class="cbtn" id="mmPrev"${ym <= first ? ' disabled' : ''} aria-label="上個月">‹</button><b>${y} 年 ${mo} 月<small>只有你自己看得到</small></b><button class="cbtn" id="mmNext"${ym >= now ? ' disabled' : ''} aria-label="下個月">›</button></div>
+      ${note}<div class="mmSum">${tiles}</div>
+      <div class="paper mmChart"><h5><span>每月走了幾公里</span><span>點長條換月份</span></h5><div class="mmBars">${bars}</div></div>
+      <div class="mmTl">${evHtml}</div>`);
+    const go = x => { A.pop(); openMemo(x, fromProfile); };
+    $('#mmPrev').onclick = () => go(ymAdd(ym, -1)); $('#mmNext').onclick = () => go(ymAdd(ym, 1));
+    document.querySelectorAll('.mmBars button[data-ym]').forEach(b => { b.onclick = () => { if (b.dataset.ym !== ym) go(b.dataset.ym); }; });
+    $('#mmX').onclick = () => { A.pop(); if (fromProfile) openProfile(); else closeModal(); };
+  }
+  // 每週回顧小卡：每週第一次在地圖上時跳一次，放上週的 3～5 張照片；不夠 3 張就補一個月前那週的，還是不夠就不跳
+  function showWeekMemo(){
+    const L0 = $('#loading');
+    if (screen !== 'map' || (L0 && !L0.classList.contains('done')) || $('#cover').classList.contains('on') || $('#modal').classList.contains('on') || $('#badgePop')) return false;
+    const wk = weekMon(SX.twDay());
+    if (SV.memoWk === wk) return false;
+    SV.memoWk = wk; save();
+    const a = dayAdd(wk, -7), b = dayAdd(wk, -1), all = myPhotos();
+    const spread = (L, n) => L.length <= n ? L : Array.from({ length:n }, (_, i) => L[Math.round(i * (L.length - 1) / (n - 1))]);
+    const mine = all.filter(x => x.k >= a && x.k <= b), tops = mine.filter(x => /登頂|合照/.test(x.p.cap || '')), rest = mine.filter(x => !tops.includes(x));
+    let pick = spread(tops, 5); pick = pick.concat(spread(rest, 5 - pick.length));
+    if (pick.length < 3) pick = pick.concat(spread(all.filter(x => x.k >= dayAdd(wk, -35) && x.k <= dayAdd(wk, -29)).map(x => Object.assign({ ago:true }, x)), 5 - pick.length));
+    if (pick.length < 3) return false;
+    pick.sort((x, y) => x.k < y.k ? -1 : 1);
+    let m = 0, n = 0; const ids = new Set(), mates = new Set();
+    for (let k = a; k <= b; k = dayAdd(k, 1)) { const o = SV.memo[k]; if (!o) continue; m += o.m || 0; (o.t || []).forEach(([id, w]) => { n++; ids.add(id); (w || []).forEach(x => mates.add(x)); }); }
+    const line = m > 0 || n ? [m > 0 ? `走了 ${(m / 1000).toFixed(1)} km` : '', n ? `登頂 ${ids.size} 座山` : ''].filter(Boolean).join('、') : '翻翻這些照片，想起那時候的山';
+    const pos = [[-6, 2, 4], [5, 50, 20], [4, 0, 50], [-5, 48, 56], [2, 24, 30]];
+    modal(`<h3>這一週的山</h3><p class="mmWkSub">${dayLabel(a)} ～ ${dayLabel(b)}</p>
+      <div class="mmFan n${pick.length}">${pick.map((x, i) => `<div class="pol"${x.up ? upAttrs(x.p) : photoAttrs(x.p)} style="left:${pos[i][1]}%;top:${pos[i][2]}%;transform:rotate(${pos[i][0]}deg)"><img src="${x.p.img}" alt=""><p>${escH(x.ago ? '一個月前・' + (SX.M[x.mt] ? SX.M[x.mt].name : '') : x.p.cap || (SX.M[x.mt] ? SX.M[x.mt].name : ''))}</p></div>`).join('')}</div>
+      <div class="paper mmWkLine">${line}${mates.size ? `<small>還和 ${[...mates].slice(0, 3).map(escH).join('、')} 一起登頂</small>` : ''}</div>
+      <div class="mBtns"><button class="cbtn" id="wkX">收起來</button><button class="cbtn go" id="wkGo">看回憶錄</button></div>`);
+    $('#wkX').onclick = () => { A.pop(); closeModal(); };
+    $('#wkGo').onclick = () => { A.pop(); openMemo(a.slice(0, 7)); };
+    return true;
   }
 
   // ───────── 登頂 ─────────
@@ -1962,6 +2069,7 @@
     if (wx.kind === 'fog') S.fogTop = (S.fogTop || 0) + 1;   // 霧中登頂（徽章用）
     if (wx.kind === 'snow') S.snowTop = (S.snowTop || 0) + 1;   // 雪中登頂（徽章用）
     daily('summit');
+    memoDay().t.push([M.id, amates.map(f => f.name).filter(Boolean), 0]);
     const coinGot = SX.gearOn ? SX.COIN.SUMMIT_PER_DIFF * M.diff : 0;   // 登頂的山幣寫在登頂卡片上（不再等卡片關掉才跳一句）
     if (SX.gearOn) { gearCoin(coinGot); gearEnd(); }
     const stamp = SX.TREASURES.find(x => x.id === SUMMIT_STAMP); if (stamp) gainTreasure(stamp, 'quiet');
@@ -2112,6 +2220,7 @@
     const fresh = !SV.stamps[m.id]; SV.stamps[m.id] = SV.stamps[m.id] || date;
     qsMark(m.id, when);
     SV.stats.withFriends = (SV.stats.withFriends || 0) + 1;
+    memoDay(when).t.push([m.id, [], 1]);
     const stamp = SX.TREASURES.find(x => x.id === SUMMIT_STAMP); if (stamp) putInBag(stamp, m.id);
     const gift = giftTreasure('summit', m.id), items = (gift ? [gift] : []).concat(teamShare(F.trips[tr.key]));
     items.forEach(x => putInBag(x, m.id));
@@ -2764,7 +2873,8 @@
       const v = badgeValue(b), show = x => Math.floor(x).toLocaleString('en-US');
       const goal = L[nx >= 0 ? nx : t].goal, f = Math.min(1, v / goal);
       return `<button class="bdgRow${t < 0 ? ' off' : ''}" data-bdg="${b.id}">${medalHtml(b, t)}<span class="bdgTxt"><span class="bdgTop"><b>${b.name}${t >= 0 ? `<em style="background:${L[t].color}">${L[t].name}</em>` : ''}</b>${tierPips(L, t)}</span>
-        <span class="dyBar"><i style="width:${f * 100}%"></i></span><small><span data-count="${Math.floor(v)}">${show(v)}</span>${nx >= 0 ? ` / ${show(goal)} ${b.unit}・下一級${L[nx].name}` : ` ${b.unit}・全部等級都拿到了`}</small></span></button>`;
+        <span class="dyBar"><i style="width:${f * 100}%"></i></span><small><span data-count="${Math.floor(v)}">${show(v)}</span>${nx >= 0 ? ` / ${show(goal)} ${b.unit}・下一級${L[nx].name}` : ` ${b.unit}・全部等級都拿到了`}</small></span>
+</button>`;
     }).join('');
     MO.stagger(body, '.bdgRow'); MO.progress(body);
     $$('#albumBody [data-bdg]').forEach(el => el.onclick = () => { A.pop(); openBadge(SX.BADGES.find(b => b.id === el.dataset.bdg)); });

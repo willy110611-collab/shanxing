@@ -1119,3 +1119,44 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .revRow>div{flex:1;min-width:0}
 .revRow .mBtns{flex-wrap:wrap;gap:4px}
 .revCut{font:inherit;font-size:12px;background:#fffdf6;color:#b8322a;border:1.5px solid #b8322a;border-radius:10px;padding:1px 8px;margin-left:2px}
+
+/* ───── 回憶錄（個人紀錄 → 我的回憶錄）───── */
+.pfMemo{display:block;width:100%;margin:0 0 10px;font-size:17px}
+.mmMo{display:flex;align-items:center;gap:6px;margin:-2px 0 10px}
+.mmMo .cbtn{padding:4px 12px;font-size:17px}
+.mmMo b{flex:1;text-align:center;font-weight:normal;font-size:19px}
+.mmMo small{display:block;font-size:11.5px;color:#fff1cf}
+.mmNote{font-size:12px;line-height:1.5;padding:6px 9px;margin-bottom:8px;background:#fff7e2;border:2px dashed var(--ink2);border-radius:12px;color:var(--ink2);text-shadow:none}
+.mmSum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.mmSum .paper{padding:5px 2px;text-align:center}
+.mmSum small{display:block;font-size:11px;color:var(--wood2)}
+.mmSum b{display:block;font-weight:normal;font-size:15px;white-space:nowrap}
+.mmSum i{display:block;font-style:normal;font-size:10.5px;color:var(--leaf2);white-space:nowrap}
+.mmChart{padding:7px 9px 5px;margin-bottom:10px}
+.mmChart h5{font-weight:normal;font-size:12.5px;color:var(--wood2);display:flex;justify-content:space-between}
+.mmBars{display:flex;align-items:flex-end;gap:7px;height:66px;margin-top:4px}
+.mmBars button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:10.5px;color:var(--ink2);padding:0}
+.mmBars button:disabled{opacity:.35}
+.mmBars span{display:block;width:100%;border:1.5px solid var(--ink);border-radius:4px 4px 1px 1px;background:linear-gradient(#b8ec7c,#74b944)}
+.mmBars .on span{background:linear-gradient(#ffd77a,#f2a93a)}
+.mmBars .old span{background:repeating-linear-gradient(135deg,#e6dccb 0 4px,#d6c8ad 4px 7px)}
+.mmBars em{font-style:normal;font-size:10px;color:var(--ink);margin-bottom:1px}
+.mmTl{position:relative;padding-left:22px}
+.mmTl::before{content:"";position:absolute;left:8px;top:6px;bottom:6px;width:3px;border-radius:2px;background:repeating-linear-gradient(#fff3d6 0 6px,transparent 6px 10px)}
+.mmEv{position:relative;margin-bottom:8px;padding:6px 9px;font-size:13.5px}
+.mmEv::before{content:"";position:absolute;left:-20px;top:9px;width:13px;height:13px;border-radius:50%;background:var(--c,#7dbb63);border:2px solid var(--ink)}
+.mmEv small{display:block;font-size:11.5px;color:var(--wood2)}
+.mmEv b{font-weight:normal;font-size:15px}
+.mmEv .chip{font-size:11px;padding:0 6px;margin-left:6px;vertical-align:2px}
+.mmEv p{font-size:12.5px;color:var(--ink2);margin-top:1px}
+.mmPh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+.mmPh .pol{width:62px;padding:3px 3px 4px;margin:0}
+.mmPh .pol::before{display:none}
+.mmPh .pol img{aspect-ratio:36/26}
+.mmPh span{font-size:12px;color:var(--ink2)}
+.mmWkSub{text-align:center;font-size:13px;color:#fff1cf;margin:-8px 0 6px}
+.mmFan{position:relative;height:320px;margin:4px 0 8px}
+.mmFan .pol{position:absolute;width:50%;margin:0}
+.mmFan .pol p{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px}
+.mmWkLine{font-size:15px;text-align:center;padding:8px 10px;margin:4px 0 10px}
+.mmWkLine small{display:block;font-size:12px;color:var(--wood2)}
