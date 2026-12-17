@@ -7,7 +7,14 @@ _流程交接/
 CLAUDE.md
 FEATURES.md
 INCIDENTS.md
-tools/
+tools/*
+!tools/check.js
+!tools/artscan.js
+!tools/fonts.js
+!tools/mapfit.js
+!tools/turnaudit.js
+!tools/turnaudit.page.js
+!tools/turnaudit.detect.js
 .claude/
 HANDOFF.md
 art/raw/
