@@ -1077,7 +1077,7 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
   transform:translateX(calc(-100% - 20px));opacity:0;transition:transform var(--t) var(--ease),opacity var(--t) var(--ease);pointer-events:none;text-align:left}
 #zkPop.on{transform:none;opacity:1;pointer-events:auto;animation:zkBob 2.4s ease-in-out infinite}
 #zkPop .zkI{width:44px;height:44px;display:block;flex:none;filter:brightness(0) opacity(.55)}   /* 還沒點：只看到影子 */
-#zkPop .zkI>*{width:100%;height:100%;display:block}
+#zkPop .zkI>*{width:100%;height:100%;display:block;object-fit:contain}
 #zkPop b{display:block;font-size:15px;font-weight:normal}
 #zkPop small{display:block;font-size:12px;opacity:.75}
 @keyframes zkBob{50%{transform:translateY(-4px)}}
@@ -1094,7 +1094,7 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .zkGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .zkCard{border:2.5px solid var(--ink);border-radius:var(--irrS);padding:6px 4px;text-align:center;background:linear-gradient(170deg,#fff7e2,#f0dfb8);color:var(--ink);font-size:13px;line-height:1.2;min-width:0}
 .zkCard .zkI{width:56px;height:56px;margin:0 auto 4px;display:block}
-.zkCard .zkI>*{width:100%;height:100%;display:block}
+.zkCard .zkI>*{width:100%;height:100%;display:block;object-fit:contain}
 .zkCard.rare{background:linear-gradient(170deg,#fff1f6,#f4d4e2)}
 .zkCard.hid{opacity:.6;border-style:dashed}
 .zkCard.hid .zkI{filter:brightness(0) opacity(.25)}
