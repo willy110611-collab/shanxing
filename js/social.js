@@ -696,16 +696,22 @@
         : '<p>還沒有上傳過。休息時按「上傳照片」，審核通過後，走到同一段的山友就看得到。</p>';
     }).catch(e => { const el = $('#myPh'); if (el) el.innerHTML = `<p>${esc(e.message)}</p>`; });
   }
-  // 我的分享地圖（鼓勵分享③）：台灣地圖上標出放過通過照片的山（📷），爬過（有章）但還沒放的山畫小圈；下面寫幾座山、幾張、一共被看過幾次
-  // 用整張地圖 jpg 的檔案（不用等地圖畫面解開）；沒有地圖圖或投影資料（SX.mapFrac 回 null）就不畫
+  // 我的分享地圖（鼓勵分享③）：台灣地圖像一張貼在本子上的照片；放過通過照片的山放一枚銅色相機徽章（不只一張寫張數），
+  // 爬過（有章）但還沒放的山是淡淡的灰色小徽章；下面寫幾座山、幾張、一共被看過幾次
+  // 地圖用整張 jpg 的檔案（不用等地圖畫面解開），相機圖 icon_camera 是 lazy 的圖，在大廳也拿得到；沒有地圖圖或投影資料（SX.mapFrac 回 null）就不畫
   function shareMap(L){
     const ok = L.filter(p => p.status === 'ok'), u = SX.art.file(SX.MAP_ART), S = window.SXG && SXG.SV;
     if (!ok.length || !u || !SX.mapFrac) return '';
-    const mts = [...new Set(ok.map(p => p.mountain))], seen = ok.reduce((s, p) => s + (p.seen || 0), 0);
-    const pin = (id, cls) => { const m = SX.M[id], f = m && SX.mapFrac(m.lon, m.lat); return f ? `<i class="${cls}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%"></i>` : ''; };
-    const climbed = S && S.stamps ? Object.keys(S.stamps).filter(id => !mts.includes(id)) : [];
-    return `<div class="shMap"><h4>我的分享地圖</h4><div class="shArt"><img src="${u}" alt="">${climbed.map(id => pin(id, 'shO')).join('')}${mts.map(id => pin(id, 'shP')).join('')}</div>
-      <p class="shSum">放過照片的山：<b>${mts.length} 座</b>・共 ${ok.length} 張<br>山友一共看過 <b>${seen} 次</b></p><p class="tiny shKey"><i class="shP"></i>有你的照片　<i class="shO"></i>爬過但還沒放</p></div>`;
+    const n = {}; ok.forEach(p => n[p.mountain] = (n[p.mountain] || 0) + 1);
+    const mts = Object.keys(n), seen = ok.reduce((s, p) => s + (p.seen || 0), 0), cam = SX.art.url('icon_camera');
+    const coin = cam ? `<img src="${cam}" alt="">` : '';
+    const pin = (id, cls) => { const m = SX.M[id], f = m && SX.mapFrac(m.lon, m.lat); if (!f) return '';
+      return `<i class="${cls}" style="left:${(f[0] * 100).toFixed(2)}%;top:${(f[1] * 100).toFixed(2)}%">${coin}${n[id] > 1 ? `<b>${n[id]}</b>` : ''}</i>`; };
+    // 南邊的山後畫，蓋在北邊的上面（近的在前）
+    const bySouth = ids => ids.filter(id => SX.M[id]).sort((a, b) => SX.M[b].lat - SX.M[a].lat);
+    const climbed = S && S.stamps ? bySouth(Object.keys(S.stamps).filter(id => !n[id])) : [];
+    return `<div class="shMap"><h4>我的分享地圖</h4><div class="shArt"><div class="shIn"><img src="${u}" alt="">${climbed.map(id => pin(id, 'shO')).join('')}${bySouth(mts).map(id => pin(id, 'shP')).join('')}</div></div>
+      <div class="shSum">${coin}<p>放過照片的山 <b>${mts.length}</b> 座・共 <b>${ok.length}</b> 張<br>山友一共看過 <b>${seen}</b> 次</p></div><p class="tiny shKey"><i class="shP">${coin}</i>有你的照片　<i class="shO">${coin}</i>爬過、還沒放</p></div>`;
   }
   // 拍攝日期（上傳的人留的紀念，YYYY-MM-DD）寫成「2026/11/3 拍的」；拍立得牆、看大圖、審核畫面都用這個
   const shotTxt = s => `${s.slice(0, 4)}/${+s.slice(5, 7)}/${+s.slice(8, 10)} 拍的`;
