@@ -924,3 +924,28 @@ The same little girl in every image: a shy, gentle 6-year-old girl lost in the m
 | `zk_longarm` | A Formosan long-armed scarab beetle, glossy green with very long front legs. |
 
 步道類型、地標不用另外畫：圖鑑用遊戲裡已經有的路面和山屋圖。
+
+## 第 35 批：重畫長椅紅緞帶、圖鑑紅檜（2026-12-17 主人決定）
+
+第 34 批的兩張要重畫，檔名不變，畫好蓋掉舊的。一張一個新對話；先貼「共通規則」，再貼表格那一句，最後加「去背規則」那句。圖到之前遊戲照舊：緞帶用程式畫的，紅檜用現在這張。
+
+| 檔名 | 放進 | 比例 | 內容 |
+|---|---|---|---|
+| `item_ribbon` | `04.背包` | 1:1 | 洋紅底。Only one small bright red silk ribbon tied in a neat bow, the two tails gently fluttering, nothing else (no bench, no wood). |
+| `zk_cypress` | `12.圖鑑` | 1:1 | 洋紅底。A giant ancient Taiwan red cypress (Chamaecyparis formosensis), a conifer: very thick old trunk with reddish-brown bark in long vertical strips, tall narrow crown of flat scale-like evergreen sprays, shown small so the whole tree fits. Not a broadleaf tree. |
+
+上次的問題：緞帶畫成整張長椅綁緞帶（遊戲自己有長椅，只要蝴蝶結）；紅檜畫成一般闊葉大樹。
+
+## 第 36 批：山友重畫、小營火（2026-12-17 主人決定）
+
+規則網站「管理者須知 › 美術圖要重畫」有這兩樣現在的樣子。
+
+### 山友（廣場和一起爬的登山客）
+- 現在：廣場上和一起爬時的其他登山客，都是主角那套圖換三種顏色。
+- 要重畫成山友自己的樣子。造型等主人定，提示詞定了再補上。
+- 要的動作和主角一樣（一張一個對話）：正面走路 8 格（對照 `hiker_front_walk8`）、揮手、鞠躬、歡呼、坐下、跳 4 格（對照 `hiker_front_wave` `hiker_front_bow` `hiker_front_cheer` `hiker_front_sit` `hiker_front_jump4`）；背面走路 8 格（對照 `hiker_walk8`，一起爬時在步道上）。
+- **之後**：這一版山友定版後，再新增一個女角色（同一套動作）。
+
+### 小營火
+- 要重畫。第 34 批的 `item_campfire` 還沒交，現在遊戲用程式畫的代替（休息時生火，畫在坐著的登山客旁邊）。
+- 先畫第 34 批那張；要不要另外畫「坐在營火旁」的登山客，等主人看過新營火再決定。

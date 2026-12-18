@@ -206,12 +206,25 @@ function run(inp, out, max){
   const args = ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', w + 'x' + h, '-i', '-'];
   // webp：縮圖後透明度只留 16 階（幾乎不透明的算全不透明、幾乎透明的算全透明）。邊緣是柔的，透明度一格一格的值很多，
   // webp 的透明度是無損存的，不分階的話每張大三成；16 階在手機上看不出差別
-  if (/\.webp$/i.test(out)) args.push('-vf', `scale='min(${max || 720},iw)':-2,lutrgb=a='if(gte(val,240),255,if(lte(val,10),0,round(val/17)*17))'`, '-c:v', 'libwebp', '-quality', '82');
-  args.push(out);
-  execFileSync('ffmpeg', args, { input:d, maxBuffer:1 << 24 });
+  if (!/\.webp$/i.test(out)) { args.push(out); execFileSync('ffmpeg', args, { input:d, maxBuffer:1 << 24 }); return info; }
+  args.push('-vf', `scale='min(${max || 720},iw)':-2,lutrgb=a='if(gte(val,240),255,if(lte(val,10),0,round(val/17)*17))'`, '-c:v', 'libwebp');
+  // webp 壓縮自己也會冒出洋紅點（2026-12-17 奇萊主峰的章：原圖解乾淨了，紅線旁邊壓出一格 2×2 的粉紫）。存完解開來數，有就把畫質往上調重存，到沒有為止
+  writeWebp(args, d, out);
   return info;
 }
-module.exports = { clean, run, speck, PINK_ART };
+// 洋紅＝不透明度 ≥ 8、紅和藍都比綠多 40 以上、紅藍差不到 60（tools/artscan.js 的檢查也用這一支，兩邊數的一定一樣）
+const isMagenta = (r, g, b, a) => a >= 8 && r - g > 40 && b - g > 40 && Math.abs(r - b) < 60;
+function magentaCount(f){ const [w, h] = probe(f), px = decode(f, w, h); let n = 0; for (let i = 0; i < px.length; i += 4) if (isMagenta(px[i], px[i + 1], px[i + 2], px[i + 3])) n++; return n; }
+const WEBP_Q = [82, 90, 96, 'lossless'];   // webp 畫質：平常 82；壓出洋紅點的那張才往上調
+// 存 webp 只走這一支（去背後縮圖、art/trim.js 裁透明邊後重存）：args 是 ffmpeg 到 -c:v libwebp 為止的參數，px 是要餵進去的像素
+function writeWebp(args, px, out){
+  const pink = PINK_ART.test(require('path').basename(out).replace(/\..*$/, ''));
+  for (const q of WEBP_Q) {
+    execFileSync('ffmpeg', args.concat(q === 'lossless' ? ['-lossless', '1'] : ['-quality', String(q)], ['-f', 'webp', out]), { input:px, maxBuffer:1 << 24 });
+    if (pink || !magentaCount(out)) break;
+  }
+}
+module.exports = { clean, run, speck, PINK_ART, magentaCount, writeWebp };
 if (require.main === module) {
   const [inp, out, max] = process.argv.slice(2);
   if (!inp || !out) { console.error('用法：node art/despill.js <原圖> <輸出.webp|.png> [長邊上限]'); process.exit(1); }

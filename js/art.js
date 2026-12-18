@@ -29,6 +29,7 @@ const PET_ORDER = {
   shiba:[0, 1, 2, 3, 4, 5, 6, 7],
   bear:[0, 1, 2, 3, 4, 5, 6, 7],
   leopardcat:[0, 1, 2, 4, 5, 3, 6, 7],
+  redgirl:[0, 1, 2, 3, 5, 6, 7, 4],   // 紅衣小女孩：第 4、5 格都是雙腳併攏，第 5 格挪到最後（左右兩步各一格併攏，走起來不頓）
   magpie:[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 };
 const SHEETS = [
@@ -43,7 +44,7 @@ const SHEETS = [
   [/^pet_shiba(_rain)?_step8$/, 8, 1, { order:PET_ORDER.shiba, air:true, wide:true }],
   [/^pet_bear(_rain)?_step8$/, 8, 1, { order:PET_ORDER.bear, air:true, wide:true }],
   [/^pet_leopardcat(_rain)?_step8$/, 8, 1, { order:PET_ORDER.leopardcat, air:true, wide:true }],
-  [/^pet_redgirl_step8$/, 8, 1, { order:PET_ORDER.shiba, air:true, wide:true }],   // 紅衣小女孩（順序等圖到了再照實際畫的調）
+  [/^pet_redgirl_step8$/, 8, 1, { order:PET_ORDER.redgirl, air:true, wide:true }],   // 紅衣小女孩
   [/^pet_magpie(_rain)?_fly12$/, 6, 2, { order:PET_ORDER.magpie, air:true, wide:true }],
   [/_step8$/, 8, 1, { order:STEP8 }],    // hiker_step8、hiker_rain_step8
   [/_stairs10$/, 10, 1], // hiker_stairs10（雨衣版還沒畫：下雨天照舊用 hiker_rain_stairs16）

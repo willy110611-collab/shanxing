@@ -8,20 +8,9 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..'), ART = path.join(ROOT, 'art'), CACHE = path.join(__dirname, '.artscan.json');
-const { PINK_ART } = require(path.join(ART, 'despill.js'));
+const { PINK_ART, magentaCount } = require(path.join(ART, 'despill.js'));
 
-function scanFile(f){
-  const o = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f]).toString().trim().split(',');
-  const w = +o[0], h = +o[1];
-  const d = execFileSync('ffmpeg', ['-v', 'error', '-i', f, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], { maxBuffer:w * h * 4 + (1 << 20) });
-  let n = 0;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 8) continue;
-    const r = d[i], g = d[i + 1], b = d[i + 2];
-    if (r - g > 40 && b - g > 40 && Math.abs(r - b) < 60) n++;
-  }
-  return n;
-}
+const scanFile = magentaCount;   // 怎樣算洋紅只寫在 art/despill.js 一處（轉檔時也用同一支數）
 function scan(){
   const man = fs.readFileSync(path.join(ART, 'manifest.json'));
   const key = crypto.createHash('sha1').update(man).update(fs.readFileSync(path.join(ART, 'despill.js'))).digest('hex');

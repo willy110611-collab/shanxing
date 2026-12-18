@@ -1732,7 +1732,7 @@ SX.qseasonOfMonth = mon => SX.QSEASONS.find(q => q.mon.includes(mon)).id;
 // 我的山屋（相簿「山屋」分頁，2026-12-16 主人照兩年模擬推薦：收集要有地方擺、山幣要有地方花）：牆上的展示格一開始 BASE 格，每次花 PRICE 山幣多 ADD 格，最多 MAX 格
 SX.HUT = { BASE:6, ADD:3, MAX:15, PRICE:1500 };
 // 賣東西換山幣的價錢全部只寫在這裡（背包「收集品」頁）：SELL 重複寶物照稀有度（主人 2026-12-16 核准，傳說不能賣）；ITEM 樹枝、紅檜香枝（主人 2026-12-16 核准）；ZUKAN 圖鑑重複看到的動物植物昆蟲（建議價，等主人定）
-SX.TRADE = { SELL:{ '普通':5, '稀有':20 }, ITEM:{ twig:2, cedar:30 }, ZUKAN:{ '普通':3, '稀有':12 }, SWAP:3 };
+SX.TRADE = { SELL:{ '普通':5, '稀有':20 }, ITEM:{ twig:2, cedar:30 }, ZUKAN:{ '普通':3, '稀有':12 }, SWAP:3, SWAP_ON:false };   // SWAP_ON：多的寶物湊 SWAP 件換一件新的。主人 2026-12-17 說先不放在遊戲裡（程式留著，之後重新設計）
 // 社交四項（主人 2026-12-17 照預覽核准）：收到好友的小補給給幾山幣、隊伍每週目標達成每人幾山幣、好感最高等級的紀念日每幾天一次（每年那天也算）
 // 每天能送幾件、週目標每人幾次、排行列幾名這些「次數規則」只寫在伺服器（server/src/index.js 的 GIFT、GOAL、RANK），跟著資料回來
 SX.SOCIAL = { SUPPLY_COIN:30, GOAL_COIN:200, ANNIV_DAYS:100 };
