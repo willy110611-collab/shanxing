@@ -1196,6 +1196,17 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .ucDay input{font:inherit;font-size:15px;padding:6px 10px;border:2px solid var(--ink);border-radius:10px;background:#fffdf6;color:var(--ink)}
 .ucDayTip{font-size:12px;color:#6a5040;text-align:right;margin:0 0 10px}
 /* 我的分享地圖（鼓勵分享③）*/
+/* 本週山景：地圖右上角的小拍立得（點開 .ftPol 大張） */
+.featBtn{position:relative;width:76px;padding:5px 5px 4px;background:#fffdf6;border:2px solid var(--ink);border-radius:3px;box-shadow:0 3px 0 rgba(58,42,32,.5),0 6px 8px rgba(30,15,5,.3);transform:rotate(4deg);cursor:pointer;color:var(--ink);font:inherit}
+.featBtn::before{content:"";position:absolute;left:50%;top:-7px;width:30px;height:11px;margin-left:-15px;background:rgba(240,200,120,.8);border:1px solid rgba(106,78,58,.35);transform:rotate(-4deg)}
+.featBtn img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border:1.5px solid var(--ink);background:#dfe8e2}
+.featBtn span{display:block;font-size:11px;line-height:1.5;margin-top:2px;white-space:nowrap}
+.featBtn[hidden]{display:none}
+.ftTag{width:fit-content;margin:-4px auto 12px;padding:2px 14px;border-radius:12px;background:#557a3a;color:#fff;font-size:13px}
+.ftPol{width:min(100%,300px);margin:0 auto 12px;padding:8px 8px 10px;background:#fffdf6;border:2px solid var(--ink);border-radius:3px;box-shadow:0 4px 0 rgba(58,42,32,.5),0 8px 10px rgba(58,30,10,.22);transform:rotate(-1deg)}
+.ftPol img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border:1.5px solid var(--ink);background:#dfe8e2}
+.ftPol p{margin:8px 2px 0;font-size:14px;line-height:1.6;text-align:left;color:#5a4030}
+.revFeat{color:#557a3a}
 .shMap{margin-bottom:16px;text-align:center}
 .shMap h4{margin-bottom:12px}
 .shArt{position:relative;width:min(84%,236px);margin:0 auto 14px;padding:7px;background:#fffdf6;border:2px solid var(--ink);border-radius:3px;box-shadow:0 4px 0 rgba(58,42,32,.5),0 8px 10px rgba(58,30,10,.22);transform:rotate(-1.5deg)}

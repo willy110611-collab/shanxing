@@ -94,6 +94,7 @@
     if (p === '/photos/seen') return { ok: true, n: 0 };
     if (/^\/photos\/[^/]+\/thanks$/.test(p)) return { ok: true, n: 1 };
     if (p === '/photos/appeal') return { ok: true };
+    if (p === '/photos/featured') return { photo: { id: 'd5', mountain: 'hehuan', alt: 3417, caption: '雲海一下子就散了', shot: '2026-11-03', by: '阿杉', at: Date.now() }, mine: /featmine/.test(location.search) };
     if (p === '/photos/stats') return { week: '2026-12-07', photos: [{ id: 'd1', mountain: 'xiangshan', m: 600, caption: '雨後的台北', views: 37, likes: 12, thanks: 5 }, { id: 'd2', mountain: 'qixing', m: 1500, caption: '', views: 8, likes: 3, thanks: 0 }],
       pioneers: [{ mountain: 'xiangshan', slot: 2, season: '冬', at: Date.now() }], slot: 100, seasons: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] } };
     if (p === '/photos' && !opt.body) return { photos: [{ id: 'd3', by: '阿山', alt: 160 + fakeN, status: 'ok', owner: 'f1' }, { id: 'd4', by: '雲雀', alt: 230, status: 'ok', owner: 'f3' }].slice(0, 1 + (fakeN % 2)) };
@@ -1243,6 +1244,8 @@
   const photosSeen = ids => acct && ids.length ? api('/photos/seen', { json: { ids } }).catch(() => null) : Promise.resolve(null);
   const deleteMine = id => api(`/photos/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => myPhotos());   // 沒通過的照片，自己從「我上傳的照片」拿掉
   const photoAppeal = text => api('/photos/appeal', { json: { text } }).then(() => { if (pause) pause.state = 'appeal'; });
+  // 本週山景（鼓勵分享④）：主人最近選的山友照片（沒帳號也拿得到）；沒有選、或舊伺服器沒有這個網址就回 null
+  const featured = () => api('/photos/featured').then(d => d && d.photo ? d : null).catch(() => null);
   const photoStats = () => acct ? api('/photos/stats').then(d => { if (d && d.slot && d.seasons) photoRule = { slot: d.slot, seasons: d.seasons }; if (d && 'pause' in d) pause = d.pause; return d && d.week ? d : null; }).catch(() => null) : Promise.resolve(null);
 
   // ───────── 管理金鑰（照片審核、山屋整修都用這一份）─────────
@@ -1272,7 +1275,7 @@
       if (r.status === 403) { store(KEY_ADMIN, null); throw new Error('審核金鑰不對'); }
       const D = await r.json(), L = D.photos || [], RS = D.reasons || null;   // reasons：退回的原因（伺服器的審核規則）；舊伺服器沒有，就照舊只有「隱藏」
       const post = (path, body) => fetch(`${API}/admin/${path}`, { method: 'POST', headers: { 'X-Admin-Key': k, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      const tabs = `<div class="mBtns"><button class="cbtn sm" data-st="pending">待審核</button><button class="cbtn sm" data-st="reported">被檢舉</button><button class="cbtn sm" data-st="hidden">${RS ? '已退回' : '已隱藏'}</button>${RS ? `<button class="cbtn sm" data-st="appeal">申訴${D.appeals ? ' ' + D.appeals : ''}</button>` : ''}</div>`;
+      const tabs = `<div class="mBtns"><button class="cbtn sm" data-st="pending">待審核</button><button class="cbtn sm" data-st="ok">已公開</button><button class="cbtn sm" data-st="reported">被檢舉</button><button class="cbtn sm" data-st="hidden">${RS ? '已退回' : '已隱藏'}</button>${RS ? `<button class="cbtn sm" data-st="appeal">申訴${D.appeals ? ' ' + D.appeals : ''}</button>` : ''}</div>`;
       if (status === 'appeal') {   // 申訴：暫停上傳的人寫來的話
         const A = (await (await fetch(`${API}/admin/appeals`, { headers: { 'X-Admin-Key': k } })).json()).appeals || [];
         const md = t => { const x = new Date(t + 8 * 3600e3); return `${x.getUTCMonth() + 1}/${x.getUTCDate()}`; };
@@ -1282,14 +1285,19 @@
         mc.querySelectorAll('[data-ap]').forEach(b => b.onclick = async () => { const row = b.closest('.revRow'); if ((await post(`appeal/${row.dataset.p}`, { action: b.dataset.ap })).ok) row.remove(); else toast('沒成功'); });
       } else {
         mc.innerHTML = `<h3>照片審核</h3>${tabs}
-        ${L.length ? L.map(p => `<div class="revRow" data-id="${p.id}"><img src="${API}/photo/${p.id}?k=${encodeURIComponent(k)}"><div><b>${esc(mName(p.mountain))}</b>・${p.alt} m・${esc(p.by || '')}${p.shot ? `・${shotTxt(p.shot)}` : ''}${p.reports ? `・檢舉 ${p.reports}` : ''}${p.reason && RS && RS[p.reason] ? `<br>退回：${esc(RS[p.reason])}` : ''}
+        ${L.length ? L.map(p => `<div class="revRow" data-id="${p.id}"><img src="${API}/photo/${p.id}?k=${encodeURIComponent(k)}"><div><b>${esc(mName(p.mountain))}</b>・${p.alt} m・${esc(p.by || '')}${p.shot ? `・${shotTxt(p.shot)}` : ''}${p.reports ? `・檢舉 ${p.reports}` : ''}${p.reason && RS && RS[p.reason] ? `<br>退回：${esc(RS[p.reason])}` : ''}${p.feat ? '<br><b class="revFeat">現在的本週山景</b>' : ''}
           ${p.caption ? `<p class="revCap">「${esc(p.caption)}」${RS ? ' <button class="revCut" data-cut>拿掉這句話</button>' : ''}</p>` : ''}
-          <div class="mBtns"><button class="cbtn go sm" data-a="ok">通過</button>${RS ? '<button class="cbtn sm" data-why>退回 ▾</button>' : '<button class="cbtn sm" data-a="hidden">隱藏</button>'}<button class="cbtn red sm" data-a="delete">刪除</button></div>
+          <div class="mBtns"><button class="cbtn go sm" data-a="ok">通過</button>${RS ? '<button class="cbtn sm" data-why>退回 ▾</button>' : '<button class="cbtn sm" data-a="hidden">隱藏</button>'}<button class="cbtn red sm" data-a="delete">刪除</button>${status === 'ok' ? `<button class="cbtn sm" data-feat="${p.feat ? 'off' : 'on'}">${p.feat ? '取消本週山景' : '選為本週山景'}</button>` : ''}</div>
           ${RS ? `<div class="revWhy" hidden><p>退回的原因（上傳的人會看到）</p>${Object.entries(RS).map(([c, t]) => `<button class="revChip" data-a="hidden" data-r="${esc(c)}">${esc(t)}</button>`).join('')}</div>` : ''}</div></div>`).join('') : '<p class="summitBig">沒有要處理的照片。</p>'}
         <div class="mBtns"><button class="cbtn" id="revX">← 返回</button></div>`;
         mc.querySelectorAll('.revRow [data-a]').forEach(b => b.onclick = async () => {
           const row = b.closest('.revRow');
           if ((await post(`photo/${row.dataset.id}`, { status: b.dataset.a, reason: b.dataset.r })).ok) row.remove(); else toast('沒成功');
+        });
+        // 本週山景：選了之後地圖上放一週（伺服器 PHOTO.FEATURE_DAYS），再選別張就換成那張
+        mc.querySelectorAll('[data-feat]').forEach(b => b.onclick = async () => {
+          const r = await fetch(`${API}/admin/featured/${b.closest('.revRow').dataset.id}`, { method: b.dataset.feat === 'on' ? 'POST' : 'DELETE', headers: { 'X-Admin-Key': k } });
+          if (r.ok) { toast(b.dataset.feat === 'on' ? '選好了，地圖上會放一週' : '取消了'); review('ok'); } else toast((await r.json().catch(() => ({}))).error || '沒成功');
         });
         mc.querySelectorAll('[data-why]').forEach(b => b.onclick = () => { const w = b.closest('.revRow').querySelector('.revWhy'); w.hidden = !w.hidden; });
         mc.querySelectorAll('[data-cut]').forEach(b => b.onclick = async () => { if ((await post(`photo/${b.closest('.revRow').dataset.id}`, { cut: true })).ok) b.closest('.revCap').remove(); else toast('沒成功'); });
@@ -1402,7 +1410,7 @@
     if (!acct) return Promise.resolve(null);
     return memoTopsP || (memoTopsP = api('/memo/tops').then(d => Array.isArray(d.tops) ? d.tops : null).catch(() => (memoTopsP = null)));   // 這次打開遊戲只問一次；失敗了下次再問
   }
-  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, thankPhoto, photosSeen, shotTxt, photoStats, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
+  SX.social = { open, close, frClose, uploadPhoto, fillWall, spotBands, spotList, reportPhoto, thankPhoto, photosSeen, shotTxt, photoStats, featured, photoUrl, get photoRule(){ return photoRule; }, get photoPause(){ return pause && pause.until > Date.now() ? pause : null; }, photoAppeal, deleteMine, review, adminApi, isAdminDevice, pushSet, get pushOn(){ return pushOn; }, get acct(){ return acct; }, get party(){ return party; }, partySize, openInvite,
     teamBlock, teamTop, teamGear, gearHelp,   // 好友跟隨：在隊伍裡不能自己出發別座山的原因、登頂了告訴伺服器
     strangerCard,         // 同山遇見山友：登山畫面點了他
    

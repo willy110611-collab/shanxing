@@ -29,6 +29,7 @@
     gifts:{},   // 新手禮物送過了沒：{ 代號: 日期 }（代號見 FIRST_GIFTS）
     pioneer:{}, helpWeek:null,   // 實景照片：pioneer 拿到的開拓者 { 山:格:季: 時間 }（只增不減，集印帳那座山的章多一圈金框）；helpWeek 上次跳「你的照片幫了山友」的那週
     memo:{}, memoFrom:null, memoWk:null,   // 回憶錄：memo 每天一格（見 memoDay）、memoFrom 從哪一天開始記、memoWk 每週回顧小卡跳過的那一週（週一的日期）
+    featSeen:'',   // 本週山景選到自己的照片：跳過「你的照片被選為本週山景」的那張照片 id（同一張只跳一次）
     thanks:{},   // 看大圖時按了「謝謝分享」的山友照片：{ 照片 id: 時間 }（伺服器也記，只告訴拍照的人人數；這裡記著按過就不再顯示按鈕）
     likes:{},   // 看大圖時按了「我喜歡」的照片：{ 照片代號: 時間 }（自己的記號：不會告訴拍照的人、別人看不到；有帳號時只跟著自己的雲端存檔備份）
     stats:{ walked:0, withFriends:0, notes:0, rests:0, cairns:0, fog:0, night:0, rain:0, nofast:0, away:0, deer:0, magpie:{}, fogTop:0, snowTop:0, bestStreak:0, walkSec:0 },   // walkSec：真的在走的秒數（個人紀錄用）
@@ -187,6 +188,30 @@
     if (!phCards.length || screen !== 'map' || $('#modal').classList.contains('on')) return;
     phCards.shift()();
   }
+  // 本週山景（鼓勵分享④，主人 2026-12-17 選）：主人在審核畫面選的山友照片，地圖右上角一張小拍立得，點開看大張。
+  // 只有照片、山、拍照的人的暱稱和那句話，不給道具；選到自己的照片跳一次小卡。FEAT_REFRESH_MS 內回地圖不重拿
+  const FEAT_REFRESH_MS = 10 * 60 * 1000;
+  let feat = null, featAt = 0;
+  function featCheck(){
+    const so = SX.social; if (!so || !so.featured) return;
+    if (Date.now() - featAt < FEAT_REFRESH_MS) return featShow();
+    featAt = Date.now();
+    so.featured().then(d => { feat = d; featShow(); });
+  }
+  function featShow(){
+    const b = $('#featBtn'); b.hidden = !feat; if (!feat) return;
+    const img = b.querySelector('img'), u = SX.social.photoUrl(feat.photo.id); if (img.getAttribute('src') !== u) img.src = u;
+    if (feat.mine && SV.featSeen !== feat.photo.id && screen === 'map' && !(SV.guide && !SV.guide.done) && !$('#modal').classList.contains('on')) { SV.featSeen = feat.photo.id; save(); featCard(true); }
+  }
+  function featCard(mine){
+    const p = feat.photo, sh = p.shot && SX.social.shotTxt ? `<br>${SX.social.shotTxt(p.shot)}` : '';
+    modal(`<h3>${mine ? '你的照片被選為本週山景' : '本週山景'}</h3><p class="ftTag">主人精選</p>
+      <div class="ftPol"><img src="${SX.social.photoUrl(p.id)}" alt=""><p>${p.caption ? `「${escH(p.caption)}」<br>` : ''}山友${escH(p.by || '')}・${escH(mtName(p.mountain))}${p.alt ? `・${p.alt} m` : ''}${sh}</p></div>
+      <p class="tiny spTip">${mine ? '這一週，打開地圖的山友都會看到你拍的這張。' : '主人每週挑一張山友的照片，放在這裡一週。'}</p>
+      <div class="mBtns"><button class="cbtn go" id="ftOk">知道了</button></div>`, true);
+    $('#ftOk').onclick = () => { A.pop(); closeModal(); photoCheck(); };
+  }
+  $('#featBtn').addEventListener('click', () => { if (!feat) return; A.unlock(); A.pop(); menuSet(false); featCard(false); });
   const pioKey = p => `${p.mountain}:${p.slot}:${p.season}`;
   const mtName = id => SX.M[id] ? SX.M[id].name : id;
   function helpCard(d){
@@ -235,7 +260,7 @@
     $$('.scr').forEach(s => s.classList.remove('on'));
     $('#scr' + name[0].toUpperCase() + name.slice(1)).classList.add('on');
     screen = name;
-    if (name === 'map') renderMap();
+    if (name === 'map') { renderMap(); featCheck(); }   // 本週山景：開遊戲直接到地圖也要拿
     if (name === 'climb') { SC.resize(); catchUp(); }
     if (name === 'album') renderAlbum();
     if (name === 'settings') renderSettings();
