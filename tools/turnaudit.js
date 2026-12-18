@@ -20,12 +20,17 @@
 //     電腦重開或被砍掉以後，同樣的指令再跑一次：進度檔是同一份程式（key 一樣）、同樣的山（ids 一樣）跑的，就跳過已經跑完的轉角，從中斷的那個轉角重拍；
 //     程式或山的資料改過（key 不一樣）就自動從頭跑。只跑一半的轉角整個重拍（那幾格的舊結果丟掉）。判法完全不變，最後的結果檔跟一口氣跑完的一樣。
 //     整輪跑完（所有組都交了「跑完」）就刪掉進度檔，下次再跑就是新的一輪
+//   有問題的格子（2026-12-17 主人同意，只多給資訊、判定不變）：①照原本的走法重拍 120 次，記下幾次被判到（retest）；②存一張圖解 *_圖解.png（實拍畫紅圈、紅圈放大、一句白話、重拍結果）。
+//     原本那一次判到就算有問題、照樣擋發布，重拍的比例不會讓任何一格變成沒問題
+//   --fake=格子名字（測試用，例如 --fake=hh_shimen_204_+0_sunny-day_3d，可加 --fakep=0.4）：那一格每拍一次有 fakep 的機會被畫上一塊假的樓梯形方塊，用來試圖解和重拍；加了就不寫正式結果
 // 偵測方法：同一格畫三次（背景換黑、換白、正常），兩張差多少就知道哪裡露出背景，見 tools/turnaudit.detect.js
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const ROOT = path.resolve(__dirname, '..'), OUT = path.join(__dirname, '.turnaudit.json'), SHOTS = path.join(__dirname, '.turnaudit');
 const ARGS = process.argv.slice(2), PAR = Math.max(1, +((ARGS.find(a => a.startsWith('--par=')) || '').slice(6)) || 1), POS = ARGS.filter(a => !a.startsWith('--'));
 const port = +POS[0] || 8795, ids = POS[1] || '';
+const FAKE = (ARGS.find(a => a.startsWith('--fake=')) || '').slice(7), FAKEP = (ARGS.find(a => a.startsWith('--fakep=')) || '').slice(8);
+const FQ = FAKE ? '&fake=' + encodeURIComponent(FAKE) + (FAKEP ? '&fakep=' + FAKEP : '') : '';
 // 2026-11-30 主人同意：結果過不過期只看登山畫面程式、山的資料（SX.MOUNTAINS：路線、地標、距離、地形主題）和巡檢程式；資料檔裡別的東西（裝備價格、任務文字…）改了不算過期
 const FILES = ['js/trail.js', 'tools/turnaudit.js', 'tools/turnaudit.detect.js', 'tools/turnaudit.page.js'];
 const mtList = () => { const sb = { console }; sb.window = sb; const vm = require('vm'); vm.createContext(sb); vm.runInContext(fs.readFileSync(path.join(ROOT, 'js/data.js'), 'utf8'), sb); return sb.SX.MOUNTAINS; };
@@ -34,7 +39,7 @@ const key = () => { const h = crypto.createHash('sha1'); for (const f of FILES) 
 const types = { '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.css':'text/css; charset=utf-8', '.json':'application/json', '.webmanifest':'application/manifest+json', '.png':'image/png', '.jpg':'image/jpeg', '.webp':'image/webp', '.svg':'image/svg+xml', '.mp3':'audio/mpeg', '.ogg':'audio/ogg', '.wav':'audio/wav', '.woff2':'font/woff2', '.ttf':'font/ttf' };
 module.exports = { key, OUT };
 if (require.main === module) {
-const rows = [], k0 = key(), PROG = path.join(__dirname, '.turnaudit.progress.jsonl'), SCOPE = ids || '', doneB = new Set();
+const rows = [], k0 = key(), PROG = path.join(__dirname, '.turnaudit.progress.jsonl'), SCOPE = (ids || '') + FQ, doneB = new Set();
 // 讀上次的進度：第一行是 { key, ids }，後面每行是一格的結果 { row } 或一個轉角跑完 { blk }。只留「已經跑完的轉角」的格子，重寫一份乾淨的進度檔
 (() => {
   let L = []; try { L = fs.readFileSync(PROG, 'utf8').split('\n'); } catch (e) { }
@@ -68,7 +73,7 @@ http.createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x');
   if (req.method === 'POST' && u.pathname.startsWith('/__') && !mine(u, res)) return;
   if (req.method === 'POST' && u.pathname === '/__r') { const r = JSON.parse(await body(req)); if (r.blk && doneB.has(r.blk)) return res.end('ok');   // 已經記過的轉角不重複收
-    rows.push(r); save({ row:r }); if (r.fail.length) console.log(r.fallback ? '△（退回 2D，不算）' : '✗', r.id, r.mode || '', r.corner + 'm', (r.off >= 0 ? '+' : '') + r.off, r.wx, r.fail.join('；')); else if (rows.length % 50 === 0) console.log(TOTAL ? `… 第 ${rows.length}／${TOTAL} 格${eta()}` : `… ${rows.length} 格`); return res.end('ok'); }
+    rows.push(r); save({ row:r }); if (r.fail.length) { console.log(r.fallback ? '△（退回 2D，不算）' : '✗', r.id, r.mode || '', r.corner + 'm', (r.off >= 0 ? '+' : '') + r.off, r.wx, r.fail.join('；')); if (r.explain) console.log('    白話：' + r.explain); if (r.retest) console.log(`    重拍 ${r.retest.n} 次：${r.retest.hit} 次被判到（${Math.round(r.retest.hit / r.retest.n * 100)}%），同一種問題 ${r.retest.same} 次${r.fallback ? '' : '。原本那一次判到就算有問題，照樣擋發布'}`); if (r.diagram) console.log('    圖解：tools/.turnaudit/' + r.diagram); } else if (rows.length % 50 === 0) console.log(TOTAL ? `… 第 ${rows.length}／${TOTAL} 格${eta()}` : `… ${rows.length} 格`); return res.end('ok'); }
   if (req.method === 'POST' && u.pathname === '/__blk') { const k = JSON.parse(await body(req)).k; if (k && !doneB.has(k)) { doneB.add(k); save({ blk:k }); } return res.end('ok'); }
   if (req.method === 'POST' && u.pathname === '/__plan') {
     const p = JSON.parse(await body(req)); res.end('ok'); plans[u.searchParams.get('g') || '0'] = p;
@@ -85,10 +90,11 @@ http.createServer(async (req, res) => {
     console.log(`\n巡檢完成：${rows.length} 格、${fails.length} 格有問題（用立體地面的山退回 Canvas 2D：${fbFails.length} 格有問題，不算）`);
     for (const id in per) console.log(`  ${id}：${per[id].corners.size} 個轉角、${per[id].frames} 格、記到 ${per[id].steps} 階階梯、${per[id].fails} 格有問題`);
     if (key() !== k0) console.log('（巡檢途中程式改過了：結果不算數，請重跑）');
+    else if (FAKE) console.log('（測試模式：有假的問題格子，不寫正式結果）');
     else if (ids) console.log('（只跑了部分的山：不寫正式結果）');
     else if (ALL.some(m => !per[m.id])) console.log('（有的山沒有結果：' + ALL.filter(m => !per[m.id]).map(m => m.id).join('、') + '，不寫正式結果，請重跑）');
-    else fs.writeFileSync(OUT, JSON.stringify({ key:k0, date:new Date().toISOString(), frames:rows.length, mountains:Object.keys(per), fails:fails.map(r => ({ id:r.id, mode:r.mode, corner:r.corner, off:r.off, wx:r.wx, fail:r.fail, shot:r.shot })), fallbackFails:fbFails.map(r => ({ id:r.id, corner:r.corner, off:r.off, wx:r.wx, fail:r.fail, shot:r.shot })) }, null, 1));
-    if (!ALL.some(m => !per[m.id]) || ids) fs.rmSync(PROG, { force:true });   // 這一輪跑完了：進度檔刪掉（有的山沒結果時留著，重跑會把缺的補上）
+    else fs.writeFileSync(OUT, JSON.stringify({ key:k0, date:new Date().toISOString(), frames:rows.length, mountains:Object.keys(per), fails:fails.map(r => ({ id:r.id, mode:r.mode, corner:r.corner, off:r.off, wx:r.wx, fail:r.fail, shot:r.shot, explain:r.explain, retest:r.retest, diagram:r.diagram })), fallbackFails:fbFails.map(r => ({ id:r.id, corner:r.corner, off:r.off, wx:r.wx, fail:r.fail, shot:r.shot, explain:r.explain, retest:r.retest, diagram:r.diagram })) }, null, 1));
+    if (!ALL.some(m => !per[m.id]) || ids || FAKE) fs.rmSync(PROG, { force:true });   // 這一輪跑完了：進度檔刪掉（有的山沒結果時留著，重跑會把缺的補上）
     setTimeout(() => process.exit(fails.length ? 1 : 0), 200);
     return;
   }
@@ -102,5 +108,5 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type':types[path.extname(f).toLowerCase()] || 'application/octet-stream', 'Cache-Control':'no-store' });
     res.end(data);
   });
-}).listen(port, () => { if (parts.length) { console.log(`轉彎巡檢（分 ${parts.length} 組同時跑）：請用 375×812 的手機尺寸，各用一個獨立的瀏覽器視窗打開`); parts.forEach((p, k) => console.log(`http://localhost:${port}/index.html?turnaudit=1&run=${RUN}&g=${k}&ids=${p.ids.join(',')}`)); } else console.log(`轉彎巡檢：請用 375×812 的手機尺寸打開 http://localhost:${port}/index.html?turnaudit=1&run=${RUN}${ids ? '&ids=' + ids : ''}`); });
+}).listen(port, () => { if (parts.length) { console.log(`轉彎巡檢（分 ${parts.length} 組同時跑）：請用 375×812 的手機尺寸，各用一個獨立的瀏覽器視窗打開`); parts.forEach((p, k) => console.log(`http://localhost:${port}/index.html?turnaudit=1&run=${RUN}&g=${k}&ids=${p.ids.join(',')}${FQ}`)); } else console.log(`轉彎巡檢：請用 375×812 的手機尺寸打開 http://localhost:${port}/index.html?turnaudit=1&run=${RUN}${ids ? '&ids=' + ids : ''}${FQ}`); });
 }
