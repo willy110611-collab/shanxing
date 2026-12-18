@@ -137,7 +137,7 @@ const teamLimited = async (env, me) => { const r = await env.DB.prepare('INSERT 
 // 規則只寫在這裡；GET /api/photos/stats 會把 slot、seasons 回給遊戲端（拍立得牆「這裡還沒有○天的照片」照同一格、同一套季節算），遊戲端不另外寫
 // SLOT：開拓者的「這裡」＝步道每幾公尺一格；SEASONS：台灣的季節（照片沒有拍攝日期，用上傳日期的台灣月份）
 // SEEN_MAX：一次最多記幾張看過；SEEN_RL_*：每人多久內最多送幾次看過（擋亂送）；VIEWS_KEEP_DAYS：看過的紀錄留幾天
-const PHOTO = { SLOT: 100, SEASONS: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] }, SEEN_MAX: 30, SEEN_RL_WINDOW: 10 * 60 * 1000, SEEN_RL_MAX: 60, VIEWS_KEEP_DAYS: 35 };
+const PHOTO = { SLOT: 100, SEASONS: { '春': [3, 4, 5], '夏': [6, 7, 8], '秋': [9, 10, 11], '冬': [12, 1, 2] }, SEEN_MAX: 30, SEEN_RL_WINDOW: 10 * 60 * 1000, SEEN_RL_MAX: 60, VIEWS_KEEP_DAYS: 35, FEATURE_DAYS: 7 };   // FEATURE_DAYS：主人選的本週山景在地圖上放幾天
 const twSeason = t => { const mo = new Date(t + 8 * 3600e3).getUTCMonth() + 1; return Object.keys(PHOTO.SEASONS).find(k => PHOTO.SEASONS[k].includes(mo)); };
 const twWeek = t => twDay(t - ((new Date(t + 8 * 3600e3).getUTCDay() + 6) % 7) * 864e5);   // 台灣時間那週的週一
 const seenLimited = async (env, me) => { const r = await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind('seen:' + me.id, now(), PHOTO.SEEN_RL_WINDOW).first(); return !!r && r.n > PHOTO.SEEN_RL_MAX; };
@@ -491,7 +491,8 @@ export default {
         if (path === '/api/admin/maint' && M === 'DELETE') { await env.DB.prepare('DELETE FROM maint WHERE id = 1').run(); await maintGet(env, true); return J(env, req, { ok: true }); }
         if (path === '/api/admin/photos' && M === 'GET') {
           const st = url.searchParams.get('status') || 'pending';
-          const r = await env.DB.prepare('SELECT p.*, pl.name AS by FROM photos p LEFT JOIN players pl ON pl.id = p.owner WHERE p.status = ? OR (? = \'reported\' AND p.reports > 0 AND p.status = \'ok\') ORDER BY p.created DESC LIMIT 100').bind(st, st).all();
+          // feat：這張是不是現在地圖上的本週山景（已公開那頁的「選為本週山景」鈕用）
+        const r = await env.DB.prepare('SELECT p.*, pl.name AS by, (SELECT f.photo FROM photo_featured f JOIN photos q ON q.id = f.photo AND q.status = \'ok\' WHERE f.at > ?3 ORDER BY f.at DESC LIMIT 1) = p.id AS feat FROM photos p LEFT JOIN players pl ON pl.id = p.owner WHERE p.status = ?1 OR (?2 = \'reported\' AND p.reports > 0 AND p.status = \'ok\') ORDER BY p.created DESC LIMIT 100').bind(st, st, now() - PHOTO.FEATURE_DAYS * 864e5).all();
           const ap = await env.DB.prepare("SELECT COUNT(*) AS n FROM photo_pause WHERE state = 'appeal' AND until > ?").bind(now()).first();
           return J(env, req, { photos: r.results, reasons: Object.fromEntries(Object.entries(REVIEW.REASONS).map(([k, v]) => [k, v.label])), appeals: ap.n });
         }
@@ -523,6 +524,12 @@ export default {
           if (ph) await pioneerStmt(env, ph).run();
           return J(env, req, { ok: true });
         }
+        // 本週山景：選（只能選已經通過的；同一張再選就從現在重新算一週）、取消
+        if ((m = path.match(/^\/api\/admin\/featured\/([0-9a-f]+)$/)) && M === 'POST') {
+          const r = await env.DB.prepare("INSERT INTO photo_featured (photo, at) SELECT id, ?2 FROM photos WHERE id = ?1 AND status = 'ok' ON CONFLICT(photo) DO UPDATE SET at = excluded.at").bind(m[1], now()).run();
+          return r.meta.changes ? J(env, req, { ok: true }) : E(env, req, '只能選已經通過的照片');
+        }
+        if ((m = path.match(/^\/api\/admin\/featured\/([0-9a-f]+)$/)) && M === 'DELETE') { await env.DB.prepare('DELETE FROM photo_featured WHERE photo = ?').bind(m[1]).run(); return J(env, req, { ok: true }); }
         // 開拓者補算：已經通過的照片照上傳先後，每格每季給最早那位（已經有人的不動；跑幾次都一樣）
         if (path === '/api/admin/pioneers/backfill' && M === 'POST') {
           const r = await env.DB.prepare("SELECT id, owner, mountain, m, created FROM photos WHERE status = 'ok' ORDER BY created ASC").all();
@@ -537,6 +544,15 @@ export default {
           return J(env, req, { ok: true });
         }
         return E(env, req, 'not found', 404);
+      }
+
+      // 公開：本週山景（主人最近選的、還在 FEATURE_DAYS 天內、照片還是通過的）。只給照片、山、拍照的人的暱稱和那句話，不給道具
+      // 有帶登入碼、而且是自己的照片：mine（遊戲端跳一次「你的照片被選為本週山景」）
+      if (path === '/api/photos/featured' && M === 'GET') {
+        const f = await env.DB.prepare("SELECT p.id, p.owner, p.mountain, p.alt, p.caption, p.shot, f.at, pl.name AS by FROM photo_featured f JOIN photos p ON p.id = f.photo AND p.status = 'ok' LEFT JOIN players pl ON pl.id = p.owner WHERE f.at > ? ORDER BY f.at DESC LIMIT 1").bind(now() - PHOTO.FEATURE_DAYS * 864e5).first();
+        if (!f) return J(env, req, { photo: null });
+        const me = req.headers.get('Authorization') ? await auth(env, req) : null, { owner, ...photo } = f;
+        return J(env, req, { photo, mine: !!me && me.id === owner });
       }
 
       // 推播：公開金鑰（瀏覽器訂閱用）、手機收到推播後來拿通知內容（用自己的 endpoint 當鑰匙，拿完就刪）
