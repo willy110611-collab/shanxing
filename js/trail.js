@@ -2033,7 +2033,7 @@ S.curveAt = function(m){ return cAt(Math.floor(m / SEG)); };   // 測試用：�
 S.turn = function(){ return hero.turn; };                     // 測試用：登山客現在轉彎傾身多少（-1～1）
 S.roadAt = function(){ const out = []; for (let j = 0; j <= DRAW; j++) out.push([pX[j], pY[j], pS[j] * rwAt(bG + j)]); return out; };   // 測試用：上一格每段路面在畫面上的中心 x、上下 y、半寬（css 像素），掃描地面縫時把路面（木頭階梯的橫木）排除
 // 測試用：地面遮罩（tools/edgescan 掃地面縫只看真正的地面，不靠顏色猜）。用 Canvas 2D 照上一格的位置整段現場再畫一格到透明的畫布上：
-// 地面那幾層（坡面底色、草地貼圖、土坎、路面、階梯、路緣、地上的光斑和投影，gmk(1)）照常畫；其他（人、霧、前景框 gmk(0)，草叢、石頭、墨線 gmk(2)，路旁的植物和道具 gmk(3)）
+// 地面那幾層（坡面底色、草地貼圖、土坎、路面、階梯、路緣、地上的光斑和投影，gmk(1)）照常畫；其他（隊友、霧、前景框 gmk(0)，草叢、石頭、墨線 gmk(2)，路旁的植物和道具 gmk(3)，drawHero 畫的（登山客自己、柴犬、站前排的隊友）gmk(4)）
 // 改成擦掉（destination-out，擋住多少就擦掉多少），天空不畫。回傳 { w, h, m }：每個裝置像素的不透明度（0～255）＝這一點有幾成是看得到的地面。
 // paint：改成照原本的顏色畫、不是地面的那幾類直接不畫（查一條線是地面自己畫出來的、還是植物草叢墨線疊出來的），回傳 { w, h, d }（RGBA）。
 // 平常 GMK 是 null，gmk() 只多一個判斷
@@ -2700,7 +2700,9 @@ function restBench(s, dist){
 let benchO = null;
 // bx、by、bs：坐在長椅上時，椅面中間的畫面位置和那裡的比例（每公尺幾像素）；沒給就站在路中間
 // bart：坐長椅的美術圖（hiker_bench：長椅、背包、登山杖都在圖裡），(bx, by) 是長椅腳底；沒有 bart 時 (bx, by) 是椅面（舊的長椅圖＋坐著的人）
-function drawHero(s, t, bx, by, bs, bart){
+// 登山客自己記成第 4 類（S.gmask([4]) 只留他：巡檢用來知道哪些點是登山客，不是地面）
+function drawHero(s, t, bx, by, bs, bart){ const k0 = GMK ? GMK.k : 0; gmk(4); try { drawHeroBody(s, t, bx, by, bs, bart); } finally { gmk(k0); } }
+function drawHeroBody(s, t, bx, by, bs, bart){
   mateAhead(t);   // 跟自己同一段、站在自己前面一點的隊友（出發站位的前排）先畫，不會蓋到自己
   proj(jhG, fhG, false);
   const onB = bx != null, sit = s.rest || s.sleep, rock = s.rest && !s.sleep && !onB, tn = onB || sit ? 0 : hero.turn;   // tn：轉彎時腳往內側偏（坐著不偏）；rock：坐在路邊石頭上
