@@ -47,6 +47,20 @@
     for (const [x1, y1, x2, y2] of segs) { const dx = x2 - x1, dy = y2 - y1, L = dx * dx + dy * dy, u = L > 0 ? Math.max(0, Math.min(1, ((q.x - x1) * dx + (q.y - y1) * dy) / L)) : 0; if (Math.hypot(q.x - x1 - u * dx, q.y - y1 - u * dy) <= STEP_EDGE) return true; }
     return false;
   }
+  // 直角鋸齒落在登山客身上不算（2026-12-19 主人同意；雪山主峰 3446 公尺夜晚被誤判）：登山客每一拍的走路姿勢不一樣，褲管、登山杖的直線偶爾跟後面階梯的橫線湊成樓梯形，那是人不是地面。
+  // 登山客蓋住哪些點由遊戲照同一格再畫一次（只留第 4 類：SX.scene.gmask([4])）；姿勢每畫一次會差一點，所以看「這一排登山客最左到最右」的範圍，外加 HERO_PAD 像素。
+  // 只有這一格真的有直角鋸齒時才畫這張遮罩；登山客範圍以外的直角鋸齒、硬邊、細縫、破洞照算
+  const HERO_PAD = 6;
+  function heroSpan() {
+    const R = S.gmask([4]); if (!R) return null;
+    const out = new Array(H).fill(null), kx = R.w / W, ky = R.h / H;
+    for (let y = 0; y < H; y++) { const o = Math.min(R.h - 1, Math.floor((y + 0.5) * ky)) * R.w; let a = -1, b = -1; for (let x = 0; x < W; x++) if (R.m[o + Math.min(R.w - 1, Math.floor((x + 0.5) * kx))] >= 128) { if (a < 0) a = x; b = x; } if (a >= 0) out[y] = [a, b]; }
+    return out;
+  }
+  function onHero(q, hs) {
+    for (let y = Math.max(0, Math.round(q.y) - HERO_PAD); y <= Math.min(H - 1, Math.round(q.y) + HERO_PAD); y++) { const r = hs[y]; if (r && q.x >= r[0] - HERO_PAD && q.x <= r[1] + HERO_PAD) return true; }
+    return false;
+  }
   // 記錄下來的路面、階梯形狀：檢查接縫、扭轉、倒置，再把路面整片塗出來找細縫、破洞
   const msk = document.createElement('canvas'), mg = msk.getContext('2d', { willReadFrequently:true });
   let gmk = [];   // 圖解用（2026-12-17 主人同意）：每個問題在畫面上的位置，只拿來畫紅圈，不影響判定
@@ -128,6 +142,7 @@
     S.auditSky(null); const sprite = spriteMask(); S.render(s);
     const r = TurnDetect.detect(n, a, b, W, H, { sprite }), g = geoCheck(geo || []), gm = gmk;
     const se = stepEdges(pos); r.jags = r.jags.filter(q => !onStepEdge(q, se));
+    if (r.jags.length) { const hs = heroSpan(); S.render(s); if (hs) r.jags = r.jags.filter(q => !onHero(q, hs)); }
     const fail = [], marks = [];
     if (r.edges.length) { fail.push(`地形和背景之間有硬邊 ${r.edges.length} 條（最長 ${Math.max(...r.edges.map(l => l.len))} 像素，在 ${r.edges[0].x},${r.edges[0].y}）`); for (const l of r.edges) marks.push(Object.assign({ k:'edge' }, l)); }
     if (r.seams.length) { fail.push(`地面露出背景的細縫 ${r.seams.length} 條（在 ${r.seams[0].x},${r.seams[0].y}，長 ${r.seams[0].len} 像素）`); for (const l of r.seams) marks.push(Object.assign({ k:'seam' }, l)); }
