@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>森呼吸美術圖總覽</title>
 <meta name="claude:search" content="A grid viewer of every art image for a cozy hiking game, grouped by drawing batch. Each tile shows the picture or, if not drawn yet, a short prompt note, with a status tag. Stats at the top and a filter to show only missing or redraw items; tap a tile to enlarge. Like a contact sheet or asset checklist.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f3efe4,#161d18);--card:light-dark(#fffdf7,#202a23);--ink:light-dark(#1d261f,#e9eee6);--mute:light-dark(#66705f,#9aa596);--line:light-dark(#ddd6c4,#334036);--moss:light-dark(#3d6b44,#7fb487);--red:light-dark(#b8432b,#ef8a6f);--amber:light-dark(#9a6a00,#e2b54b);--blue:light-dark(#2f6190,#8cb8e6)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -132,5 +133,6 @@ fetch('thumbs.json').then(r => r.json()).then(t => { thumbs = t; $('load').remov
   .catch(() => { $('load').textContent = '縮圖讀不到，請重新整理。'; });
 }
 </script>
+<script src="desk.js"></script>
 </body>
 </html>

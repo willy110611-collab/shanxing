@@ -154,6 +154,25 @@ function torsoX(d, Wd, f){
   return s ? m / s : f.x + f.w / 2;
 }
 function clampN(v, a, b){ return b < a ? a : Math.max(a, Math.min(b, v)); }
+// 動畫調整台（美術總覽頁的桌面程式）存的調整表 art/adjust.json：{ anim:{ 圖名:{ seq:[{ i, mx, ox, oy, box, n }] } } }
+// seq：新的播放順序，每一格用「自動量好的第 i 格」；mx：這一格要不要左右鏡射（省略＝照原本）；ox、oy：畫的時候往右、往下移幾個原圖像素；
+// box：[x, y, w, h] 手動改的切格範圍（原圖像素）；n：這一格連播幾拍（停久一點）。沒調整的圖照舊自動量的結果。
+// 格數寫死在登山畫面程式裡的（爬階梯 10 格、小跳 4 格）只能換格子、不能改格數，格數對不上就整組不套用
+const ADJ_FIXED = /_(stairs10|hop4|jump4)$/;
+function applyAdj(id, fr, a){
+  if (!a || !Array.isArray(a.seq) || !a.seq.length) return fr;
+  const out = [];
+  for (const s of a.seq) {
+    const b = s && fr[s.i]; if (!b) continue;
+    const f = Object.assign({}, b);
+    if (s.mx === true) f.mx = true; else if (s.mx === false) delete f.mx;
+    if (Array.isArray(s.box) && s.box.length === 4 && s.box[2] > 0 && s.box[3] > 0) { f.x = Math.round(s.box[0]); f.y = Math.round(s.box[1]); f.w = Math.round(s.box[2]); f.h = Math.round(s.box[3]); if (f.cx != null) f.cx = clampN(f.cx, f.x, f.x + f.w); }
+    if (+s.ox) f.ox = +s.ox; if (+s.oy) f.oy = +s.oy;
+    for (let k = Math.max(1, Math.min(8, s.n | 0 || 1)); k > 0; k--) out.push(f);
+  }
+  if (!out.length || (ADJ_FIXED.test(id) && out.length !== fr.length)) return fr;
+  return out;
+}
 
 // 解開的圖（e.live）才拿得到；離開畫面一分鐘後放掉的圖拿不到（跟還沒載到一樣），回到那個畫面前會先解開（js/game.js 的 go）
 A.get = function(id){ const e = lib[id]; return e && e.live ? e : null; };
@@ -165,6 +184,8 @@ const urls = {}, trimmed = {};
 // 第一次開遊戲不用為了做小圖把幾十張圖解開（手機上約省 6 秒），<img> 要顯示時才下載。
 // art/t/thumbs.json 記每張小圖是照哪一版原圖（manifest 的 v）做的；對不上（原圖換了還沒重做）就照舊在遊戲裡做。網址加 ?nothumb=1 不用（tools/thumbs.js 做圖時用）
 let thumbs = {};
+let adj = {};   // 動畫調整台的調整表（art/adjust.json，見 applyAdj）
+A.adjust = function(){ return adj; };
 const thumbOk = id => !!(items[id] && thumbs[id] && thumbs[id] === items[id].v);
 const thumbUrl = id => 'art/t/' + id + '.webp?v=' + items[id].v;
 const OUT = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/png'; } catch (e) { return 'image/png'; } })();
@@ -214,7 +235,7 @@ function frameOf(e, i){ return e.frames[((i % e.frames.length) + e.frames.length
 function put(ctx, e, f, img, oy, k, cx, by, h, flip, u0, v0, u1, v1){
   h *= e.hk || 1; const w = h * f.w / f.h, c0 = f.cx == null ? w / 2 : (f.cx - f.x) * h / f.h;   // c0：(cx, by) 對到這一格的哪裡（沒有 f.cx 就是正中間）
   const sx = (f.x + f.w * u0) * k, sy = oy + (f.y + f.h * v0) * k, sw = f.w * (u1 - u0) * k, sh = f.h * (v1 - v0) * k;
-  const dx = -c0 + w * u0, dy = by - h + h * v0, dw = w * (u1 - u0), dh = h * (v1 - v0);
+  const dx = -c0 + w * u0 + (f.ox || 0) * h / f.h, dy = by - h + h * v0 + (f.oy || 0) * h / f.h, dw = w * (u1 - u0), dh = h * (v1 - v0);   // f.ox、f.oy：動畫調整台移的位置（原圖像素，見 applyAdj）
   if (flip) { ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); ctx.restore(); }
   else ctx.drawImage(img, sx, sy, sw, sh, cx + dx, dy, dw, dh);
 }
@@ -286,7 +307,7 @@ const decodeBlob = b => createImageBitmap(b, { premultiplyAlpha:'premultiply' })
 const viaImg = u => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = u; });
 function install(id, m, img, imgM){
   const e = lib[id] || (lib[id] = { fit:items[id].fit || null });
-  e.w = m.w; e.h = m.h; e.frames = m.frames; e.opaque = m.opaque; if (m.hk) e.hk = m.hk;
+  e.w = m.w; e.h = m.h; e.frames = applyAdj(id, m.frames, adj.anim && adj.anim[id]); e.opaque = m.opaque; if (m.hk) e.hk = m.hk;
   e.img = img; e.imgM = imgM || null; e.fx = null; e.live = true; e.off = needed.has(id) ? 0 : performance.now();
 }
 // 解開一張圖：量過的直接解開（補光圖也是存好的那張）；沒量過的照 prep 量一次、存起來
@@ -400,7 +421,8 @@ function load(){
   const man = fetch('art/manifest.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
   const mp = sGet('art-prep/' + KEY + '/meta.json').then(b => b ? b.text() : null).then(t => { if (t) meta = JSON.parse(t) || {}; }).catch(() => {});
   const tj = /[?&]nothumb=1/.test(location.search) ? Promise.resolve() : fetch('art/t/thumbs.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t && typeof t === 'object') thumbs = t; }).catch(() => {});
-  Promise.all([man, mp, tj]).then(([list]) => {
+  const aj = fetch('art/adjust.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t && typeof t === 'object') adj = t; }).catch(() => {});
+  Promise.all([man, mp, tj, aj]).then(([list]) => {
     if (!Array.isArray(list) || !list.length) { finish(); return; }
     list.forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); items[id] = it; urls[id] = 'art/' + it.file + '?v=' + it.v; });   // v 是檔案內容指紋：圖換了網址才變，沒換的圖手機不用重新下載
     // 讀取畫面的標題換成封面上的同一個標誌（title_logo），跟地圖左上角一致；沒有這張圖就照舊用字

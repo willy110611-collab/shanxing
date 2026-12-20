@@ -1692,7 +1692,11 @@
   function gearDoll(g){
     if (!SX.art.url('gearme_rest')) return SX.art.img('hiker_walk', '');
     const id = s => { const it = SX.gearWorn(g, s), n = it ? it.id.replace(/^[a-z]+_/, '') : 'old'; return SX.art.has(`gearme_${s}_${n}`) ? `gearme_${s}_${n}` : `gearme_${s}_old`; };
-    return `<span class="gearLay">${['gearme_rest', ...GEAR_DOLL.map(id)].map(x => SX.art.img(x, '')).join('')}</span>`;
+    // 動畫調整台（art/adjust.json 的 gearme）：order 換三層疊的順序（後面的蓋在上面）；hat／pack／pole 的 dx、dy 是那一層往右、往下移圖寬（高）的幾 %
+    const GA = (SX.art.adjust && SX.art.adjust().gearme) || {};
+    const order = Array.isArray(GA.order) && GA.order.length === GEAR_DOLL.length && GEAR_DOLL.every(s => GA.order.includes(s)) ? GA.order : GEAR_DOLL;
+    const lay = s => { const o = GA[s] || {}, dx = +o.dx || 0, dy = +o.dy || 0, h = SX.art.img(id(s), ''); return dx || dy ? h.replace('<img ', `<img style="transform:translate(${dx}%,${dy}%)" `) : h; };
+    return `<span class="gearLay">${SX.art.img('gearme_rest', '')}${order.map(lay).join('')}</span>`;
   }
   let gearFrom = null;   // 從哪裡打開裝備欄：出發前檢查打開的，返回就回檢查卡；其他回背包
   function openGear(keep){
