@@ -93,3 +93,6 @@ Write-Host "清單已更新：$(@($items).Count) 張"
 # 立體地圖：跟真實海岸線對齊，結果寫進 manifest 的 fit（山的位置靠這個換算）
 $fitTool = Join-Path $here '..\tools\mapfit.js'
 if ((Test-Path $fitTool) -and (Get-ChildItem $here -File -Filter 'map_*')) { & $node $fitTool }
+# 網頁用的裁邊小圖先做好放 art/t/（手機第一次開遊戲不用自己做）；沒跑或失敗，遊戲照舊自己做，畫面一樣
+$thumbTool = Join-Path $here '..\tools\thumbs.js'
+if (Test-Path $thumbTool) { & $node $thumbTool }

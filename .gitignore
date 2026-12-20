@@ -12,6 +12,7 @@ tools/*
 !tools/artscan.js
 !tools/fonts.js
 !tools/mapfit.js
+!tools/thumbs.js
 !tools/turnaudit.js
 !tools/turnaudit.page.js
 !tools/turnaudit.detect.js

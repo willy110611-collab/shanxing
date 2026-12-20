@@ -161,10 +161,17 @@ A.get = function(id){ const e = lib[id]; return e && e.live ? e : null; };
 // 去背圖用「裁掉透明邊」的版本，不然格子裡的圖會很小。js/artgroups.js 的 HTML 那些圖第一次做好就存起來（見「存起來」），
 // 之後開遊戲直接讀，不用為了一個小圖示把整張圖解開；其他的圖第一次用到才做
 const urls = {}, trimmed = {};
+// 先做好的裁邊小圖（art/t/，tools/thumbs.js 用這支程式的 A.url 在電腦上做好存檔，跟遊戲裡做出來的同一張）：
+// 第一次開遊戲不用為了做小圖把幾十張圖解開（手機上約省 6 秒），<img> 要顯示時才下載。
+// art/t/thumbs.json 記每張小圖是照哪一版原圖（manifest 的 v）做的；對不上（原圖換了還沒重做）就照舊在遊戲裡做。網址加 ?nothumb=1 不用（tools/thumbs.js 做圖時用）
+let thumbs = {};
+const thumbOk = id => !!(items[id] && thumbs[id] && thumbs[id] === items[id].v);
+const thumbUrl = id => 'art/t/' + id + '.webp?v=' + items[id].v;
 const OUT = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/png'; } catch (e) { return 'image/png'; } })();
 A.url = function(id){
   const e = lib[id]; if (!urls[id]) return null;
   if (e && e.lazy) return urls[id];
+  if (thumbOk(id)) return thumbUrl(id);
   if (trimmed[id]) return trimmed[id];
   if (!e || !e.live) return null;
   if (e.opaque) return urls[id];
@@ -309,7 +316,7 @@ function measure(id, it, img){
 // 網頁用的裁邊小圖（js/artgroups.js 的 HTML）：做一次存起來
 // 就是 A.url 那一個 data: 網址（toDataURL；toBlob 編出來的 webp 跟它不一樣，不用），整串存起來
 function trimFor(id){
-  const e = lib[id]; if (!GR.HTML.test(id) || trimmed[id] || !e || !e.live || e.opaque) return;
+  const e = lib[id]; if (!GR.HTML.test(id) || trimmed[id] || thumbOk(id) || !e || !e.live || e.opaque) return;
   const t0 = performance.now(), u = A.url(id);
   st.prepMs += performance.now() - t0;
   if (u) sPut(sk('trim', id, items[id].v), new Blob([u]), 'text/plain');
@@ -392,7 +399,8 @@ function load(){
   const T0 = performance.now(); try { performance.mark('art-boot-start'); } catch (e) {}
   const man = fetch('art/manifest.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
   const mp = sGet('art-prep/' + KEY + '/meta.json').then(b => b ? b.text() : null).then(t => { if (t) meta = JSON.parse(t) || {}; }).catch(() => {});
-  Promise.all([man, mp]).then(([list]) => {
+  const tj = /[?&]nothumb=1/.test(location.search) ? Promise.resolve() : fetch('art/t/thumbs.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t && typeof t === 'object') thumbs = t; }).catch(() => {});
+  Promise.all([man, mp, tj]).then(([list]) => {
     if (!Array.isArray(list) || !list.length) { finish(); return; }
     list.forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); items[id] = it; urls[id] = 'art/' + it.file + '?v=' + it.v; });   // v 是檔案內容指紋：圖換了網址才變，沒換的圖手機不用重新下載
     // 讀取畫面的標題換成封面上的同一個標誌（title_logo），跟地圖左上角一致；沒有這張圖就照舊用字
@@ -401,7 +409,7 @@ function load(){
     list.filter(it => it.lazy).forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); lib[id] = { img:null, w:0, h:0, frames:[], opaque:true, lazy:true }; });
     all = list.filter(it => !it.lazy).map(it => it.file.replace(/\.[a-z]+$/i, ''));
     // 網頁用的裁邊小圖：存過的直接讀；沒存過的開遊戲時解開做一次（做完不在這個畫面用的就馬上放掉）
-    const html = all.filter(id => GR.HTML.test(id) && !/\.jpg$/i.test(items[id].file));
+    const html = all.filter(id => GR.HTML.test(id) && !/\.jpg$/i.test(items[id].file) && !thumbOk(id));
     const tr = Promise.all(html.map(id => sGet(sk('trim', id, items[id].v)).then(b => b ? b.text() : null).then(u => { if (u && u.startsWith('data:')) trimmed[id] = u; })));
     return Promise.all([tr, new Promise(res => { bootGo = res; if (bootReq) res(); })]).then(() => {
       const pre = list.filter(it => it.lazy && it.pre), bootIds = A.ids(bootReq.screen, bootReq.o), extra = html.filter(id => !trimmed[id] && bootIds.indexOf(id) < 0);
@@ -427,7 +435,7 @@ function load(){
 }
 // 進遊戲以後慢慢做：別的畫面的圖先下載進美術快取（離線也看得到、切畫面不用等網路），舊的存檔結果清掉
 function idleWork(list){
-  const rest = all.filter(id => !lib[id]).map(id => urls[id]);
+  const rest = all.filter(id => !lib[id]).map(id => urls[id]).concat(all.filter(thumbOk).map(thumbUrl));   // 先做好的小圖也存進美術快取（之後打開背包不用等網路）
   const next = () => { const u = rest.shift(); if (!u) return; fetch(u).then(r => r.blob()).catch(() => null).then(() => setTimeout(next, 50)); };
   if (navigator.serviceWorker && navigator.serviceWorker.controller) setTimeout(next, 2000);
   setTimeout(() => store().then(c => c && c.keys().then(ks => {
