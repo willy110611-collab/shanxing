@@ -62,7 +62,7 @@ const CSS = `
 #ad canvas.pv{background:repeating-conic-gradient(light-dark(#ece7da,#283229) 0 25%,transparent 0 50%) 0 0/16px 16px;border:1px solid var(--line);border-radius:8px}
 #ad .strip{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px}
 #ad .fr{flex:none;border:2px solid var(--line);border-radius:8px;background:var(--card);padding:2px;text-align:center;font-size:11.5px;cursor:grab;position:relative}
-#ad .fr.sel{border-color:var(--blue)}#ad .fr.drop{border-style:dashed;border-color:var(--amber)}
+#ad .fr.sel{border-color:var(--blue)}#ad .fr.off{opacity:.4}#ad .fr.drop{border-style:dashed;border-color:var(--amber)}
 #ad .fr canvas{display:block}
 #ad .box{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:10px 0;background:var(--card)}
 #ad .box h3{margin:0 0 6px;font-size:15px}
@@ -119,16 +119,22 @@ async function loadAll(){
   S.redraw = await readJson('docs/artview/redraw.json', {});
   const src = await readText('js/art.js').catch(() => '');
   S.segOk = fnv(segOf(src)) === SEG_HASH;
-  $('#adWarn').innerHTML = S.segOk ? '' : '<div class="warn">遊戲的切格程式（js/art.js）改過了，這個調整台還是舊的：看到的格子可能跟遊戲不一樣。請 Claude 重跑 docs/artview/artview.py、重新發布總覽頁。</div>';
+  // 轉彎圖遊戲只播前幾格：規則只寫在 js/trail.js（TURN_ROW 和 gaitDraw 裡的 walkFrame），這裡每次讀遊戲資料夾時照著讀
+  const tr = await readText('js/trail.js').catch(() => ''), m1 = tr.match(/const TURN_ROW = \/(.+?)\/;/), m2 = tr.match(/walkFrame\(TURN_ROW\.test\(id\) \? (\d+)/);
+  S.cap = m1 && m2 ? { re:new RegExp(m1[1]), n:+m2[1] } : null;
+  $('#adWarn').innerHTML = (S.cap ? '' : '<div class="warn">讀不到 js/trail.js 裡「轉彎圖只播前幾格」的規則：轉彎圖的播放可能跟遊戲不一樣，先不要調轉彎圖，請 Claude 看一下。</div>') + (S.segOk ? '' : '<div class="warn">遊戲的切格程式（js/art.js）改過了，這個調整台還是舊的：看到的格子可能跟遊戲不一樣。請 Claude 重跑 docs/artview/artview.py、重新發布總覽頁。</div>');
   S.ids = Object.keys(S.items).filter(id => !S.items[id].lazy && sheetOf(id)).sort();
   S.lib = {}; renderList(); refreshTop(); refreshUndo();
   msg(`讀到 ${S.ids.length} 組動畫圖${S.items.gearme_rest ? '和裝備欄紙娃娃' : ''}。點左邊一組開始調整。`);
   const first = $('#adList button'); if (!S.cur && first) pick(first.dataset.id);
 }
+// 遊戲只播前幾格的圖（轉彎圖）回格數，其他回 0；這種圖跟「格數寫死」的一樣不能加減格
+function capOf(id){ return S.cap && S.cap.re.test(id) ? S.cap.n : 0; }
+function lockN(id){ return ADJ_FIXED.test(id) || capOf(id) > 0; }
 function renderList(){
   const used = new Set(), html = [];
   for (const [t, f] of CAT) { const ids = S.ids.filter(id => !used.has(id) && f(id)); ids.forEach(id => used.add(id)); if (!ids.length) continue;
-    html.push(`<h4>${t}</h4>` + ids.map(id => `<button data-id="${id}" class="${S.cur === id ? 'cur' : ''}">${S.adj.anim[id] ? '<span class="dot">● </span>' : ''}${S.redraw[id] ? '⚑ ' : ''}${id}${ADJ_FIXED.test(id) ? ' 🔒' : ''}</button>`).join('')); }
+    html.push(`<h4>${t}</h4>` + ids.map(id => `<button data-id="${id}" class="${S.cur === id ? 'cur' : ''}">${S.adj.anim[id] ? '<span class="dot">● </span>' : ''}${S.redraw[id] ? '⚑ ' : ''}${id}${lockN(id) ? ' 🔒' : ''}</button>`).join('')); }
   if (S.items.gearme_rest) html.push(`<h4>裝備欄紙娃娃</h4><button data-id="@gear" class="${S.cur === '@gear' ? 'cur' : ''}">${Object.keys(S.adj.gearme).length ? '<span class="dot">● </span>' : ''}帽子、背包、登山杖圖層</button>`);
   $('#adList').innerHTML = html.join('');
   $('#adList').querySelectorAll('button').forEach(b => b.onclick = () => pick(b.dataset.id));
@@ -196,11 +202,11 @@ function drawStage(cv, e, frames, k, t, guides){
 
 // ───── 動畫畫面（功能 2～7、10～12）─────
 function renderAnim(){
-  const id = S.cur, e = S.lib[id], seq = seqOf(id), fixed = ADJ_FIXED.test(id), after = applyAdj(id, e.frames, S.adj.anim[id]);
+  const id = S.cur, e = S.lib[id], seq = seqOf(id), fixed = lockN(id), cap = capOf(id), after = applyAdj(id, e.frames, S.adj.anim[id]);
   const s = seq[S.sel] || seq[0]; if (S.sel >= seq.length) S.sel = 0;
   const main = $('#adMain');
   main.innerHTML = `
-  <div class="row"><b style="font-size:17px;font-family:ui-monospace,Consolas,monospace">${id}</b><span class="note">${e.frames.length} 格，播放 ${after.length} 拍${fixed ? '。🔒 這組的格數寫死在登山畫面程式裡：只能換格子、移位置，不能加減格' : ''}</span></div>
+  <div class="row"><b style="font-size:17px;font-family:ui-monospace,Consolas,monospace">${id}</b><span class="note">${e.frames.length} 格，播放 ${after.length} 拍${cap ? `。🔒 遊戲裡只播前 ${cap} 格（後面的格子不會出現）：只能換格子、移位置，不能加減格；要讓某一格出現，把它拖到前 ${cap} 格` : fixed ? '。🔒 這組的格數寫死在登山畫面程式裡：只能換格子、移位置，不能加減格' : ''}</span></div>
   <div class="row">
     <button id="aPlay">${S.play ? '暫停' : '播放'}</button><button id="aPrev">◀ 上一格</button><button id="aNext">下一格 ▶</button>
     <label>速度 <select id="aSpd">${[[0.15, '很慢'], [0.3, '慢'], [0.5, '普通'], [1, '快']].map(([v, t]) => `<option value="${v}"${v === S.speed ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
@@ -233,8 +239,9 @@ function renderAnim(){
   const cvA = $('#cvA'), cvB = $('#cvB');
   const loop = t => { if (S.cur !== id || S.mode !== 'anim' || !document.body.contains(cvB)) return;
     const kB = S.play ? Math.floor((t - S.t0) / 1000 * 12 * S.speed) : S.sel2, kA = S.play ? kB : S.sel2;
-    drawStage(cvA, e, e.frames, S.play ? kA % e.frames.length : Math.min(seq[S.sel] ? seq[S.sel].i : 0, e.frames.length - 1), t, true);
-    drawStage(cvB, e, after, S.play ? kB % after.length : beatOf(seq, S.sel), t, true);
+    const fA = cap ? e.frames.slice(0, cap) : e.frames, fB = cap ? after.slice(0, cap) : after;   // 播放時照遊戲只播前幾格；暫停時看得到每一格
+    drawStage(cvA, e, S.play ? fA : e.frames, S.play ? kA % fA.length : Math.min(seq[S.sel] ? seq[S.sel].i : 0, e.frames.length - 1), t, true);
+    drawStage(cvB, e, S.play ? fB : after, S.play ? kB % fB.length : beatOf(seq, S.sel), t, true);
     requestAnimationFrame(loop); };
   S.sel2 = 0; S.t0 = performance.now(); requestAnimationFrame(loop);
   $('#aPlay').onclick = () => { S.play = !S.play; renderAnim(); };
@@ -247,7 +254,7 @@ function renderAnim(){
   // 格子列
   const strip = $('#aStrip');
   seq.forEach((q, k) => {
-    const d = document.createElement('div'); d.className = 'fr' + (k === S.sel ? ' sel' : ''); d.draggable = true; d.dataset.k = k;
+    const d = document.createElement('div'); d.className = 'fr' + (k === S.sel ? ' sel' : '') + (cap && k >= cap ? ' off' : ''); if (cap && k >= cap) d.title = '遊戲裡不會播這一格'; d.draggable = true; d.dataset.k = k;
     const c = document.createElement('canvas'); c.width = 70; c.height = 84; const f = applyAdj('', e.frames, { seq:[Object.assign({}, q, { n:1 })] })[0];   // 只算這一格（id 給空的：不套「格數寫死」的檢查）
     const g = c.getContext('2d'); drawF(g, e, f, 35, 80, 70 / (e.hk || 1), S.flip);
     d.appendChild(c); const lb = document.createElement('div'); lb.textContent = `${k + 1}｜原${q.i + 1}${effMx(e, q) ? '｜鏡' : ''}${q.n > 1 ? '｜×' + q.n : ''}${q.ox || q.oy ? '｜移' : ''}${q.box ? '｜框' : ''}`; d.appendChild(lb);

@@ -2,7 +2,7 @@
 // 用法：node tools/thumbs.js [port]   （art/process.ps1 處理完圖會自動跑）
 // 做法：用無頭 Chrome 開遊戲（網址加 ?nothumb=1，照舊在遊戲裡做小圖），等讀取畫面跑完，
 //       把 js/art.js 的 A.url 做出來的那張圖原封不動存成檔案：跟玩家手機上做出來的是同一支程式、同一張圖。
-// art/t/thumbs.json 記每張小圖是照哪一版原圖（manifest 的 v）做的；原圖換了沒重跑，遊戲會自己照舊做那張（不會顯示錯的圖）
+// art/t/thumbs.json 記每張小圖是照哪一版原圖（manifest 的 v）做的；原圖換了沒重跑，遊戲會自己照舊做那張（不會顯示錯的圖）；動畫調整台改了第 0 格（art/adjust.json）也一樣，要重跑才會用先做好的小圖
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process'), os = require('os');
 const ROOT = path.join(__dirname, '..'), PORT = +process.argv[2] || 8860, DPORT = PORT + 1000, OUT = path.join(ROOT, 'art', 't');
@@ -34,7 +34,7 @@ function quit(code){ try { ch.kill(); } catch (e) {} srv.close(); setTimeout(() 
   const res = await ev(`(async()=>{
     const man = await (await fetch('art/manifest.json',{cache:'no-store'})).json(), G = SX.ART_GROUPS, out = {}, miss = [];
     for (const it of man) { const id = it.file.replace(/\\.[a-z]+$/i,''); if (it.lazy || /\\.jpg$/i.test(it.file) || !G.HTML.test(id)) continue;
-      const u = SX.art.url(id); if (u && u.startsWith('data:image/webp;base64,')) out[id] = { v:it.v, b:u.slice(23) }; else miss.push(id); }
+      const u = SX.art.url(id); if (u && u.startsWith('data:image/webp;base64,')) out[id] = { v:SX.art.iconV(id), b:u.slice(23) }; else miss.push(id); }
     return { out, miss };
   })()`);
   ws.close();

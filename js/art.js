@@ -186,8 +186,15 @@ const urls = {}, trimmed = {};
 let thumbs = {};
 let adj = {};   // 動畫調整台的調整表（art/adjust.json，見 applyAdj）
 A.adjust = function(){ return adj; };
-const thumbOk = id => !!(items[id] && thumbs[id] && thumbs[id] === items[id].v);
-const thumbUrl = id => 'art/t/' + id + '.webp?v=' + items[id].v;
+// 小圖是第 0 格裁出來的（A.crop 只看那一格用原本第幾格、切格範圍），所以小圖的版本＝原圖版本＋調整表裡第 0 格的這兩樣；
+// 主人在動畫調整台改了第 0 格，先做好的小圖、存起來的小圖都對不上，就照新的格子重做
+const iconV = id => { const a = adj.anim && adj.anim[id], q = a && Array.isArray(a.seq) && a.seq[0], v = items[id].v;
+  if (!q || (q.i === 0 && !Array.isArray(q.box))) return v;
+  let h = 0x811c9dc5; for (const ch of JSON.stringify([q.i, q.box || null])) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return v + '~' + h.toString(36); };
+A.iconV = id => items[id] ? iconV(id) : null;
+const thumbOk = id => !!(items[id] && thumbs[id] && thumbs[id] === iconV(id));
+const thumbUrl = id => 'art/t/' + id + '.webp?v=' + iconV(id);
 const OUT = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/png'; } catch (e) { return 'image/png'; } })();
 A.url = function(id){
   const e = lib[id]; if (!urls[id]) return null;
@@ -340,7 +347,7 @@ function trimFor(id){
   const e = lib[id]; if (!GR.HTML.test(id) || trimmed[id] || thumbOk(id) || !e || !e.live || e.opaque) return;
   const t0 = performance.now(), u = A.url(id);
   st.prepMs += performance.now() - t0;
-  if (u) sPut(sk('trim', id, items[id].v), new Blob([u]), 'text/plain');
+  if (u) sPut(sk('trim', id, iconV(id)), new Blob([u]), 'text/plain');
 }
 // 排隊解開：開遊戲時一次 4 張；進遊戲以後每一格最多開始 2 張（在背景解開，不讓畫面頓一下）
 const queue = [], pending = {}, failed = {};
@@ -432,7 +439,7 @@ function load(){
     all = list.filter(it => !it.lazy).map(it => it.file.replace(/\.[a-z]+$/i, ''));
     // 網頁用的裁邊小圖：存過的直接讀；沒存過的開遊戲時解開做一次（做完不在這個畫面用的就馬上放掉）
     const html = all.filter(id => GR.HTML.test(id) && !/\.jpg$/i.test(items[id].file) && !thumbOk(id));
-    const tr = Promise.all(html.map(id => sGet(sk('trim', id, items[id].v)).then(b => b ? b.text() : null).then(u => { if (u && u.startsWith('data:')) trimmed[id] = u; })));
+    const tr = Promise.all(html.map(id => sGet(sk('trim', id, iconV(id))).then(b => b ? b.text() : null).then(u => { if (u && u.startsWith('data:')) trimmed[id] = u; })));
     return Promise.all([tr, new Promise(res => { bootGo = res; if (bootReq) res(); })]).then(() => {
       const pre = list.filter(it => it.lazy && it.pre), bootIds = A.ids(bootReq.screen, bootReq.o), extra = html.filter(id => !trimmed[id] && bootIds.indexOf(id) < 0);
       if (bootReq.screen === 'climb') rainNow = !!(bootReq.o && bootReq.o.rain);
@@ -459,9 +466,12 @@ function load(){
 function idleWork(list){
   const rest = all.filter(id => !lib[id]).map(id => urls[id]).concat(all.filter(thumbOk).map(thumbUrl));   // 先做好的小圖也存進美術快取（之後打開背包不用等網路）
   const next = () => { const u = rest.shift(); if (!u) return; fetch(u).then(r => r.blob()).catch(() => null).then(() => setTimeout(next, 50)); };
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) setTimeout(next, 2000);
+  // 小圖要經過 sw.js 才會存進美術快取：第一次開遊戲時 sw.js 還沒接手，等它接手（controllerchange）再下載，不然之後離線打開會是破圖
+  const sw = navigator.serviceWorker;
+  if (sw && sw.controller) setTimeout(next, 2000);
+  else if (sw) sw.addEventListener('controllerchange', () => setTimeout(next, 2000), { once:true });
   setTimeout(() => store().then(c => c && c.keys().then(ks => {
-    const ok = new Set(); all.forEach(id => { ok.add(sk('relit', id, items[id].v)); ok.add(sk('trim', id, items[id].v)); });
+    const ok = new Set(); all.forEach(id => { ok.add(sk('relit', id, items[id].v)); ok.add(sk('trim', id, iconV(id))); });
     ks.forEach(r => { const u = new URL(r.url), p = u.pathname.slice(u.pathname.indexOf('art-prep/')) + u.search; if (p !== 'art-prep/' + KEY + '/meta.json' && !ok.has(p)) c.delete(r); });
   })).catch(() => {}), 5000);
 }

@@ -29,10 +29,9 @@ async function pruneArt(){
   const c = await caches.open(ART_CACHE), keys = await c.keys();
   const list = await (await fetch('art/manifest.json', { cache:'no-store' })).json();
   const keep = new Set(list.map(it => new URL('art/' + it.file + '?v=' + it.v, self.registration.scope).href));
-  // 先做好的裁邊小圖（art/t/，js/art.js）：thumbs.json 還列著、而且跟原圖同一版的才留
+  // 先做好的裁邊小圖（art/t/，js/art.js）：thumbs.json 還列著的那一版就留（哪一版能用由 js/art.js 判斷）
   const th = await fetch('art/t/thumbs.json', { cache:'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
-  const vOf = {}; list.forEach(it => { vOf[it.file.replace(/\.[a-z]+$/i, '')] = it.v; });
-  for (const id in th) if (th[id] === vOf[id]) keep.add(new URL('art/t/' + id + '.webp?v=' + th[id], self.registration.scope).href);
+  for (const id in th) if (typeof th[id] === 'string') keep.add(new URL('art/t/' + id + '.webp?v=' + th[id], self.registration.scope).href);
   await Promise.all(keys.map(async req => {
     const u = new URL(req.url);
     if (/\/art\//.test(u.pathname)) { if (!keep.has(u.href)) await c.delete(req); return; }
