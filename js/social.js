@@ -187,9 +187,19 @@
     $('#nmOk').onclick = async () => {
       const v = $('#nmIn').value.trim(); if (!v) { toast('先取個暱稱吧'); return; }
       $('#nmOk').disabled = true;
-      try { await register(v); toast(`歡迎，${acct.name}！換手機的方法在「我的帳號」`, 3600); open(); } catch(e){ toast(e.message, 3200); $('#nmOk').disabled = false; }
+      try { await register(v); open(); askPassword(); } catch(e){ toast(e.message, 3200); $('#nmOk').disabled = false; $('#nmIn').focus(); $('#nmIn').select(); }   // 名字重複：伺服器回「此暱稱已被使用」，留在格子裡重打
     };
     bindLogin('0', () => { open(); offerCloudLoad(); });
+  }
+  // 剛取好暱稱時跳一次：提醒設密碼（沒設密碼、清了瀏覽器，帳號就找不回來）。不想要這張，拿掉上面 register 後面的 askPassword() 就好
+  function askPassword(){
+    $('#mCard').innerHTML = `<h3>歡迎，${esc(acct.name)}！</h3>
+      <p class="summitBig">帳號存在這支手機上。換手機、清瀏覽器之前，先設一組密碼，之後用「名字＋密碼」就能把好友和存檔帶走。</p>
+      <div class="mBtns"><button class="cbtn" id="apNo">之後再說</button><button class="cbtn go" id="apOk">現在設密碼</button></div>
+      <p class="tiny">之後也可以在「我的帳號」設定。</p>`;
+    $('#modal').classList.add('on');
+    $('#apNo').onclick = () => $('#modal').classList.remove('on');
+    $('#apOk').onclick = () => showPassword();
   }
   // 「我的帳號」按「顯示復原碼」才出現（備用的換手機方法，不強迫）
   function showRecovery(){
@@ -671,7 +681,7 @@
         <div class="mBtns" style="justify-content:flex-start"><button class="cbtn sm" id="cdUp">立刻備份</button><button class="cbtn sm" id="cdDown">從雲端載入</button></div></div>
       <div class="setRow"><h4>我上傳的照片</h4><div id="myPh">${MO.skeletonGrid(2)}</div></div>`;
     $('#nmF').onsubmit = async e => { e.preventDefault(); const v = $('#nmIn2').value.trim(); if (!v) return;
-      try { const d = await api('/me', { json: { name: v } }); acct.name = d.name; store(KEY, acct); toast('改好了'); } catch(err){ toast(err.message, 3000); } };
+      try { const d = await api('/me', { json: { name: v } }); acct.name = d.name; store(KEY, acct); toast('改好了'); } catch(err){ toast(err.message, 3000); $('#nmIn2').focus(); $('#nmIn2').select(); } };
     $('#showRc').onclick = () => showRecovery();
     $('#saveRc').onclick = () => saveCode();
     $('#pwSet').onclick = () => showPassword();
