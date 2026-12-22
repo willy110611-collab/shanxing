@@ -1,5 +1,6 @@
 // 實際遊戲用的真實上下坡：給山的 id，產生 art/terrain/<id>.route.json（每 1 公尺的高度＋OSM 標成石階的區段）
 // 用法：node art/terrain/build-route.js <山的 id> [OSM 步道 json] [--query]
+//   （routes.json 寫 service:true 的山，連碎石車道 highway=service 一起抓，例如合歡主峰步道）
 //   --query：只印出要向 overpass-api.de 抓的查詢（範圍照 routes.json 的 bbox：步道線，加上山頂、登山口的點方便核對位置），不產生檔案
 //   OSM json 沒給的話用 <暫存>/terrain/<id>/osm.json（環境變數 TERRAIN_TMP 可指定 <暫存>）
 // 登山口、山頂、範圍、偏好的步道名字寫在 art/terrain/routes.json
@@ -13,7 +14,7 @@ const args = process.argv.slice(2), ID = args[0], QUERY = args.includes('--query
 const CFG = JSON.parse(fs.readFileSync(__dirname + '/routes.json', 'utf8'))[ID];
 if (!CFG) { console.error('routes.json 沒有這座山：' + ID); process.exit(1); }
 const bb = CFG.bbox;
-if (QUERY) { console.log(`[out:json][timeout:90];(way["highway"~"path|footway|steps|track|pedestrian"](${bb.join(',')});node["natural"="peak"](${bb.join(',')});node["highway"="trailhead"](${bb.join(',')}););out geom tags;`); process.exit(0); }
+if (QUERY) { console.log(`[out:json][timeout:90];(way["highway"~"${CFG.service ? 'path|footway|steps|track|pedestrian|service' : 'path|footway|steps|track|pedestrian'}"](${bb.join(',')});node["natural"="peak"](${bb.join(',')});node["highway"="trailhead"](${bb.join(',')}););out geom tags;`); process.exit(0); }
 const TMP = process.env.TERRAIN_TMP || path.join(require('os').tmpdir(), 'terrain');
 const OSM = args[1] && !args[1].startsWith('--') ? args[1] : path.join(TMP, ID, 'osm.json');
 const DEM = process.env.DEM || 'D:/##Claude##/山行/97/dem';
@@ -57,11 +58,13 @@ while (heap.length) { const [ud, u] = pop(); if (done.has(u)) continue; if (u ==
 if (!dist.has(E.k)) { console.error('OSM 步道從登山口接不到山頂（路線有斷點）'); process.exit(2); }
 const pth = []; for (let k = E.k; k; ) { const n = ND.get(k), p = prev.get(k); pth.push({ x:n.x, y:n.y, st:!!(p && p.st) }); k = p && p.k; } pth.reverse();
 
-// 每 1 公尺一點，海拔沿路取 9 公尺平均（5 公尺格子在窄稜上會忽高忽低），一公尺最多往下 0.6（DEM 小凹洞不要變成坑）
+// 每 1 公尺一點，海拔沿路取平均（5 公尺格子在窄稜上會忽高忽低），一公尺最多往下 0.6（DEM 小凹洞不要變成坑）
 const pts = []; let acc = 0;
 for (let i = 1; i < pth.length; i++) { const a = pth[i - 1], b = pth[i], L = Math.hypot(b.x - a.x, b.y - a.y);
   for (; acc <= L; acc += 1) { const t = acc / L; pts.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, b.st ? 1 : 0]); } acc -= L; }
-const hraw = pts.map(p => H(p[0], p[1])), hs = hraw.map((_, i) => { let s = 0, c = 0; for (let k = -4; k <= 4; k++) { const v = hraw[i + k]; if (v !== undefined) { s += v; c++; } } return s / c; });
+// smooth：前後各取幾公尺平均（routes.json 可改，預設 4＝9 公尺）。高山長路線在陡坡山腰上，OSM 線差幾公尺高度就差很多，用 15（31 公尺平均）
+const SM = CFG.smooth || 4;
+const hraw = pts.map(p => H(p[0], p[1])), hs = hraw.map((_, i) => { let s = 0, c = 0; for (let k = -SM; k <= SM; k++) { const v = hraw[i + k]; if (v !== undefined) { s += v; c++; } } return s / c; });
 for (let i = 1; i < hs.length; i++) if (hs[i] < hs[i - 1] - 0.6) hs[i] = hs[i - 1] - 0.6;
 const cm = hs.map(h => Math.round(h * 100)), d = cm.slice(1).map((v, i) => v - cm[i]), st = [];
 for (let i = 0; i < pts.length; i++) if (pts[i][2]) { if (st.length && st[st.length - 1][1] === i - 1) st[st.length - 1][1] = i; else st.push([i, i]); }
