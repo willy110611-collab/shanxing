@@ -1,14 +1,15 @@
 // 從全台 OSM 路網檔（Geofabrik taiwan-*.osm.pbf，只放主人電腦的 參考資料/地形/osm，不進版控）抽出山附近的步道，給 build-route.js 用
 // 用法：node art/terrain/osm-extract.js <pbf> <輸出.json> [半徑公里，預設 12]
 // 留下：data.js 每座山山頂半徑內的步道線（highway=path|footway|steps|track|pedestrian|service|unclassified|bridleway），
-//       和山頂、登山口、山屋、避難小屋的點。輸出格式跟 overpass 的 out geom 一樣（elements: way 有 geometry、node 有 lat/lon），build-route.js 照舊讀
+//       （長路線的山半徑加大，見下面 PK），和山頂、登山口、山屋、避難小屋的點。輸出格式跟 overpass 的 out geom 一樣（elements: way 有 geometry、node 有 lat/lon），build-route.js 照舊讀
 // 沒用任何套件：pbf 是 protobuf＋zlib，這裡自己解（Node 內建 zlib）。路線：© OpenStreetMap contributors（ODbL）
 'use strict';
 const fs = require('fs'), zlib = require('zlib'), path = require('path');
 const [PBF, OUT, RK] = process.argv.slice(2); if (!PBF || !OUT) { console.error('用法：node osm-extract.js <pbf> <輸出.json> [半徑公里]'); process.exit(1); }
 global.window = global; global.SX = {}; require(path.join(__dirname, '../../js/data.js'));
-const R = (+RK || 12) * 1000, PK = SX.MOUNTAINS.map(m => [m.lat, m.lon]);
-const near = (lat, lon) => { for (const p of PK) { const dy = (lat - p[0]) * 110950, dx = (lon - p[1]) * 101500; if (dy * dy + dx * dx < R * R) return true; } return false; };
+// 半徑：至少 R 公里；多天的長路線登山口離山頂遠，用 data.js 長度的 0.7 倍再加 3 公里
+const R = (+RK || 12) * 1000, PK = SX.MOUNTAINS.map(m => [m.lat, m.lon, Math.max(R, (m.dist || 0) * 0.7 + 3000)]);
+const near = (lat, lon) => { for (const p of PK) { const dy = (lat - p[0]) * 110950, dx = (lon - p[1]) * 101500; if (dy * dy + dx * dx < p[2] * p[2]) return true; } return false; };
 const HW = /^(path|footway|steps|track|pedestrian|service|unclassified|bridleway)$/;
 
 // ── protobuf 小工具 ──

@@ -53,7 +53,9 @@ for (const w of osm.elements) { if (!w.geometry) continue; const g = w.geometry,
   let pref = 4; for (const [re, c] of PREF) if (re.test(nm)) { pref = c; break; }
   for (let i = 1; i < g.length; i++) { const a = node(g[i - 1]), b = node(g[i]), L = Math.hypot(a.x - b.x, a.y - b.y); ED.get(a.k).push({ b:b.k, c:L * pref, st }); ED.get(b.k).push({ b:a.k, c:L * pref, st }); } }
 const nearest = ll => { const t = tm2(ll[0], ll[1]); let best = null, bd2 = 1e9; for (const n of ND.values()) { const d = Math.hypot(n.x - t[0], n.y - t[1]); if (d < bd2) { bd2 = d; best = n; } } return [best, bd2]; };
-let [S, sGap] = CFG.start ? nearest(CFG.start) : [null, 0]; const [E, eGap] = nearest(CFG.end);
+let [S, sGap] = CFG.start ? nearest(CFG.start) : [null, 0]; let [E, eGap] = nearest(CFG.end);
+// endHigh：OSM 沒有這座山的山頂點、data.js 經緯度又只到小數兩三位時，取 endHigh 公尺內步道上地形最高的點當山頂
+if (CFG.endHigh) { const t = tm2(CFG.end[0], CFG.end[1]); let bh = -1e9; for (const n of ND.values()) { if (Math.hypot(n.x - t[0], n.y - t[1]) > CFG.endHigh) continue; const h = H(n.x, n.y); if (h > bh) { bh = h; E = n; } } eGap = 0; }
 // 自動找登山口（build-all.js 給 auto：{ est 大概位置, alt data.js 起點海拔, dist data.js 長度 }）：從山頂往外把接得到的步道都走一遍，
 // 在大概位置 2.5 公里內挑「離大概位置近、地形高度接近起點海拔、走到山頂的長度接近 data.js」的點
 if (!S) { const A = CFG.auto, t = tm2(A.est[0], A.est[1]), dd = new Map([[E.k, 0]]), ll = new Map([[E.k, 0]]), dn = new Set(), hp = [];
@@ -126,4 +128,5 @@ let om = 0, ox = 0; for (const o of offs) { om += Math.abs(o) / offs.length; ox 
 const AT = args.includes('--at') ? args[args.indexOf('--at') + 1].split(';').map(q => q.split(',').map(Number)) : [];
 const near = AT.map(ll => { const t = tm2(ll[0], ll[1]); let bi = 0, bd3 = 1e9; pts.forEach((p, i) => { const dd = Math.hypot(p[0] - t[0], p[1] - t[1]); if (dd < bd3) { bd3 = dd; bi = i; } }); return { at:ll, m:bi, off:Math.round(bd3), h:+hs[bi].toFixed(0), demHere:+H(t[0], t[1]).toFixed(0) }; });
 const toLL = n => { const k = n.k.split(','); return [+k[0], +k[1]]; };
-console.log(JSON.stringify({ id:ID, startLL:toLL(S), endLL:toLL(E), near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
+const estGap = CFG.auto ? (t => Math.round(Math.hypot(S.x - t[0], S.y - t[1])))(tm2(CFG.auto.est[0], CFG.auto.est[1])) : 0;
+console.log(JSON.stringify({ id:ID, startLL:toLL(S), endLL:toLL(E), gap:{ start:Math.round(sGap), end:Math.round(eGap), est:estGap }, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
