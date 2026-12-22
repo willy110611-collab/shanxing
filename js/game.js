@@ -55,6 +55,8 @@
       if (SV.cur && !SX.M[SV.cur]) SV.cur = null;
       // 山的全程改短過（玉山、雪山 11000 → 10900 公尺）：還沒登頂的進度停在山頂前一公尺，不能等於全程（出發時會被當成走完、從頭開始）
       for (const id in SV.prog) { const p = SV.prog[id], m = SX.M[id]; if (m && p && !p.fin && p.dist >= m.dist) p.dist = m.dist - 1; }
+      // 換成真實路線長度（2026-12-22）：舊長度的位置照「走了幾成」換一次（SX.lenMigrate 有記號，不會重複換）
+      if (SX.lenMigrate(SV)) imgDirty = true;
       // 已經拿掉的舊收集冊（存檔欄位 lots）丟掉；以前象山要另外按一次才蓋得到章，登頂過但沒蓋的補蓋（日期用今天）
       delete SV.lots;
       for (const id in SV.done) if (SX.M[id] && SV.done[id] > 0 && !SV.stamps[id]) SV.stamps[id] = today();
@@ -110,7 +112,7 @@
     for (let i = 0; i < 8; i++) {
       try {
         if (imgDirty) { localStorage.setItem(KEY_IMG, JSON.stringify({ photos:SV.photos, userPhotos:SV.userPhotos })); imgDirty = false; }
-        localStorage.setItem(KEY, JSON.stringify(SV, skipImg)); return;
+        SX.lenStampAll(SV); localStorage.setItem(KEY, JSON.stringify(SV, skipImg)); return;
       }
       catch(e){ if (SV.photos.length > 2) { SV.photos.splice(0, 3); imgDirty = true; } else break; }   // 空間不夠：先丟最舊的拍立得
     }
@@ -203,7 +205,7 @@
     L.forEach(p => { SV.pioneer[pioKey(p)] = p.at; }); save();
     const f = L[0];
     modal(`<h3>開拓者</h3><div class="pioC"><div class="pioS">${escH(mtName(f.mountain))}</div>
-      <p>${L.map(p => `你是第一個在${escH(mtName(p.mountain))} ${kmOf(p.slot * w + w / 2)} 補上<b>${p.season}天</b>照片的山友。`).join('<br>')}集印帳裡${[...new Set(L.map(p => mtName(p.mountain)))].map(escH).join('、')}的章多了一圈金色章框，拿到就不會不見。</p></div>
+      <p>${L.map(p => `你是第一個在${escH(mtName(p.mountain))} ${kmOf(SX.fromServerM(SX.M[p.mountain], p.slot * w + w / 2))} 補上<b>${p.season}天</b>照片的山友。`).join('<br>')}集印帳裡${[...new Set(L.map(p => mtName(p.mountain)))].map(escH).join('、')}的章多了一圈金色章框，拿到就不會不見。</p></div>
       <div class="mBtns"><button class="cbtn go" id="pioOk">太好了</button></div>`);
     $('#pioOk').onclick = () => { A.pop(); closeModal(); photoCheck(); };
   }
@@ -652,7 +654,7 @@
   let bigT = 0;   // 離上一件大事還不到 PACE.big 秒：還剩幾秒
   const bigNow = () => { bigT = PACE.big; SC.calm(true); };
   // 再走幾秒會碰到下一件照距離算的大事（小目標、500 公尺拍立得、山頂）
-  const bigIn = () => { const v = etaV > 0 ? etaV : baseSpeed(M) * devX(), nx = Math.min(st.seg ? st.seg.m : Infinity, (Math.floor(st.dist / 500) + 1) * 500, M.dist); return v > 0 ? (nx - st.dist) / v : Infinity; };
+  const bigIn = () => { const nx = Math.min(st.seg ? st.seg.m : Infinity, (Math.floor(st.dist / 500) + 1) * 500, M.dist); return SX.walkSec(M, st.dist, nx) / devX() / (etaV > 0 ? etaK() : 1); };
   let lineT = 8, coldT = 0, lastEnc = null, switchTo = null;   // switchTo：「下山，改爬」{ from 正在爬的, to 要改爬的 }
   // quotaOk：入園名額已經登記好了（quotaGate 登記完再叫回來）
   function startClimb(id, force, quotaOk, artOk){
@@ -743,7 +745,7 @@
     if (!p.rest && p.fire) p.fire = false;   // 小營火只到這次休息結束
     if (p.rest) { p.stam = Math.min(100, p.stam + REST * dt * (gfx ? 1 + gfx.restUp : 1) * (p.fire ? SX.TWIG.fireRest : 1)); p.temp = Math.min(100, p.temp + 4 * dt); if (offline && p.stam >= 100 && p.temp >= 95) p.rest = false; return 0; }
     const dev = devX();
-    if (gw) SX.gearWx = gw; let v = baseSpeed(m) * dev; if (gw) SX.gearWx = wx; if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (pace != null) v *= pace;
+    if (gw) SX.gearWx = gw; let v = SX.speedAt(m, p.dist) * dev; if (gw) SX.gearWx = wx;   // SX.speedAt：步速 × 這段路的坡度倍率（陡上、陡下慢，緩下坡快；整條走完的時間不變） if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (pace != null) v *= pace;
     const lim = offline ? Math.max(p.dist, m.dist - 2) : m.dist;
     let d = Math.max(0, Math.min(lim - p.dist, v * dt)), stop = false;
     if (gw && p.campAt != null) d = Math.min(d, Math.max(0, p.campAt - p.dist));   // 頭燈沒電：只走到紮營的地方
@@ -837,7 +839,7 @@
       }
     }
     a.marks.filter(k => !a.shot.includes(k)).slice(-AWAY_SHOTS).forEach(k => { const n = SV.photos.length; takePhoto(k, true); a.shot.push(k); if (SV.photos.length > n) a.pics = (a.pics || 0) + 1; });
-    if (!st.team) SC.props(a.from, a.to).forEach(o => { const k = Math.round(o.m); if (o.type === 'treasure' && !st.got['t' + k] && !a.parcel.includes(k) && a.parcel.length < AWAY_PARCEL) a.parcel.push(k); });   // 好友跟隨：路上的寶物歸全隊，登頂時一起分（teamShare）
+    if (!st.team) SC.props(a.from, a.to).forEach(o => { const k = Math.round(o.m); if (o.type === 'treasure' && !gotT(k) && !a.parcel.includes(k) && a.parcel.length < AWAY_PARCEL) a.parcel.push(k); });   // 好友跟隨：路上的寶物歸全隊，登頂時一起分（teamShare）
     save();
   }
   const awIco = (id, cls) => `<span class="awI${cls ? ' ' + cls : ''}">${SX.art.img(id, `<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6" fill="#f2c35a" stroke="${INK}" stroke-width="1.8"/></svg>`)}</span>`;
@@ -874,7 +876,7 @@
     const a = st.away; if (!a) return;
     composeAway(a);
     awayShown = { v:a.v, to:a.to, t1:a.t1, sec:a.sec, naps:a.naps, rests:a.rests, segN:(a.segs || []).length, itemN:(a.segItems || []).length }; A.paper();
-    const left = a.parcel.filter(k => !st.got['t' + k]), h = Math.floor(a.sec / 3600), mi = Math.round(a.sec % 3600 / 60);
+    const left = a.parcel.filter(k => !gotT(k)), h = Math.floor(a.sec / 3600), mi = Math.round(a.sec % 3600 / 60);
     const pics = a.pics ? SV.photos.filter(p => p.id === M.id && a.shot.includes(p.m)).slice(-3) : [];
     modal(`<h3>你不在的時候</h3><div class="awayD">
       <p class="awayT">${M.name}・離開了 ${h ? `${h} 小時${mi ? ` ${mi} 分` : ''}` : `${mi} 分鐘`}</p>
@@ -897,7 +899,7 @@
   function endAway(){
     const a = st.away, s = awayShown; awayShown = null;
     if (a && s && a.v !== s.v) {   // 看日記時又補走了一段：看過的部分拿掉，只留新的那段，等一下再寫一篇
-      Object.assign(a, { from:s.to, t0:s.t1, sec:a.sec - s.sec, naps:a.naps - s.naps, rests:a.rests - s.rests, marks:a.marks.filter(k => k > s.to), shot:[], parcel:a.parcel.filter(k => !st.got['t' + k]), enc:null, pics:0, v:1, segs:(a.segs || []).slice(s.segN), segItems:(a.segItems || []).slice(s.itemN) });
+      Object.assign(a, { from:s.to, t0:s.t1, sec:a.sec - s.sec, naps:a.naps - s.naps, rests:a.rests - s.rests, marks:a.marks.filter(k => k > s.to), shot:[], parcel:a.parcel.filter(k => !gotT(k)), enc:null, pics:0, v:1, segs:(a.segs || []).slice(s.segN), segItems:(a.segItems || []).slice(s.itemN) });
     } else if (a) st.away = null;
     closeModal(); save(); checkQuests();
   }
@@ -921,7 +923,7 @@
   }
   const segMin = () => etaMin(st.seg.m);
   function setSeg(){
-    const v = baseSpeed(M) * devX(), eta = x => (x.m - st.dist) / v, L = segStops(M, st.dist + 2);
+    const v = SX.speedAt(M, st.dist) * devX(), eta = x => SX.walkSec(M, st.dist, x.m) / devX(), L = segStops(M, st.dist + 2);
     let g = L.find(x => eta(x) >= SEG_MIN);
     if (!g || eta(g) > SEG_MAX) {
       const k = Math.round((st.dist + v * SEG_PUT) / 10) * 10;
@@ -1061,7 +1063,7 @@
   function updTag(){
     let n = null;
     if (!paused && !arrived && !st.rest && !st.sleep && st.stopAt == null) n = SC.nearby();
-    if (n && n.type === 'treasure' && st.got['t' + Math.round(n.m)]) n = null;
+    if (n && n.type === 'treasure' && gotT(Math.round(n.m))) n = null;
     if (LAB && n && n.type === 'view' && labView !== n.m) { labView = n.m; labAuto = true; goRest(n); n = null; }
     if (!n) { if (tagO) { tagO = null; tag.style.display = 'none'; } return; }
     if (!tagO || tagO.m !== n.m) { tag.textContent = n.type === 'bench' ? '坐一下' : n.type === 'view' ? '看風景' : n.type === 'twig' ? '撿樹枝' : '有東西！'; tag.style.display = 'block'; }
@@ -1115,9 +1117,9 @@
     const R = SX.social.photoRule;
     if (!R) return null;
     const sea = ts => { const mo = twDate(ts).getUTCMonth() + 1; return Object.keys(R.seasons).find(k => R.seasons[k].includes(mo)); };
-    const now = sea(Date.now()), slot = Math.floor(at / R.slot);
+    const sl = x => Math.floor(SX.toServerM(M, x) / R.slot), now = sea(Date.now()), slot = sl(at);   // 開拓者的格子照伺服器（舊長度的公尺）切
     if (SV.pioneer[pioKey({ mountain:M.id, slot, season:now })]) return null;
-    for (const k in SP.lists) { const L = SP.lists[k]; if (Array.isArray(L) && L.some(p => Math.floor(p.m / R.slot) === slot && sea(p.created) === now)) return null; }
+    for (const k in SP.lists) { const L = SP.lists[k]; if (Array.isArray(L) && L.some(p => sl(p.m) === slot && sea(p.created) === now)) return null; }
     return now;
   }
   // 休息木牌上的現場提醒（鼓勵分享①）：前後 SPOT_R 公尺內還沒有通過的照片，寫「你是第一個可以放的人」；有照片但這一格缺現在這一季，寫缺哪一季
@@ -1307,9 +1309,11 @@
       <div class="mBtns" style="margin-top:12px"><button class="cbtn go" id="trOk">${after && after.label ? after.label : '收進背包'}</button></div>`, true);
     $('#trOk').onclick = () => { A.pop(); closeModal(); checkQuests(); if (after) after(); };
   }
+  // 這個寶物撿過了嗎：撿過的記號，或換真實長度時已經走過的那一段（gotBelow：路上道具照新長度重排，走過的地方不再放第二次）
+  const gotT = k => !!st.got['t' + k] || (st.gotBelow != null && k < st.gotBelow);
   function pickTreasure(o, cx, cy){
     const k = 't' + Math.round(o.m);
-    if (st.got[k]) return toast(st.team ? '這裡的寶物已經收進隊伍的寶物袋了' : '這裡的寶物已經收進背包了');
+    if (gotT(Math.round(o.m))) return toast(st.team ? '這裡的寶物已經收進隊伍的寶物袋了' : '這裡的寶物已經收進背包了');
     st.got[k] = 1;
     const r = cv.getBoundingClientRect(); SC.burst(cx - r.left, cy - r.top, 'star', 8); MO.sparks(cx, cy, 14);
     if (st.team) { A.sparkle(); toast('收進隊伍的寶物袋，登頂後全隊一起分', 2800); return; }   // 好友跟隨：路上的寶物歸全隊，登頂時一起分（teamShare）
@@ -2553,8 +2557,9 @@
   // 長按快走、休息、睡覺時不算進平均；剛出發還沒走滿 20 秒先用基本步速
   const ETA_TAU = 60, ETA_WARM = 20;
   let etaV = 0, etaT = 0;
-  const etaSpeed = () => etaT >= ETA_WARM && etaV > 0 ? etaV : baseSpeed(M) * (st.temp < 25 ? 0.7 : 1) * devX();
-  const etaMin = to => Math.max(1, Math.round((to - st.dist) / etaSpeed() / 60));
+  // 預估幾分鐘到：照坡度倍率一段一段算（SX.walkSec），再除以「實際走得是基本步速的幾成」（etaV：最近約一分鐘實際速度 ÷ 當下那段的步速，取平均；還沒平均就照體溫）
+  const etaK = () => etaT >= ETA_WARM && etaV > 0 ? Math.max(0.2, etaV) : (st.temp < 25 ? 0.7 : 1);
+  const etaMin = to => Math.max(1, Math.round(SX.walkSec(M, st.dist, to) / devX() / etaK() / 60));
   function frame(dt){
     if (screen !== 'climb' || !st || !M) return;
     t += dt;
@@ -2565,7 +2570,7 @@
       const wasSleep = st.sleep, wasRest = st.rest;
       d = simulate(st, M, dt, boost, false, false, SC.pace());
       if (boost) st.fast = true;
-      if (dt > 0 && !boost && !st.rest && !st.sleep) { const k = Math.min(1, dt / ETA_TAU); etaV += (d / dt - etaV) * (etaT ? k : 1); etaT += dt; }
+      if (dt > 0 && !boost && !st.rest && !st.sleep) { const k = Math.min(1, dt / ETA_TAU); etaV += (d / dt / (SX.speedAt(M, st.dist) * devX()) - etaV) * (etaT ? k : 1); etaT += dt; }
       if (!wasSleep && st.sleep) { say(st.temp <= 0 ? '好冷…鑽進睡袋躲一下' : pick(SX.LINES.tired)); A.yawn(); }
       if (wasSleep && !st.sleep) say('睡飽了！繼續走～');
       if (!wasRest && st.rest) { onRest(); if (LAB && labAuto && st.restType === 'view') labSit(); }
@@ -2590,7 +2595,7 @@
     if (lineT <= 0 && moving && !paused && SC.calm() <= 0) { lineT = rndR(PACE.line); SC.calm(true);
       say(pick(wx.time === 'night' ? SX.LINES.night : wx.kind === 'snow' ? SX.LINES.snow : wx.kind === 'rain' ? SX.LINES.rain : wx.kind === 'fog' ? SX.LINES.fog : SX.LINES.walk)); }
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
-    SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久
+    SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久
     if ($('#bubble').classList.contains('on')) placeBubble();
     if (st.away && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
     updTag();
@@ -3285,8 +3290,8 @@
   }
 
   SX.game = { photoPause, gearGift, gearNote: () => SX.gearOn ? SX.gearNote(SX.gearSave()) : null, daily, updateDailyBadge, follow, teamUnlocks, notice,   // follow、teamUnlocks：好友跟隨（隊伍資料拿回來後補算、我能爬哪幾座山）；notice：背景通知排隊
-    getSave:() => JSON.stringify(SV, skipImg), stats:() => SV.stats, summits:() => Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), pet:() => SV.pet || null, summitEta, onTrail,
-    awayPace:m => baseSpeed(m) * devX(),   // 一起爬：遊戲關著時自己走的速度（隊友那邊拿來估離線時走到哪）
+    getSave:() => { SX.lenStampAll(SV); return JSON.stringify(SV, skipImg); }, stats:() => SV.stats, summits:() => Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), pet:() => SV.pet || null, summitEta, onTrail,
+    awayPace:m => SX.toServerM(m, baseSpeed(m) * devX()),   // 一起爬：遊戲關著時自己走的平路步速（線上傳的一律是舊長度的公尺／秒）；隊友那邊用 SX.mateGuess 照坡度估離線時走到哪
     // 好友好感度：好友清單拿回來後，等級到了的稱號（Lv8）收進稱號、一輩子的山友徽章（Lv10）檢查一次；lvs：每位好友的好感等級
     affSync:lvs => {
       const got = SX.AFF_REWARDS.filter(r => r.title && lvs.some(lv => lv >= r.lv) && !SV.titles.includes(r.title)).map(r => r.title);

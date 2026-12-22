@@ -25,8 +25,8 @@ const SX = sandbox.SX;
 const MID = new Set(SX.MOUNTAINS.map(m => m.id));
 const TID = new Set(SX.TREASURES.map(t => t.id));
 const PID = new Set(SX.PETS.map(p => p.id));
-const RAW_MOUNTAIN_DIST = {}; // data.js 開頭 MOUNTAINS 寫的 dist（在被 REC 覆蓋前）
-for (const m of read('js/data.js').matchAll(/\{ id:'(\w+)', name:'[^']+'[^}]*?dist:(\d+)/g)) RAW_MOUNTAIN_DIST[m[1]] = +m[2];
+const RAW_MOUNTAIN_DIST = {}; // data.js 開頭 MOUNTAINS 那一行寫的 dist（真實長度以後只寫在 SX.REC 一處，這裡應該一個都沒有）
+for (const m of read('js/data.js').matchAll(/^  \{ id:'(\w+)',[^\n]*?\bdist:(\d+)/gm)) RAW_MOUNTAIN_DIST[m[1]] = +m[2];
 
 const RULES = [
   ['所有 JS 檔語法正確', () => {
@@ -55,9 +55,67 @@ const RULES = [
     if (c !== v[0]) out.push(`sw.js 是 v${c}，index.html 是 v${v[0]}`);
     return out;
   }],
-  ['每座山的距離只有一個來源', () => Object.entries(RAW_MOUNTAIN_DIST)
-    .filter(([id, d]) => SX.REC[id] && SX.REC[id].dist !== d)
-    .map(([id, d]) => `${SX.M[id].name}：MOUNTAINS 寫 ${d} m，REC 寫 ${SX.REC[id].dist} m（遊戲實際用 REC，前者是死資料）`)],
+  ['每座山的距離只有一個來源（SX.REC，真實路線長度＝地形檔的 len）', () => {
+    const out = Object.entries(RAW_MOUNTAIN_DIST).map(([id, d]) => `${SX.M[id].name}：MOUNTAINS 那一行也寫了 dist:${d}，只能寫在 SX.REC`);
+    for (const m of SX.MOUNTAINS) { if (!(SX.REC[m.id] && SX.REC[m.id].dist)) out.push(`${m.name}：SX.REC 沒有 dist`);
+      const f = 'art/terrain/' + m.id + '.route.json'; if (exists(f)) { const L = JSON.parse(read(f)).len; if (L !== m.dist) out.push(`${m.name}：長度 ${m.dist} ≠ 真實路線 ${L}`); } }
+    return out;
+  }],
+  ['舊長度只給伺服器換算用：SX.LEGACY_DIST 只出現在 SX.toServerM／SX.fromServerM；送到伺服器、房間的位置都經過 sOut（＝SX.toServerM）', () => {
+    const out = [], d = read('js/data.js');
+    const uses = (d.match(/SX\.LEGACY_DIST\[/g) || []).length; if (uses !== 2) out.push(`data.js 讀了 SX.LEGACY_DIST ${uses} 次（只能在 toServerM、fromServerM 各 1 次）`);
+    for (const f of fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js') && f !== 'data.js')) if (/LEGACY_DIST/.test(read('js/' + f))) out.push(`js/${f} 直接讀了 SX.LEGACY_DIST：一律用 SX.toServerM／SX.fromServerM`);
+    if (!/SX\.LEGACY_DIST = \{/.test(d)) out.push('data.js 沒有 SX.LEGACY_DIST');
+    const s = read('js/social.js');
+    // 送出去的 dist／m／pace：api(... json:{...dist...})、room.send({...dist...})、/photos?…&m=
+    const bad = [];
+    for (const line of s.split(/\r?\n/)) {
+      if (/(api\(|\.send\(|return \{ trip)/.test(line) && /\bdist: /.test(line) && !/sOut\(/.test(line) && !/FAKE|fake/.test(line)) bad.push(line.trim().slice(0, 90));
+      if (/&m=\$\{(?!Math\.round\(sOut\()/.test(line)) bad.push(line.trim().slice(0, 90));
+      if (/body\.dist = (?!tr \? Math\.round\(sOut\()/.test(line)) bad.push(line.trim().slice(0, 90));
+    }
+    bad.forEach(x => out.push('social.js 送出的位置沒經過 sOut：' + x));
+    if (!/pace: SX\.game\.awayPace\(/.test(s) || !/awayPace:m => SX\.toServerM\(/.test(read('js/game.js'))) out.push('隊伍房間送的平路步速要經過 SX.toServerM（game.js awayPace）');
+    return out;
+  }],
+  ['舊存檔換真實長度只換一次（重開遊戲、雲端兩支手機來回、舊版手機又存一次）', () => {
+    const out = [], m = SX.M.xiangshan, z = SX.M.zhuoshe, L0 = SX.toServerM(m, m.dist), Z0 = SX.toServerM(z, z.dist);
+    const near = (a, b, t, msg) => { if (!(Math.abs(a - b) <= (t || 0.01))) out.push(msg + `：得到 ${a}，應該是 ${b}`); };
+    const rt = o => JSON.parse(JSON.stringify(o));
+    // 1. 舊版存檔（象山舊長度 L0，走了 2/3）→ 換成 2/3 × 新長度
+    let S = { prog:{ xiangshan:{ dist:L0 * 2 / 3, stopAt:L0 / 2, ms:500, fin:false, got:{} } }, photos:[{ id:'xiangshan', m:Math.round(L0 / 3) }], userPhotos:[{ mountainId:'xiangshan', m:Math.round(L0 / 3) }], cairns:{ xiangshan:[{ m:Math.round(L0 / 3), side:1 }] } };
+    SX.lenMigrate(S); const d1 = S.prog.xiangshan.dist;
+    near(d1, m.dist * 2 / 3, 0.01, '舊存檔照比例換');
+    near(S.prog.xiangshan.stopAt, m.dist / 2, 0.01, '停下來的地方照比例換');
+    near(S.photos[0].m, Math.round(m.dist / 3), 1, '拍立得位置照比例換');
+    near(S.cairns.xiangshan[0].m, Math.round(m.dist / 3), 1, '疊石位置照比例換');
+    if (!(S.prog.xiangshan.gotBelow >= d1)) out.push('換算前走過的那段寶物要算撿過');
+    // 2. 重開遊戲：再讀一次不換
+    SX.lenStampAll(S); S = rt(S); SX.lenMigrate(S); near(S.prog.xiangshan.dist, d1, 1e-6, '重開遊戲又換了一次'); near(S.photos[0].m, Math.round(m.dist / 3), 0, '照片又換了一次');
+    // 3. 雲端：新版手機 A 存 → 新版手機 B 讀、走 50、存 → A 讀
+    let B = rt(S); SX.lenMigrate(B); B.prog.xiangshan.dist += 50; SX.lenStampAll(B); let A = rt(B); SX.lenMigrate(A); near(A.prog.xiangshan.dist, d1 + 50, 1e-6, '兩支新版手機來回又換了一次');
+    // 4. 舊版手機讀了新版存檔、接著走 60 舊公尺、存（不會更新記號），新版再讀：只換舊版走的那 60，不倒退；再讀一次不再換
+    const d2 = A.prog.xiangshan.dist, O = rt(A); O.prog.xiangshan.dist += 60; O.photos.push({ id:'xiangshan', m:300 });
+    const N = rt(O); SX.lenMigrate(N); near(N.prog.xiangshan.dist, d2 + SX.fromServerM(m, 60), 0.01, '舊版手機走過的那段照比例換、前面的不再換');
+    near(N.photos[1].m, Math.round(SX.fromServerM(m, 300)), 1, '舊版手機新拍的照片要換'); near(N.photos[0].m, Math.round(m.dist / 3), 0, '已經換過的照片不能再換');
+    SX.lenStampAll(N); const N2 = rt(N); SX.lenMigrate(N2); near(N2.prog.xiangshan.dist, N.prog.xiangshan.dist, 1e-6, '換過以後再讀又換了');
+    // 5. 不會突然登頂、登頂過的還在山頂；變長的山（卓社）不會倒退
+    const T = { prog:{ xiangshan:{ dist:L0 - 1, fin:false }, zhuoshe:{ dist:Z0 - 1, fin:false } } }; SX.lenMigrate(T);
+    if (!(T.prog.xiangshan.dist < m.dist)) out.push('還沒登頂的進度換完變成登頂');
+    if (!(T.prog.zhuoshe.dist > Z0 - 1)) out.push('變長的山換完應該往後（同一個比例），不能停在舊公尺');
+    const F = { prog:{ xiangshan:{ dist:L0, fin:true } } }; SX.lenMigrate(F); near(F.prog.xiangshan.dist, m.dist, 0, '登頂過的要在山頂');
+    // 6. 換算一對函式來回一樣
+    near(SX.fromServerM(z, SX.toServerM(z, 1234.5)), 1234.5, 1e-6, 'toServerM／fromServerM 來回不一樣');
+    return out;
+  }],
+  ['坡度速度：SX.SLOPE 每座山 40 段、倍率在 0.6～1.25 正規化後的範圍內、走完全程的時間＝recMin', () => {
+    const out = [];
+    for (const m of SX.MOUNTAINS) { const t = SX.SLOPE[m.id]; if (!t || t.length !== 40) { out.push(m.name + '：沒有 40 段的坡度表'); continue; }
+      const sec = SX.walkSec(m, 0, m.dist, m.dist / (m.recMin * 60)); if (Math.abs(sec / 60 - m.recMin) > m.recMin * 0.01) out.push(`${m.name}：照坡度走完要 ${(sec / 60).toFixed(1)} 分，應該是 recMin ${m.recMin}`);
+      if (Math.max(...t) / Math.min(...t) > 1.25 / 0.6 + 0.01) out.push(m.name + '：最快和最慢差太多'); 
+      const x = SX.walkFor(m, 0, sec / 2, m.dist / (m.recMin * 60)); if (Math.abs(SX.walkSec(m, 0, x, m.dist / (m.recMin * 60)) - sec / 2) > 1) out.push(m.name + '：walkFor 和 walkSec 對不上'); }
+    return out;
+  }],
   ['地標從 0 開始、遞增、終點等於全程距離', () => {
     const out = [];
     for (const m of SX.MOUNTAINS) {
@@ -804,7 +862,7 @@ const RULES = [
     if (/const baseSpeed\s*=\s*SX\.rawSpeed|baseSpeed\s*=\s*m\s*=>/.test(g)) out.push('game.js 的 baseSpeed 必須是 SX.baseSpeed（含體能），不能改用 SX.rawSpeed 或自己算');
     if (/rawSpeed|recMin\s*\*\s*60/.test(g)) out.push('game.js 直接用了山友步調（rawSpeed 或 recMin × 60）算速度，會漏掉體能：改用 baseSpeed(m)');
     const sim = (g.match(/function simulate\([^\n]*\n[\s\S]*?\n  }\r?\n/) || [''])[0];
-    if (!/baseSpeed\(m\)/.test(sim)) out.push('game.js 的 simulate（離線補走和畫面共用）沒有用 baseSpeed(m) 算速度：離線補走要和畫面用同一個含體能的速度');
+    if (!/SX\.speedAt\(m, p\.dist\)/.test(sim) || !/SX\.speedAt = \(m, x\) => SX\.baseSpeed\(m\) \* SX\.slopeK\(m, x\)/.test(d)) out.push('game.js 的 simulate（離線補走和畫面共用）沒有用 baseSpeed(m) 算速度：離線補走要和畫面用同一個含體能的速度');
     if (!/if \(!dry && !offline\) fitWalk\(/.test(sim)) out.push('game.js 的 simulate：只有親自看著走（不是離線補走、不是試算）才能呼叫 fitWalk 恢復狀態，不然關著遊戲也能回復體能');
     const fw = (g.match(/function fitWalk\([\s\S]*?\n  }\r?\n/) || [''])[0];
     if (/fitWalk\(|SX\.fitRecover\(/.test(g.replace(fw, '').replace(sim, ''))) out.push('game.js 只有 simulate 能呼叫 fitWalk、只有 fitWalk 能呼叫 SX.fitRecover：狀態恢復只能來自親自走路（離線補走 catchUp 不算）');

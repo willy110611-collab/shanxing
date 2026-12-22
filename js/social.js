@@ -25,6 +25,9 @@
   const G = () => window.SXG || {};
   const mName = id => (SX.M[id] && SX.M[id].name) || id || '';
   const km = m => (Math.max(0, m || 0) / 1000).toFixed(2) + ' km';
+  // 伺服器、隊伍房間、同山房間的位置都是舊長度的公尺：送出前 sOut、收到時 sIn（都只叫 SX.toServerM／SX.fromServerM），這個檔案其他地方直接用遊戲的公尺
+  const sOut = (id, x) => SX.toServerM(SX.M[id], x), sIn = (id, x) => SX.fromServerM(SX.M[id], x);
+  const stIn = s => s && SX.M[s.mountain] ? Object.assign({}, s, { dist: sIn(s.mountain, +s.dist || 0), pace: s.pace != null ? sIn(s.mountain, +s.pace) : s.pace }) : s;   // 隊友傳來的狀態（位置、平路步速）
 
   // 開發測試用：網址加 ?fakenet=1（或 localStorage 的 sx_fakenet 設成 '1'）就完全不連伺服器，
   // 用一個假帳號和假的好友、邀請、照片（晚 0.8 秒才回來，看得到骨架畫面和下拉更新；加 &fakems=8000 等更久）。玩家看不到入口；進入方式寫在管理手冊
@@ -475,7 +478,7 @@
     const S = G().SV, q = party && S && S.prog[party.mountain];
     if (!q || q.team !== party.key || q.fin || !SX.game) return null;
     const e = SX.game.summitEta();
-    return { trip: party.trip, dist: Math.round(q.dist), eta: (e && e.mountain === party.mountain ? e.at : Date.now()) + skew };
+    return { trip: party.trip, dist: Math.round(sOut(party.mountain, q.dist)), eta: (e && e.mountain === party.mountain ? e.at : Date.now()) + skew };
   }
   // 拿隊伍：還在走這一趟就順便回報進度（POST /team/sync），不然只拿（GET /team）。大廳每 LOBBY_REFRESH_MS、其他畫面每 45 秒一次，不會每格送
   let teamP = null, gearSent = null;   // gearSent：上次送給伺服器的裝備狀況
@@ -521,11 +524,12 @@
     team.members.forEach(x => {
       const r = x.run, s = mates[x.id]; if (!r || x.id === acct.id || (s && !s.seed)) return;
       const sec = (r.eta - r.at) / 1000;
-      mates[x.id] = { seed: true, off: true, mountain: party.mountain, dist: r.summited ? M.dist : r.dist, rest: false, t: r.at, pace: !r.summited && sec > 0 ? Math.max(0, M.dist - r.dist) / sec : 0 };
+      const d0 = r.summited ? M.dist : Math.min(M.dist, sIn(M.id, r.dist));
+      mates[x.id] = { seed: true, off: true, mountain: party.mountain, dist: d0, rest: false, t: r.at, pace: !r.summited && sec > 0 ? SX.walkSec(M, d0, M.dist, 1) / sec : 0 };   // pace：平路步速，照坡度走到山頂剛好是預估登頂時間
     });
   }
   // 隊員現在大概走到哪（沒在線上的用最後回報的距離和預估登頂時間，照時間比例往前推）
-  function teamEst(r, M){ const T = Date.now() + skew; return !r.eta || r.eta <= r.at ? r.dist : r.dist + (M.dist - r.dist) * Math.min(1, Math.max(0, (T - r.at) / (r.eta - r.at))); }
+  function teamEst(r, M){ const T = Date.now() + skew, d0 = Math.min(M.dist, sIn(M.id, r.dist)); return !r.eta || r.eta <= r.at ? d0 : SX.walkFor(M, d0, SX.walkSec(M, d0, M.dist, 1) * Math.min(1, Math.max(0, (T - r.at) / (r.eta - r.at))), 1); }   // 照時間比例往前推，坡度跟自己走的同一套
   // ── 在不在線、人在哪座山走到哪：只在下面這兩個地方算。上方「和 某某 一起爬」那一條、我的隊伍、好友清單、好友資訊卡都問這裡，不各算各的 ──
   // 在線＝正和我在同一個登山畫面（隊伍房間連著），或是好友而且 ONLINE_AGO 內有動靜（不是我好友的隊員伺服器不給「多久以前在線」，只看前者）
   const mateLive = id => { const s = mates[id]; return !!s && !s.off; };
@@ -539,7 +543,7 @@
       return { id: M.id, dist: p != null ? p : teamEst(r, M) };
     }
     const f = friends.find(y => y.id === id);
-    return f && f.mountain && SX.M[f.mountain] ? { id: f.mountain, dist: f.dist } : null;
+    return f && f.mountain && SX.M[f.mountain] ? { id: f.mountain, dist: sIn(f.mountain, f.dist) } : null;
   }
   function memberLine(x){
     const tr = tripNow(team), M = tr && SX.M[tr.mountain], r = x.run, me = x.id === acct.id, f = friends.find(y => y.id === x.id), on = me || isOn(x.id);
@@ -648,7 +652,7 @@
   // 登頂了（自己看著登頂，或關著遊戲時隊長帶著走完、在背景算的那一趟）：告訴伺服器；背景算的那一趟順便回報一起登頂、一起走的好感
   function teamTop(info, bg){
     if (!acct || FAKE || !info) return;
-    if (team && team.id === info.team) api('/team/sync', { json: { trip: info.trip, top: true, dist: (SX.M[info.mountain] || {}).dist || 0 } }).then(teamApply).catch(() => {});
+    if (team && team.id === info.team) api('/team/sync', { json: { trip: info.trip, top: true, dist: SX.M[info.mountain] ? sOut(info.mountain, SX.M[info.mountain].dist) : 0 } }).then(teamApply).catch(() => {});
     if (bg) affFlush(true, false, { key: info.key, mountain: info.mountain, mates: info.members.filter(id => id !== acct.id).map(id => ({ id })) });
   }
   // 山的卡片按「邀請山友」：打開山友大廳的好友分頁
@@ -825,7 +829,7 @@
       .map(x => ({ id: x.id, dist: x.dist, name: x.name, rest: x.rest, ghost: true, pet: x.pet }));
   }
   function mtClose(){ if (mRoom) { mRoom.close(); mRoom = null; } mRoomMt = null; strangers = {}; mNear = 0; }
-  function mtSend(M, st){ mStateT = Date.now(); if (mRoom) mRoom.send({ type: 'state', dist: Math.round(st.dist * 10) / 10, rest: !!(st.rest || st.sleep) }); }
+  function mtSend(M, st){ mStateT = Date.now(); if (mRoom) mRoom.send({ type: 'state', dist: Math.round(sOut(M.id, st.dist) * 10) / 10, rest: !!(st.rest || st.sleep) }); }
   function mtTick(M, st, climbing){
     if (!climbing || !acct || FAKE || document.hidden) { if (mRoom) { mtClose(); drawMates(); } return; }
     if (mRoom && mRoomMt !== M.id) mtClose();
@@ -834,9 +838,9 @@
       mRoom = room('mt:' + M.id, d => {
         const st2 = G().st, M2 = G().M;
         if (d.type === 'open' && st2 && M2) mtSend(M2, st2);   // 連上（含重連）馬上送一次位置，伺服器回附近的人
-        else if (d.type === 'hello') mNear = d.near || 0;
-        else if (d.type === 'near') { strangers = {}; (d.people || []).forEach(x => { strangers[x.who.id] = { name: x.who.name, pet: x.who.pet, dist: x.state.dist, rest: x.state.rest, at: Date.now() }; }); drawMates(); }
-        else if (d.type === 'state') { strangers[d.who.id] = { name: d.who.name, pet: d.who.pet, dist: d.state.dist, rest: d.state.rest, at: Date.now() }; }
+        else if (d.type === 'hello') { mNear = d.near || 0; if (mRoomMt) mNear = sIn(mRoomMt, mNear); }   // 伺服器的範圍是舊長度的公尺
+        else if (d.type === 'near') { strangers = {}; (d.people || []).forEach(x => { strangers[x.who.id] = { name: x.who.name, pet: x.who.pet, dist: mRoomMt ? sIn(mRoomMt, x.state.dist) : x.state.dist, rest: x.state.rest, at: Date.now() }; }); drawMates(); }
+        else if (d.type === 'state') { strangers[d.who.id] = { name: d.who.name, pet: d.who.pet, dist: mRoomMt ? sIn(mRoomMt, d.state.dist) : d.state.dist, rest: d.state.rest, at: Date.now() }; }
         else if (d.type === 'leave') { delete strangers[d.who.id]; drawMates(); }
         else if (d.type === 'emote') {
           const e = SX.plaza.EMO.find(x => x.k === d.k); if (!e) return;
@@ -963,16 +967,16 @@
           if (d.now) skew = d.now - Date.now();
           sayMax = d.sayMax || sayMax;
           // 存起來的離線隊友最後進度（比伺服器那一趟的進度舊、或是別座山的就不用）
-          (d.away || []).forEach(x => { const c = mates[x.id]; if (x.id !== acct.id && x.state && (!c || !c.seed || (x.state.mountain === party.mountain && x.state.t >= c.t))) mates[x.id] = Object.assign({}, x.state, { off: true }); });
-          (d.people || []).forEach(x => { if (x.id !== acct.id && x.state) mates[x.id] = x.state; });
+          (d.away || []).forEach(x => { const c = mates[x.id]; if (x.id !== acct.id && x.state && (!c || !c.seed || (x.state.mountain === party.mountain && x.state.t >= c.t))) mates[x.id] = Object.assign(stIn(x.state), { off: true }); });
+          (d.people || []).forEach(x => { if (x.id !== acct.id && x.state) mates[x.id] = stIn(x.state); });
         }
-        else if (d.type === 'state' && d.who.id !== acct.id) mates[d.who.id] = d.state;
+        else if (d.type === 'state' && d.who.id !== acct.id) mates[d.who.id] = stIn(d.state);
         else if (d.type === 'cheer' && d.who.id !== acct.id) { toast(`${d.who.name} 幫你加油！體力 +5`, 2600); if (st) st.stam = Math.min(100, st.stam + 5); if (A().chime) A().chime(); }
-        else if (d.type === 'leave' && d.who.id !== acct.id && d.off && d.state) { if (d.now) skew = d.now - Date.now(); mates[d.who.id] = Object.assign({}, d.state, { off: true }); }   // 隊友關掉遊戲：留著最後的進度，之後照估計走
+        else if (d.type === 'leave' && d.who.id !== acct.id && d.off && d.state) { if (d.now) skew = d.now - Date.now(); mates[d.who.id] = Object.assign(stIn(d.state), { off: true }); }   // 隊友關掉遊戲：留著最後的進度，之後照估計走
         else if (d.type === 'leave' && d.who.id !== acct.id && mates[d.who.id] && !d.off && !d.stay) mates[d.who.id] = Object.assign({}, mates[d.who.id], { rest: true });   // 舊版伺服器：只知道他走了
         partyBox();
       });
-      if (Date.now() - stateT >= PARTY_STATE_MS) { stateT = Date.now(); pRoom.send({ type: 'state', mountain: M.id, dist: st.dist, stam: st.stam, rest: !!(st.rest || st.sleep), pace: SX.game.awayPace(M) }); }
+      if (Date.now() - stateT >= PARTY_STATE_MS) { stateT = Date.now(); pRoom.send({ type: 'state', mountain: M.id, dist: sOut(M.id, st.dist), stam: st.stam, rest: !!(st.rest || st.sleep), pace: SX.game.awayPace(M) }); }
       affWalk(M, st);
     } else if (pRoom && !climbing) { affFlush(false); pRoom.close(); pRoom = null; mates = {}; affLastD = null; tLog = []; tOpen = false; tUnread = 0; }
     mtTick(M, st, climbing);   // 同山遇見山友
@@ -1160,7 +1164,7 @@
     const ul = SX.game.teamUnlocks ? JSON.stringify(SX.game.teamUnlocks()) : ulSent; if (ul !== ulSent) body.unlocks = JSON.parse(ul);   // 我能爬哪幾座山（好友跟隨選山用）：有變才送
     // 現在在哪座山：看著登山畫面就是那座；在地圖、大廳時是還在路上的那座（沒有就清掉，好友那邊不會一直看到上一座山）
     const tr = climbing ? M.id : SX.game.onTrail ? SX.game.onTrail() : undefined;
-    if (tr !== undefined) { body.mountain = tr; body.dist = tr ? Math.round(climbing ? st.dist : G().SV.prog[tr].dist) : 0; }
+    if (tr !== undefined) { body.mountain = tr; body.dist = tr ? Math.round(sOut(tr, climbing ? st.dist : G().SV.prog[tr].dist)) : 0; }
     return api('/me', { json: body }).then(d => { myWeek = d.week || 0; if (body.unlocks) ulSent = ul; }).catch(() => {});
   }
   setInterval(report, REPORT_MS);
@@ -1190,7 +1194,7 @@
     canvas.toBlob(async blob => {
       if (!blob) return;
       try {
-        const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${rec.m}&alt=${rec.alt}${rec.cap ? `&caption=${encodeURIComponent(rec.cap)}` : ''}${rec.shot ? `&shot=${rec.shot}` : ''}`;
+        const q = `?mountain=${encodeURIComponent(rec.mountainId)}&m=${Math.round(sOut(rec.mountainId, rec.m))}&alt=${rec.alt}${rec.cap ? `&caption=${encodeURIComponent(rec.cap)}` : ''}${rec.shot ? `&shot=${rec.shot}` : ''}`;
         await api('/photos' + q, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
         toast('照片送出了，審核通過後，走到這一段的山友就看得到', 3600);
       } catch(e){ if (e.data && e.data.pause) { pause = e.data.pause; if (SX.game && SX.game.photoPause) return SX.game.photoPause(); } toast('分享沒成功：' + e.message, 3600); }
@@ -1204,8 +1208,7 @@
     box.dataset.mt = mountainId; box.dataset.mark = mark;
     box.innerHTML = MO.skeletonGrid(2);
     try {
-      const d = await api(`/photos?mountain=${encodeURIComponent(mountainId)}&band=${Math.max(0, mark / 500 - 1)}`);
-      const L = (d.photos || []).filter(p => p.status === 'ok' && p.owner !== acct.id);
+      const L = (await bandPhotos(mountainId, Math.max(0, Math.ceil(mark / 500) - 1))).filter(p => p.status === 'ok' && p.owner !== acct.id);
       if (!box.isConnected) return;
       const mt = SX.M[mountainId], where = mt && mark >= mt.dist ? '山頂' : `${mark - 500}–${mark} m`;
       box.innerHTML = L.length ? `<h3>其他山友在這一段拍的</h3><div class="grid">${L.map(p => `<div class="pol${likedOf('s:' + p.id)}" data-pv-t="${esc(`${mName(mountainId)}・${where}`)}" data-pv-s="${esc(`${p.by || '山友'}・海拔 ${p.alt} m${p.shot ? `・${shotTxt(p.shot)}` : ''}`)}" data-like="s:${esc(p.id)}"><img src="${photoUrl(p.id)}" loading="lazy"><p>${esc(p.by || '山友')}・${p.alt} m <button class="repBtn" data-rep="${p.id}">檢舉</button></p></div>`).join('')}</div>` : '';
@@ -1216,15 +1219,24 @@
   // ───────── 走到那裡看照片：登山時跟伺服器拿這座山審核通過的照片（伺服器本來就有的兩種清單）─────────
   // spotBands：這座山哪幾個 500 公尺區段有照片（區段＝離登山口公尺數 ÷ 500 取整數）；spotList：某一段的照片（不含自己的），拿過的記 10 分鐘
   const SPOT_KEEP = 10 * 60e3, spotMemo = {};
+  // 伺服器的區段是舊長度的 500 公尺（band＝舊公尺 ÷ 500）；這裡回的區段一律是遊戲（真實長度）的 500 公尺：伺服器那一段蓋到的遊戲區段都算有
+  const SEG = 500;
+  const bandsIn = (id, b) => { const a = Math.floor(sIn(id, b * SEG) / SEG), z = Math.floor(Math.max(0, sIn(id, (b + 1) * SEG) - 0.01) / SEG), o = []; for (let k = a; k <= z; k++) o.push(k); return o; };
+  const bandsOut = (id, b) => { const a = Math.floor(sOut(id, b * SEG) / SEG), z = Math.floor(Math.max(0, sOut(id, (b + 1) * SEG) - 0.01) / SEG), o = []; for (let k = a; k <= z; k++) o.push(k); return o; };
   function spotBands(mountainId){
     if (!acct) return Promise.resolve(null);
-    return api(`/photos?mountain=${encodeURIComponent(mountainId)}`).then(d => new Set((d.photos || []).filter(r => r.n > 0).map(r => +r.band))).catch(() => null);
+    return api(`/photos?mountain=${encodeURIComponent(mountainId)}`).then(d => new Set([].concat(...(d.photos || []).filter(r => r.n > 0).map(r => bandsIn(mountainId, +r.band))))).catch(() => null);
+  }
+  // 某一段（遊戲的區段）的照片：跟伺服器拿蓋到這一段的舊區段，照片位置換成遊戲公尺，只留這一段裡的
+  function bandPhotos(mountainId, band){
+    return Promise.all(bandsOut(mountainId, band).map(b => api(`/photos?mountain=${encodeURIComponent(mountainId)}&band=${b}`).then(d => d.photos || [])))
+      .then(Ls => [].concat(...Ls).map(p => Object.assign({}, p, { m: sIn(mountainId, +p.m || 0) })).filter(p => Math.floor(p.m / SEG) === band));
   }
   function spotList(mountainId, band){
     const k = mountainId + ':' + band, o = spotMemo[k];
     if (o && Date.now() - o.at < SPOT_KEEP) return o.p;
-    const pr = api(`/photos?mountain=${encodeURIComponent(mountainId)}&band=${band}`)
-      .then(d => (d.photos || []).filter(p => p.status === 'ok' && acct && p.owner !== acct.id).map(p => Object.assign({}, p, { url: photoUrl(p.id) })))
+    const pr = bandPhotos(mountainId, band)
+      .then(L => L.filter(p => p.status === 'ok' && acct && p.owner !== acct.id).map(p => Object.assign({}, p, { url: photoUrl(p.id) })))
       .catch(() => { delete spotMemo[k]; return []; });
     spotMemo[k] = { at: Date.now(), p: pr };
     return pr;
