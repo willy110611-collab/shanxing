@@ -3711,12 +3711,15 @@ function meshGround(b){
     k:[2 * F / W, 2 * F / H, 1 - 2 * HOR / H], gw:GW, far:DRAW * SEG, fog:[hz[0] / 255, hz[1] / 255, hz[2] / 255, 0.85], fd:[fogD0, fogD], soil:[0.46, 0.36, 0.26], seam:seamOn() });
   // 地平線霧帶：跟舊畫法同一條 horizonBand，天際線（每條格線上地面最上緣）改從網格量。坡頂、高原邊緣跟天空、雲海的交界蓋一段霧，不會切出一條直的硬邊
   const SK = G3SK; SK.fill(Infinity); let yT = Infinity, zT = Infinity;
-  const far = DRAW * SEG, PX = G3PX, PY = G3PY;
+  const far = DRAW * SEG; let PX = G3PX, PY = G3PY, QX = G3QX, QY = G3QY, pr = false;
   for (let r = 0; r < rows; r++) {
-    const o0 = r * nc * G3_VS, Z = V[o0 + 2]; if (Z < HZB.z) continue;   // 跟舊畫法一樣：這麼近的地面不算進霧帶
+    const o0 = r * nc * G3_VS, Z = V[o0 + 2]; if (Z < HZB.z) { pr = false; continue; }   // 跟舊畫法一樣：這麼近的地面不算進霧帶
     const fz = 1 - ease01((Z - 0.7 * far) / (0.3 * far)), k = F / Z;
     for (let c = 0; c < nc; c++) { const o = o0 + c * G3_VS; PX[c] = fz * V[o + 7] > 0.5 ? W / 2 + V[o] * k : NaN; PY[c] = HOR - V[o + 1] * k; }   // 跟著色器同一套淡出（只有最遠那段）：看得到一半以上的點才算天際線
     for (let c = 0; c < nc - 1; c++) { if (PX[c] !== PX[c] || PX[c + 1] !== PX[c + 1]) continue; edgeAt(SK, PX[c], PY[c], PX[c + 1], PY[c + 1], false); if (PY[c] < yT) { yT = PY[c]; zT = Z; } }
+    // 網格每個三角形另外兩條邊（前後兩排同一行、斜的那條）也量：往旁邊升高的草坡，天際線是前後排連起來的那條邊，只量橫的會量低，霧帶就蓋在草地邊的下面
+    if (pr) for (let c = 0; c < nc; c++) { if (QX[c] !== QX[c]) continue; if (PX[c] === PX[c]) edgeAt(SK, QX[c], QY[c], PX[c], PY[c], false); if (c < nc - 1 && PX[c + 1] === PX[c + 1]) edgeAt(SK, QX[c], QY[c], PX[c + 1], PY[c + 1], false); }
+    { const tx = PX, ty = PY; PX = QX; PY = QY; QX = tx; QY = ty; pr = true; }
   }
   if (yT < H) horizonBand(yT, HZB.a, SK, zT);
 }
@@ -3724,7 +3727,7 @@ const G3BV = new Float32Array(120000), G3_AO = 1.5;
 // 新銜接（2026-12-22 主人：路和草之間沒有硬直的線，看不出是拼起來的）：先只有象山，其他山等主人看過再決定；畫法在 gl2d.js 著色器的 uSeam。測試網址 ?seam=old 看原本的銜接
 const SEAM_IDS = ['xiangshan'], SEAM_P = !/[?&]seam=old\b/.test(location.search);
 const seamOn = () => SEAM_P && !!M && SEAM_IDS.indexOf(M.id) >= 0;
-const G3SK = new Float32Array(HZK + 1), G3PX = new Float32Array(G3_NC), G3PY = new Float32Array(G3_NC);
+const G3SK = new Float32Array(HZK + 1), G3PX = new Float32Array(G3_NC), G3PY = new Float32Array(G3_NC), G3QX = new Float32Array(G3_NC), G3QY = new Float32Array(G3_NC);
 // 立體欄杆（立體地面的山）：柱子、扶手、中間橫木做成真的圓木（八角柱），貼 Gemini 畫的 rail_post／rail_bar（從正面看就是原圖），跟地面一起比遠近；
 // 柱子位置、間距照 railArt（每兩段一根、欄杆起點終點一定有），RAIL_ART_J 段以內（最後 10 段淡出）；明暗照圓柱每一面朝向右上的光
 const G3_RN = 8, G3_PR = 0.09, G3_BR = 0.045, G3_PU = [0.06, 0.94], G3_BU = [0.04, 0.96];
