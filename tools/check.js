@@ -871,6 +871,8 @@ const RULES = [
     if (/rawSpeed|recMin\s*\*\s*60/.test(g)) out.push('game.js 直接用了山友步調（rawSpeed 或 recMin × 60）算速度，會漏掉體能：改用 baseSpeed(m)');
     const sim = (g.match(/function simulate\([^\n]*\n[\s\S]*?\n  }\r?\n/) || [''])[0];
     if (!/SX\.speedAt\(m, p\.dist\)/.test(sim) || !/SX\.speedAt = \(m, x\) => SX\.baseSpeed\(m\) \* SX\.slopeK\(m, x\)/.test(d)) out.push('game.js 的 simulate（離線補走和畫面共用）沒有用 baseSpeed(m) 算速度：離線補走要和畫面用同一個含體能的速度');
+    // 太冷變慢、長按加速、停下喝水的倍率不能被同一行前面的註解吃掉（2026-12-22 真實長度那次把它們接在註解後面，三個都沒作用）
+    for (const r of ['if (p.temp < 25) v *= 0.7', 'if (boost) v *= BOOST', 'if (pace != null) v *= pace']) { const ln = sim.split('\n').find(l => l.includes(r)); if (!ln || ln.indexOf('//') >= 0 && ln.indexOf('//') < ln.indexOf(r)) out.push(`game.js 的 simulate：「${r}」不見了或在註解裡，這個倍率沒有作用`); }
     if (!/if \(!dry && !offline\) fitWalk\(/.test(sim)) out.push('game.js 的 simulate：只有親自看著走（不是離線補走、不是試算）才能呼叫 fitWalk 恢復狀態，不然關著遊戲也能回復體能');
     const fw = (g.match(/function fitWalk\([\s\S]*?\n  }\r?\n/) || [''])[0];
     if (/fitWalk\(|SX\.fitRecover\(/.test(g.replace(fw, '').replace(sim, ''))) out.push('game.js 只有 simulate 能呼叫 fitWalk、只有 fitWalk 能呼叫 SX.fitRecover：狀態恢復只能來自親自走路（離線補走 catchUp 不算）');

@@ -745,7 +745,7 @@
     if (!p.rest && p.fire) p.fire = false;   // 小營火只到這次休息結束
     if (p.rest) { p.stam = Math.min(100, p.stam + REST * dt * (gfx ? 1 + gfx.restUp : 1) * (p.fire ? SX.TWIG.fireRest : 1)); p.temp = Math.min(100, p.temp + 4 * dt); if (offline && p.stam >= 100 && p.temp >= 95) p.rest = false; return 0; }
     const dev = devX();
-    if (gw) SX.gearWx = gw; let v = SX.speedAt(m, p.dist) * dev; if (gw) SX.gearWx = wx;   // SX.speedAt：步速 × 這段路的坡度倍率（陡上、陡下慢，緩下坡快；整條走完的時間不變） if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (pace != null) v *= pace;
+    if (gw) SX.gearWx = gw; let v = SX.speedAt(m, p.dist) * dev; if (gw) SX.gearWx = wx; if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (pace != null) v *= pace;   // SX.speedAt：步速 × 這段路的坡度倍率（陡上、陡下慢，緩下坡快；整條走完的時間不變）
     const lim = offline ? Math.max(p.dist, m.dist - 2) : m.dist;
     let d = Math.max(0, Math.min(lim - p.dist, v * dt)), stop = false;
     if (gw && p.campAt != null) d = Math.min(d, Math.max(0, p.campAt - p.dist));   // 頭燈沒電：只走到紮營的地方
