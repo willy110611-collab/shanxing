@@ -1249,14 +1249,19 @@ const FT = { clump:75, sup:0.66, mix:240, edge:180, line:0.45 };   // clump：�
 //   奇萊南峰、南華山：只查到遊記，沒有寫出草坡從哪裡開始的可靠資料，照一般規則。
 const FT_GRASS = { hehuan:0, hh_east:0, hh_north:0, hh_west:0, hh_shimen:0, qixing:0 };
 const FT_GP = { patch:90, keep:0.72 };   // 草坡上的零星小片樹：雜訊一塊約 90 公尺，超過 keep 的地方才有樹（約一兩成的路段）
-let ftK = null, ftV = null;
+let ftK = null, ftV = null, ftRdy = null;
+// 第 z 公尺的海拔：全遊戲統一用 SX.altAt（有地形檔的山照真實高度；開新山視窗 claude/terrain-5 加的），還沒有這個函式時照登山口到山頂的直線
+function ftAlt(z, a0, a1){ const f = clamp(z / total, 0, 1); return SX.altAt ? SX.altAt(M, f) : lerp(a0, a1, f); }
+function ftRdyNow(){ return !!(SX.altReady && M && SX.altReady(M)); }
+// 地形檔是晚一點才讀好的：讀好之後（SX.altReady 變了）照真實高度重算一次林相（drawWorld 每格只比一個布林值）
+function ftCheck(){ if (ftK && ftRdy !== ftRdyNow()) ftBuild(); }
 function ftNoise(z, p, k){ const x = z / p, a = Math.floor(x), f = x - a, s = f * f * (3 - 2 * f); return lerp(Hh(a, k), Hh(a + 1, k), s); }
 function ftBuild(){
-  ftK = new Uint8Array(N + 1); ftV = new Uint8Array(N + 1);
+  ftK = new Uint8Array(N + 1); ftV = new Uint8Array(N + 1); ftRdy = ftRdyNow();
   FT_KEYS.forEach(k => { if (k && SPR[k]) SPR[k].ft = 1; });   // 這幾種樹的深淺跟著一叢一叢變（treeVar）
   const a0 = (M && M.startAlt) || 0, a1 = (M && M.alt) || a0, gFrom = M && FT_GRASS[M.id];
   for (let i = 0; i <= N; i++) {
-    const z = i * SEG, alt = lerp(a0, a1, clamp(z / total, 0, 1)) + (ftNoise(z, FT.edge, 9101) - 0.5) * FT.mix;
+    const z = i * SEG, alt0 = ftAlt(z, a0, a1), alt = alt0 + (ftNoise(z, FT.edge, 9101) - 0.5) * FT.mix;
     let b = 0; while (alt > FT_BAND[b][0]) b++;
     const B = FT_BAND[b];
     let sup = B[2].slice();
@@ -1264,7 +1269,7 @@ function ftBuild(){
     sup = sup.filter(k => SPR[k] && SPR[k].length);
     const c = ftNoise(z, FT.clump, 9102), key = !sup.length || c < FT.sup ? B[1] : sup[ftNoise(z, FT.clump * 2.3, 9103) < 0.55 ? 0 : sup.length - 1];
     ftK[i] = B[1] === 'juniper' && c > FT.line ? 0 : Math.max(0, FT_KEYS.indexOf(SPR[key] && SPR[key].length ? key : B[1]));
-    if (gFrom != null && lerp(a0, a1, clamp(z / total, 0, 1)) >= gFrom && ftNoise(z, FT_GP.patch, 9105) < FT_GP.keep) ftK[i] = 0;   // 草坡：大部分路段不長高樹
+    if (gFrom != null && alt0 >= gFrom && ftNoise(z, FT_GP.patch, 9105) < FT_GP.keep) ftK[i] = 0;   // 草坡：大部分路段不長高樹
     ftV[i] = Math.min(2, (ftNoise(z, 40, 9104) * 3) | 0);
   }
 }
@@ -4439,6 +4444,7 @@ function lodSave(j){ LODV[0] = pX[j]; LODV[1] = pY[j]; LODV[2] = pS[j]; LODV[3] 
 function lodRestore(j){ pX[j] = LODV[0]; pY[j] = LODV[1]; pS[j] = LODV[2]; pZ[j] = LODV[3]; pC[j] = LODV[4]; pW[j] = LODV[5]; }
 // 畫第 jHi 段到第 jLo 段（由遠到近）。far：畫進遠景快取（見 FAR），不畫登山客，最近那段的地面往下多畫 FAR_BLEED 像素，跟現場畫的近景接起來不會露縫
 function drawWorld(b, t, jHi, jLo, far){
+  ftCheck();
   const s = curS, isWood = TH.trail === 'wood', nPeb = TH.trail === 'scree' ? 4 : 2, al = TH.alpine, treeBase = TH.bigtree ? 0.55 : 0.42, G3 = g3On();
   const snowTrees = snowAmt > 0.5 && SPR.coniferS;
   const lightA = (isNight || isRain || isFog || isSnow) ? 0 : clamp((sunVis - 0.3) / 0.5, 0, 1) * (1 - qs.light);   // 樹影、光斑：要有太陽才畫
