@@ -64,6 +64,27 @@ for (let i = 1; i < pth.length; i++) { const a = pth[i - 1], b = pth[i], L = Mat
   for (; acc <= L; acc += 1) { const t = acc / L; pts.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, b.st ? 1 : 0]); } acc -= L; }
 // smooth：前後各取幾公尺平均（routes.json 可改，預設 4＝9 公尺）。高山長路線在陡坡山腰上，OSM 線差幾公尺高度就差很多，用 15（31 公尺平均）
 const SM = CFG.smooth || 4;
+// snap：OSM 線的水平位置偏幾公尺（山腰步道鑿在山壁上），高度就會取到山溝底或山壁上，出現一下陡下一下陡上的尖刺。
+// 修位置不修高度：每 5 公尺一個取樣點，在路線左右 snap 公尺內找候選位置，用動態規劃選一條線，
+// 讓「高度變化跟這一帶的大致坡度最接近、離原線最近、左右挪動最少」，起點和山頂不挪。大致坡度用 101 公尺中位數算（尖刺不影響），
+// 所以真的陡的長段（碎石坡、下切）照樣保留，只有幾十公尺內忽上忽下的尖刺會被拉回來。routes.json 沒寫 snap 就不做（原本的結果完全不變）
+const SNAP = CFG.snap || 0, offs = new Float64Array(pts.length);
+if (SNAP) {
+  const STEP = 5, K = Math.floor((pts.length - 1) / STEP) + 1, R = SNAP, NO = 2 * R + 1, LD = 0.08, LS = 0.4, LH = 1;
+  const h0r = pts.map(p => H(p[0], p[1])), med = h0r.map((_, i) => { const w = h0r.slice(Math.max(0, i - 50), i + 51).sort((a, b) => a - b); return w[w.length >> 1]; });
+  const at = k => Math.min(k * STEP, pts.length - 1), nrm = k => { const a = pts[Math.max(0, at(k) - 5)], b = pts[Math.min(pts.length - 1, at(k) + 5)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; };
+  const hc = []; for (let k = 0; k < K; k++) { const p = pts[at(k)], n = nrm(k), row = new Float64Array(NO); for (let o = 0; o < NO; o++) row[o] = H(p[0] + n[0] * (o - R), p[1] + n[1] * (o - R)); hc.push(row); }
+  const cost = [new Float64Array(NO).fill(1e18)], from = [new Int16Array(NO)]; cost[0][R] = 0;
+  for (let k = 1; k < K; k++) { const c = new Float64Array(NO).fill(1e18), f = new Int16Array(NO), g = med[at(k)] - med[at(k - 1)], last = k === K - 1;
+    for (let o = 0; o < NO; o++) { if (last && o !== R) continue;
+      for (let q = Math.max(0, o - 2); q <= Math.min(NO - 1, o + 2); q++) { const v = cost[k - 1][q] + LS * (o - q) ** 2 + LH * Math.abs(hc[k][o] - hc[k - 1][q] - g); if (v < c[o]) { c[o] = v; f[o] = q; } }
+      c[o] += LD * Math.abs(o - R); }
+    cost.push(c); from.push(f); }
+  const ok = new Int16Array(K); ok[K - 1] = R; for (let k = K - 1; k > 0; k--) ok[k - 1] = from[k][ok[k]];
+  const ns = []; for (let k = 0; k < K; k++) ns.push(nrm(k));
+  for (let i = 0; i < pts.length; i++) { const k = Math.min(K - 2, Math.floor(i / STEP)), t = Math.min(1, (i - at(k)) / Math.max(1, at(k + 1) - at(k))), o = (ok[k] - R) * (1 - t) + (ok[k + 1] - R) * t, n = ns[k];
+    offs[i] = o; pts[i] = [pts[i][0] + n[0] * o, pts[i][1] + n[1] * o, pts[i][2]]; }
+}
 const hraw = pts.map(p => H(p[0], p[1])), hs = hraw.map((_, i) => { let s = 0, c = 0; for (let k = -SM; k <= SM; k++) { const v = hraw[i + k]; if (v !== undefined) { s += v; c++; } } return s / c; });
 for (let i = 1; i < hs.length; i++) if (hs[i] < hs[i - 1] - 0.6) hs[i] = hs[i - 1] - 0.6;
 const cm = hs.map(h => Math.round(h * 100)), d = cm.slice(1).map((v, i) => v - cm[i]), st = [];
@@ -83,4 +104,7 @@ for (let i = 1; i < pth.length; i++) { const L = Math.hypot(pth[i].x - pth[i - 1
 for (let i = 0, last = -1e9; i < pts.length; i += 5) for (let j = i + 60; j < pts.length; j += 5) if (Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) < 8 && i - last > 100) { warn.push(`第 ${i} 公尺和第 ${j} 公尺是同一個地方（折返）`); last = i; break; }
 // 高度不合理：10 公尺內坡度超過 100%
 for (let i = 10, last = -1e9; i < hs.length; i++) { const g = Math.abs(hs[i] - hs[i - 10]) / 10; if (g > 1 && i - last > 50) { warn.push(`第 ${i - 10}～${i} 公尺坡度 ${(g * 100).toFixed(0)}%`); last = i; } }
-console.log(JSON.stringify({ id:ID, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
+// 20 公尺一段的陡上（>60%）、陡下（<-30%）段數，和左右挪了多少
+let su = 0, sd = 0; for (let i = 0; i + 20 < hs.length; i += 10) { const g = (hs[i + 20] - hs[i]) / 20; if (g > 0.6) su++; if (g < -0.3) sd++; }
+let om = 0, ox = 0; for (const o of offs) { om += Math.abs(o) / offs.length; ox = Math.max(ox, Math.abs(o)); }
+console.log(JSON.stringify({ id:ID, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
