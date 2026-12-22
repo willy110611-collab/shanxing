@@ -7,7 +7,7 @@
 const SX = window.SX = window.SX || {};
 const G = SX.ART_GROUPS = {};
 // 一直留著、不釋放：登山客平常走路、爬階梯（登山畫面、廣場都在畫）
-G.WARM = /^hiker_(step8|stairs16)$/;
+G.WARM = /^hiker_(step16|stairs16)$/;
 // 也會在網頁上顯示（<img>、樣式表、日記小圖示、新手教學）的圖：裁掉透明邊的版本只做一次存起來，
 // 不在這個畫面也拿得到（js/art.js 的 A.url）。新的圖要放進網頁（SX.art.img / url）就加在這裡（tools/check.js 會檢查）
 G.HTML = /^(gear_|gearme_|icon_coin$|face_|pet_[a-z]+_face$|emo_|wx_|icon_lock$|cairn$|hut_|note_|deck_view$|bench$|treasure_box$|hiker_walk$|sign_wood$|summit_marker$|map_pin$|zk_|item_)/;   // zk_ 圖鑑小圖、item_ 收集品（樹枝、紅檜香枝、緞帶、營火）
