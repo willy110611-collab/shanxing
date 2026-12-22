@@ -131,6 +131,8 @@ CREATE TABLE IF NOT EXISTS photo_views (photo TEXT NOT NULL, player TEXT NOT NUL
 CREATE TABLE IF NOT EXISTS photo_likes (photo TEXT NOT NULL, player TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (photo, player));
 CREATE TRIGGER IF NOT EXISTS photo_views_seen AFTER INSERT ON photo_views BEGIN UPDATE photos SET seen = seen + 1 WHERE id = NEW.photo; END;
 CREATE TABLE IF NOT EXISTS photo_thanks (photo TEXT NOT NULL, player TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY (photo, player));
+-- 本週山景：主人選的照片和選的時間（地圖上放最近選的那張一週，見 PHOTO.FEATURE_DAYS）
+CREATE TABLE IF NOT EXISTS photo_featured (photo TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS pioneers (mountain TEXT NOT NULL, slot INTEGER NOT NULL, season TEXT NOT NULL, player TEXT NOT NULL, photo TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (mountain, slot, season));
 CREATE INDEX IF NOT EXISTS pioneers_player ON pioneers (player);
 -- 社交四項（migrate10）：送禮、全服排行、隊伍每週目標、好感 Lv10 的紀念日和合照相簿

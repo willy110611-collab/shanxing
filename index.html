@@ -9,8 +9,8 @@
 <link rel="apple-touch-icon" href="icons/shiba-180.png">
 <link rel="icon" href="icons/shiba-192.png">
 <title>森呼吸</title>
-<link rel="stylesheet" href="css/fonts.css?v=177">
-<link rel="stylesheet" href="css/style.css?v=177">
+<link rel="stylesheet" href="css/fonts.css?v=178">
+<link rel="stylesheet" href="css/style.css?v=178">
 </head>
 <body>
 <div id="app">
@@ -25,6 +25,8 @@
     <div class="sea"></div>
     <header class="mapTop">
       <div class="logo"><span>森呼吸</span></div>
+      <!-- 本週山景：主人選的山友照片，放一週（game.js featCheck）；沒有選的時候藏起來 -->
+      <button class="featBtn" id="featBtn" hidden aria-label="本週山景"><img alt=""><span>本週山景</span></button>
     </header>
     <div class="mapHint">點木牌看介紹，拖曳移動地圖</div>
     <!-- 地圖按鈕（主人 2026-12-21）：正在爬山時只有右下「我的位置」（一按打開那座山的卡片，就能繼續爬）；沒在爬山時底部一排，跟登山畫面的底部選單同一種（找山、每日、背包、相簿、大廳、設定）。#scrMap.going 由 game.js mapMode 切換 -->
@@ -103,25 +105,25 @@
   <input type="file" id="upFile" accept="image/*" hidden>
 </div>
 
-<script src="js/data.js?v=177"></script>
-<script src="js/motion.js?v=177"></script>
-<script src="js/audio.js?v=177"></script>
-<script src="js/clay.js?v=177"></script>
-<script src="js/artgroups.js?v=177"></script>
-<script src="js/art.js?v=177"></script>
-<script src="js/gl2d.js?v=177"></script>
-<script src="js/look.js?v=177"></script>
-<script src="js/trail.js?v=177"></script>
-<script src="js/full3d.js?v=177"></script>
-<script src="js/worldmap.js?v=177"></script>
-<script src="js/hud.js?v=177"></script>
-<script src="js/mtload.js?v=177"></script>
-<script src="js/fly.js?v=177"></script>
-<script src="js/game.js?v=177"></script>
-<script src="js/config.js?v=177"></script>
-<script src="js/plaza.js?v=177"></script>
-<script src="js/social.js?v=177"></script>
-<script src="js/maint.js?v=177"></script>
+<script src="js/data.js?v=178"></script>
+<script src="js/motion.js?v=178"></script>
+<script src="js/audio.js?v=178"></script>
+<script src="js/clay.js?v=178"></script>
+<script src="js/artgroups.js?v=178"></script>
+<script src="js/art.js?v=178"></script>
+<script src="js/gl2d.js?v=178"></script>
+<script src="js/look.js?v=178"></script>
+<script src="js/trail.js?v=178"></script>
+<script src="js/full3d.js?v=178"></script>
+<script src="js/worldmap.js?v=178"></script>
+<script src="js/hud.js?v=178"></script>
+<script src="js/mtload.js?v=178"></script>
+<script src="js/fly.js?v=178"></script>
+<script src="js/game.js?v=178"></script>
+<script src="js/config.js?v=178"></script>
+<script src="js/plaza.js?v=178"></script>
+<script src="js/social.js?v=178"></script>
+<script src="js/maint.js?v=178"></script>
 <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>
