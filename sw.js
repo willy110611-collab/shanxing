@@ -7,7 +7,7 @@ const ART_CACHE = 'shanxing-art';
 const FONT_CACHE = 'shanxing-fonts';
 // PREP_CACHE：js/art.js 存的「量好的格子、鏡射補光圖、網頁用裁邊小圖」，每張圖只在第一次（或圖換了）做；改版不清掉（art.js 自己清掉沒用的）
 const PREP_CACHE = 'shanxing-prep';
-const isArt = u => /\/(audio|art)\//.test(u.pathname) && !/manifest\.json$/.test(u.pathname);
+const isArt = u => /\/(audio|art)\//.test(u.pathname) && !/\.json$/.test(u.pathname);   // manifest.json、t/thumbs.json 每次都問網路
 const isFont = u => /\/fonts\/[^/]+\.woff2$/.test(u.pathname);
 self.addEventListener('install', e => { self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -29,6 +29,9 @@ async function pruneArt(){
   const c = await caches.open(ART_CACHE), keys = await c.keys();
   const list = await (await fetch('art/manifest.json', { cache:'no-store' })).json();
   const keep = new Set(list.map(it => new URL('art/' + it.file + '?v=' + it.v, self.registration.scope).href));
+  // 先做好的裁邊小圖（art/t/，js/art.js）：thumbs.json 還列著的那一版就留（哪一版能用由 js/art.js 判斷）
+  const th = await fetch('art/t/thumbs.json', { cache:'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  for (const id in th) if (typeof th[id] === 'string') keep.add(new URL('art/t/' + id + '.webp?v=' + th[id], self.registration.scope).href);
   await Promise.all(keys.map(async req => {
     const u = new URL(req.url);
     if (/\/art\//.test(u.pathname)) { if (!keep.has(u.href)) await c.delete(req); return; }

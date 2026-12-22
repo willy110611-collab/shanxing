@@ -20,6 +20,12 @@ REDRAW = {
     'zk_cypress': '要像台灣紅檜（針葉樹），不是闊葉大樹',
     'item_ribbon': '只要紅色蝴蝶結，不要長椅',
 }
+# 動畫調整台（desk.js）在遊戲資料夾標的「要重畫」：docs/artview/redraw.json（主資料夾的），併進 REDRAW
+try:
+    with open(os.path.join(MAIN, 'docs', 'artview', 'redraw.json'), encoding='utf-8') as _fp:
+        REDRAW.update(json.load(_fp))
+except (OSError, ValueError):
+    pass
 IMG_EXT = ('.webp', '.jpg', '.jpeg', '.png', '.jfif')
 THUMB = 240
 ZOOM = 900
@@ -166,6 +172,22 @@ def main():
     tpl = open(os.path.join(HERE, 'tpl.html'), encoding='utf-8').read()
     with open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8') as fp:
         fp.write(tpl.replace('/*DATA*/null', data))
+    # 動畫調整台：把 js/art.js 的切格程式原封不動塞進 desk.js（記號跟 desk.js 的 SEG_MARK 一樣），附上指紋讓調整台檢查遊戲有沒有改過
+    src = open(os.path.join(REPO, 'js', 'art.js'), encoding='utf-8').read().replace('\r\n', '\n')
+    def cut(a, b):
+        i, j = src.find(a), src.find(b)
+        if i < 0 or j <= i:
+            sys.exit('js/art.js 裡找不到 ' + a + '：desk.js 的 SEG_MARK 要跟著改')
+        return src[i:j]
+    seg1, seg2 = cut('const WALK16 = ', '// 解開的圖（e.live）才拿得到'), cut('function frameOf(e, i)', 'A.drawFrame = function')
+    whole = seg1 + '\n/*--*/\n' + seg2
+    h = 0x811c9dc5
+    for ch in whole:
+        h = ((h ^ ord(ch)) * 0x01000193) & 0xffffffff
+    desk = open(os.path.join(HERE, 'desk.js'), encoding='utf-8').read().replace('\r\n', '\n')
+    desk = desk.replace('/*ARTJS_SEGMENT*/', seg1).replace('/*ARTJS_PUT*/', seg2).replace('/*SEG_HASH*/', format(h, 'x') + ':' + str(len(whole)))
+    with open(os.path.join(OUT, 'desk.js'), 'w', encoding='utf-8', newline='\n') as fp:
+        fp.write(desk)
 
     cnt = {}
     for it in items:

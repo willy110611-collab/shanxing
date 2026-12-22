@@ -154,6 +154,25 @@ function torsoX(d, Wd, f){
   return s ? m / s : f.x + f.w / 2;
 }
 function clampN(v, a, b){ return b < a ? a : Math.max(a, Math.min(b, v)); }
+// 動畫調整台（美術總覽頁的桌面程式）存的調整表 art/adjust.json：{ anim:{ 圖名:{ seq:[{ i, mx, ox, oy, box, n }] } } }
+// seq：新的播放順序，每一格用「自動量好的第 i 格」；mx：這一格要不要左右鏡射（省略＝照原本）；ox、oy：畫的時候往右、往下移幾個原圖像素；
+// box：[x, y, w, h] 手動改的切格範圍（原圖像素）；n：這一格連播幾拍（停久一點）。沒調整的圖照舊自動量的結果。
+// 格數寫死在登山畫面程式裡的（爬階梯 10 格、小跳 4 格）只能換格子、不能改格數，格數對不上就整組不套用
+const ADJ_FIXED = /_(stairs10|hop4|jump4)$/;
+function applyAdj(id, fr, a){
+  if (!a || !Array.isArray(a.seq) || !a.seq.length) return fr;
+  const out = [];
+  for (const s of a.seq) {
+    const b = s && fr[s.i]; if (!b) continue;
+    const f = Object.assign({}, b);
+    if (s.mx === true) f.mx = true; else if (s.mx === false) delete f.mx;
+    if (Array.isArray(s.box) && s.box.length === 4 && s.box[2] > 0 && s.box[3] > 0) { f.x = Math.round(s.box[0]); f.y = Math.round(s.box[1]); f.w = Math.round(s.box[2]); f.h = Math.round(s.box[3]); if (f.cx != null) f.cx = clampN(f.cx, f.x, f.x + f.w); }
+    if (+s.ox) f.ox = +s.ox; if (+s.oy) f.oy = +s.oy;
+    for (let k = Math.max(1, Math.min(8, s.n | 0 || 1)); k > 0; k--) out.push(f);
+  }
+  if (!out.length || (ADJ_FIXED.test(id) && out.length !== fr.length)) return fr;
+  return out;
+}
 
 // 解開的圖（e.live）才拿得到；離開畫面一分鐘後放掉的圖拿不到（跟還沒載到一樣），回到那個畫面前會先解開（js/game.js 的 go）
 A.get = function(id){ const e = lib[id]; return e && e.live ? e : null; };
@@ -161,10 +180,26 @@ A.get = function(id){ const e = lib[id]; return e && e.live ? e : null; };
 // 去背圖用「裁掉透明邊」的版本，不然格子裡的圖會很小。js/artgroups.js 的 HTML 那些圖第一次做好就存起來（見「存起來」），
 // 之後開遊戲直接讀，不用為了一個小圖示把整張圖解開；其他的圖第一次用到才做
 const urls = {}, trimmed = {};
+// 先做好的裁邊小圖（art/t/，tools/thumbs.js 用這支程式的 A.url 在電腦上做好存檔，跟遊戲裡做出來的同一張）：
+// 第一次開遊戲不用為了做小圖把幾十張圖解開（手機上約省 6 秒），<img> 要顯示時才下載。
+// art/t/thumbs.json 記每張小圖是照哪一版原圖（manifest 的 v）做的；對不上（原圖換了還沒重做）就照舊在遊戲裡做。網址加 ?nothumb=1 不用（tools/thumbs.js 做圖時用）
+let thumbs = {};
+let adj = {};   // 動畫調整台的調整表（art/adjust.json，見 applyAdj）
+A.adjust = function(){ return adj; };
+// 小圖是第 0 格裁出來的（A.crop 只看那一格用原本第幾格、切格範圍），所以小圖的版本＝原圖版本＋調整表裡第 0 格的這兩樣；
+// 主人在動畫調整台改了第 0 格，先做好的小圖、存起來的小圖都對不上，就照新的格子重做
+const iconV = id => { const a = adj.anim && adj.anim[id], q = a && Array.isArray(a.seq) && a.seq[0], v = items[id].v;
+  if (!q || (q.i === 0 && !Array.isArray(q.box))) return v;
+  let h = 0x811c9dc5; for (const ch of JSON.stringify([q.i, q.box || null])) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return v + '~' + h.toString(36); };
+A.iconV = id => items[id] ? iconV(id) : null;
+const thumbOk = id => !!(items[id] && thumbs[id] && thumbs[id] === iconV(id));
+const thumbUrl = id => 'art/t/' + id + '.webp?v=' + iconV(id);
 const OUT = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/png'; } catch (e) { return 'image/png'; } })();
 A.url = function(id){
   const e = lib[id]; if (!urls[id]) return null;
   if (e && e.lazy) return urls[id];
+  if (thumbOk(id)) return thumbUrl(id);
   if (trimmed[id]) return trimmed[id];
   if (!e || !e.live) return null;
   if (e.opaque) return urls[id];
@@ -207,7 +242,7 @@ function frameOf(e, i){ return e.frames[((i % e.frames.length) + e.frames.length
 function put(ctx, e, f, img, oy, k, cx, by, h, flip, u0, v0, u1, v1){
   h *= e.hk || 1; const w = h * f.w / f.h, c0 = f.cx == null ? w / 2 : (f.cx - f.x) * h / f.h;   // c0：(cx, by) 對到這一格的哪裡（沒有 f.cx 就是正中間）
   const sx = (f.x + f.w * u0) * k, sy = oy + (f.y + f.h * v0) * k, sw = f.w * (u1 - u0) * k, sh = f.h * (v1 - v0) * k;
-  const dx = -c0 + w * u0, dy = by - h + h * v0, dw = w * (u1 - u0), dh = h * (v1 - v0);
+  const dx = -c0 + w * u0 + (f.ox || 0) * h / f.h, dy = by - h + h * v0 + (f.oy || 0) * h / f.h, dw = w * (u1 - u0), dh = h * (v1 - v0);   // f.ox、f.oy：動畫調整台移的位置（原圖像素，見 applyAdj）
   if (flip) { ctx.save(); ctx.translate(cx, 0); ctx.scale(-1, 1); ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); ctx.restore(); }
   else ctx.drawImage(img, sx, sy, sw, sh, cx + dx, dy, dw, dh);
 }
@@ -279,7 +314,7 @@ const decodeBlob = b => createImageBitmap(b, { premultiplyAlpha:'premultiply' })
 const viaImg = u => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = u; });
 function install(id, m, img, imgM){
   const e = lib[id] || (lib[id] = { fit:items[id].fit || null });
-  e.w = m.w; e.h = m.h; e.frames = m.frames; e.opaque = m.opaque; if (m.hk) e.hk = m.hk;
+  e.w = m.w; e.h = m.h; e.frames = applyAdj(id, m.frames, adj.anim && adj.anim[id]); e.opaque = m.opaque; if (m.hk) e.hk = m.hk;
   e.img = img; e.imgM = imgM || null; e.fx = null; e.live = true; e.off = needed.has(id) ? 0 : performance.now();
 }
 // 解開一張圖：量過的直接解開（補光圖也是存好的那張）；沒量過的照 prep 量一次、存起來
@@ -309,10 +344,10 @@ function measure(id, it, img){
 // 網頁用的裁邊小圖（js/artgroups.js 的 HTML）：做一次存起來
 // 就是 A.url 那一個 data: 網址（toDataURL；toBlob 編出來的 webp 跟它不一樣，不用），整串存起來
 function trimFor(id){
-  const e = lib[id]; if (!GR.HTML.test(id) || trimmed[id] || !e || !e.live || e.opaque) return;
+  const e = lib[id]; if (!GR.HTML.test(id) || trimmed[id] || thumbOk(id) || !e || !e.live || e.opaque) return;
   const t0 = performance.now(), u = A.url(id);
   st.prepMs += performance.now() - t0;
-  if (u) sPut(sk('trim', id, items[id].v), new Blob([u]), 'text/plain');
+  if (u) sPut(sk('trim', id, iconV(id)), new Blob([u]), 'text/plain');
 }
 // 排隊解開：開遊戲時一次 4 張；進遊戲以後每一格最多開始 2 張（在背景解開，不讓畫面頓一下）
 const queue = [], pending = {}, failed = {};
@@ -392,7 +427,9 @@ function load(){
   const T0 = performance.now(); try { performance.mark('art-boot-start'); } catch (e) {}
   const man = fetch('art/manifest.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
   const mp = sGet('art-prep/' + KEY + '/meta.json').then(b => b ? b.text() : null).then(t => { if (t) meta = JSON.parse(t) || {}; }).catch(() => {});
-  Promise.all([man, mp]).then(([list]) => {
+  const tj = /[?&]nothumb=1/.test(location.search) ? Promise.resolve() : fetch('art/t/thumbs.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t && typeof t === 'object') thumbs = t; }).catch(() => {});
+  const aj = fetch('art/adjust.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : null).then(t => { if (t && typeof t === 'object') adj = t; }).catch(() => {});
+  Promise.all([man, mp, tj, aj]).then(([list]) => {
     if (!Array.isArray(list) || !list.length) { finish(); return; }
     list.forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); items[id] = it; urls[id] = 'art/' + it.file + '?v=' + it.v; });   // v 是檔案內容指紋：圖換了網址才變，沒換的圖手機不用重新下載
     // 讀取畫面的標題換成封面上的同一個標誌（title_logo），跟地圖左上角一致；沒有這張圖就照舊用字
@@ -401,8 +438,8 @@ function load(){
     list.filter(it => it.lazy).forEach(it => { const id = it.file.replace(/\.[a-z]+$/i, ''); lib[id] = { img:null, w:0, h:0, frames:[], opaque:true, lazy:true }; });
     all = list.filter(it => !it.lazy).map(it => it.file.replace(/\.[a-z]+$/i, ''));
     // 網頁用的裁邊小圖：存過的直接讀；沒存過的開遊戲時解開做一次（做完不在這個畫面用的就馬上放掉）
-    const html = all.filter(id => GR.HTML.test(id) && !/\.jpg$/i.test(items[id].file));
-    const tr = Promise.all(html.map(id => sGet(sk('trim', id, items[id].v)).then(b => b ? b.text() : null).then(u => { if (u && u.startsWith('data:')) trimmed[id] = u; })));
+    const html = all.filter(id => GR.HTML.test(id) && !/\.jpg$/i.test(items[id].file) && !thumbOk(id));
+    const tr = Promise.all(html.map(id => sGet(sk('trim', id, iconV(id))).then(b => b ? b.text() : null).then(u => { if (u && u.startsWith('data:')) trimmed[id] = u; })));
     return Promise.all([tr, new Promise(res => { bootGo = res; if (bootReq) res(); })]).then(() => {
       const pre = list.filter(it => it.lazy && it.pre), bootIds = A.ids(bootReq.screen, bootReq.o), extra = html.filter(id => !trimmed[id] && bootIds.indexOf(id) < 0);
       if (bootReq.screen === 'climb') rainNow = !!(bootReq.o && bootReq.o.rain);
@@ -427,11 +464,14 @@ function load(){
 }
 // 進遊戲以後慢慢做：別的畫面的圖先下載進美術快取（離線也看得到、切畫面不用等網路），舊的存檔結果清掉
 function idleWork(list){
-  const rest = all.filter(id => !lib[id] && !(GR.ONDEMAND && GR.ONDEMAND.test(id))).map(id => urls[id]);   // 林相的樹只在用得到的山才下載
+  const rest = all.filter(id => !lib[id] && !(GR.ONDEMAND && GR.ONDEMAND.test(id))).map(id => urls[id]).concat(all.filter(thumbOk).map(thumbUrl));   // 林相的樹只在用得到的山才下載；先做好的小圖也存進美術快取（之後打開背包不用等網路）
   const next = () => { const u = rest.shift(); if (!u) return; fetch(u).then(r => r.blob()).catch(() => null).then(() => setTimeout(next, 50)); };
-  if (navigator.serviceWorker && navigator.serviceWorker.controller) setTimeout(next, 2000);
+  // 小圖要經過 sw.js 才會存進美術快取：第一次開遊戲時 sw.js 還沒接手，等它接手（controllerchange）再下載，不然之後離線打開會是破圖
+  const sw = navigator.serviceWorker;
+  if (sw && sw.controller) setTimeout(next, 2000);
+  else if (sw) sw.addEventListener('controllerchange', () => setTimeout(next, 2000), { once:true });
   setTimeout(() => store().then(c => c && c.keys().then(ks => {
-    const ok = new Set(); all.forEach(id => { ok.add(sk('relit', id, items[id].v)); ok.add(sk('trim', id, items[id].v)); });
+    const ok = new Set(); all.forEach(id => { ok.add(sk('relit', id, items[id].v)); ok.add(sk('trim', id, iconV(id))); });
     ks.forEach(r => { const u = new URL(r.url), p = u.pathname.slice(u.pathname.indexOf('art-prep/')) + u.search; if (p !== 'art-prep/' + KEY + '/meta.json' && !ok.has(p)) c.delete(r); });
   })).catch(() => {}), 5000);
 }
