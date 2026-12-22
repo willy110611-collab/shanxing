@@ -281,6 +281,9 @@ async function sha(s){ const h = await crypto.subtle.digest('SHA-256', new TextE
 const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const friendCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(b => CODE_CH[b % CODE_CH.length]).join('');
 const cleanName = s => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 12);
+// 暱稱不能跟別人重複（英文不分大小寫）；預設名「山友」不擋，不然第二個沒取名字的人就進不了大廳。已經重複的舊帳號不動
+const NAME_DEFAULT = '山友', NAME_TAKEN = '此暱稱已被使用';
+const nameTaken = (env, name, id) => name === NAME_DEFAULT ? null : env.DB.prepare('SELECT 1 FROM players WHERE lower(name) = lower(?) AND id != ? LIMIT 1').bind(name, id || '').first();
 const cleanText = s => String(s || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
 
 // ───────── 換手機用的密碼（登入名＋密碼）─────────
@@ -436,7 +439,8 @@ export default {
       // 註冊：給一個暱稱，回傳 token（請存好，換手機用）
       if (path === '/api/register' && M === 'POST') {
         const b = await req.json().catch(() => ({}));
-        const name = cleanName(b.name) || '山友';
+        const name = cleanName(b.name) || NAME_DEFAULT;
+        if (await nameTaken(env, name)) return E(env, req, NAME_TAKEN, 409);
         const token = rid(24), id = rid(8);
         let code = friendCode();
         for (let i = 0; i < 5; i++) { if (!await env.DB.prepare('SELECT 1 FROM players WHERE code = ?').bind(code).first()) break; code = friendCode(); }
@@ -616,6 +620,7 @@ export default {
       if (path === '/api/me' && M === 'POST') {
         const b = await req.json().catch(() => ({}));
         const name = b.name !== undefined ? (cleanName(b.name) || me.name) : me.name;
+        if (name !== me.name && await nameTaken(env, name, me.id)) return E(env, req, NAME_TAKEN, 409);
         // 累積距離只會往上加（避免換手機、清存檔把排行洗掉）；換週時把本週起點設成上週結束時的累積值
         const walked = Math.max(me.walked || 0, Math.min(+b.walked || 0, 5e7)), summits = Math.max(me.summits || 0, Math.min(+b.summits || 0, 1e5));
         const wk = weekNo(), wkBase = me.wk === wk ? (me.wk_base || 0) : (me.walked || 0);
