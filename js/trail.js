@@ -1920,7 +1920,7 @@ function useGL(on){
 // 全 3D 試作（js/full3d.js）：測試網址 ?g3d=full 才開，只有象山，玩家看不到。步態、速度照舊在這裡算（updHero），full3d 只負責畫
 // S.geo：這座山的路線資料給 full3d 蓋場景（每段的高度、方向、階梯、路寬、兩側地形），跟舊畫法同一份資料
 const F3D_P = /[?&]g3d=full\b/.test(location.search), F3D_IDS = ['xiangshan'];
-S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh }; };
+S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, horNow:HOR, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh }; };
 S.g3d = g3Id;   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
 S.gl = function(on, trim){ if (on != null) useGL(on); if (trim != null && glc) glc.trim(trim); return { on:!!(ctx && ctx.gpu), ok:!!glc, stats:ctx && ctx.gpu ? ctx.stats() : null }; };   // trim：測試用，馬上卸下這麼多毫秒沒畫到的貼圖（平常 gl2d 自己 30 秒卸一次）   // 測試掛鉤：現在用哪一種畫筆、這一格送了幾批（給 true／false 直接換）
 S.resize = function(){
@@ -1981,11 +1981,29 @@ S.setMountain = function(m, o){
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
   setHaze();
   VG = { treeL:mixs(mid, '#4f9060', 0.35), treeS:mixs(mid, '#243f4a', 0.55), bushL:mixs(near, '#4f9a58', 0.5), bushS:mixs(mid, '#28484a', 0.45), grassL:mixs(near, '#d8e07a', 0.25), grassS:mixs(near, '#3f6f50', 0.5) };
-  buildCurves(m); buildSlopes(); buildRidge(); buildSurf(); buildContour(); buildElev(m); cairns = []; buildProps(); buildPalettes(); buildSprites();
+  buildCurves(m); buildSlopes(); buildRidge(); buildSurf(); buildContour(); buildElev(m); if (XSR_P && REAL_IDS.includes(m.id) && !XSR[m.id] && SX.full3d && SX.full3d.loadReal) SX.full3d.loadReal(m.id); realXS(); cairns = []; buildProps(); buildPalettes(); buildSprites();
   for (const k in tileSets) freeTiles(tileSets[k]);
   freePlx();
   tileSets = {}; lutKey = -1; hero.st = -1; hitN = 0; initFlyers(); gaitReset(); warmBuild(); farReset();
 };
+// 實際地形（主人 2026-12-21：象山做進實際遊戲；2026-12-22：推到其他山）：路的上下坡照真實路線的高度（art/terrain/<id>.route.json，build-route.js 產生，© OpenStreetMap contributors），
+// 真實路線長度等比放大成遊戲的長度（坡的角度不變，例如象山 748 公尺）；有石階標記又夠陡的地方畫成階梯。彎照舊由 buildCurves 從 m.route 算（跟右上地圖同一條）。山頂前那一小段和山頂平台照舊。樹、花草、天空、光線全部照原本的畫法
+const XSR_P = !/[?&]terrain=old\b/.test(location.search), XSR = {};   // 測試網址 ?terrain=old 照舊用程式算的坡；XSR：讀好的山（id → 每公尺 [高度, 石階]）
+const REAL_IDS = ['xiangshan'];   // 有地形檔的山，其他山照舊用程式算的坡
+const H3D_P = !/[?&](hero2d|g3d=full)\b/.test(location.search);   // 象山的人畫成 3D 模型（js/full3d.js 的 F3.hero）；測試網址 ?hero2d 照舊畫手繪的人
+// 路線資料由 js/full3d.js 讀進來交給 S.realXS（這個檔每格都在跑，不自己連線）。檔案：h0 起點高度、d 每公尺高度差（公分）、st 石階區段
+S.realXS = function(id, j){ const n = j.len + 1, r = new Array(n), st = new Uint8Array(n); let h = j.h0;
+  for (const s of j.st) for (let i = s[0]; i <= s[1]; i++) st[i] = 1;
+  for (let i = 0; i < n; i++) { if (i) h += j.d[i - 1]; r[i] = [h / 100, st[i]]; }
+  XSR[id] = { len:j.len, route:r }; if (M && M.id === id) { buildElev(M); realXS(); buildProps(); farReset(); warmBuild(); } };
+function xsrP(X, s){ const r = X.route, len = X.len; s = clamp(s, 0, len); const q = Math.min(Math.floor(s), len - 1), f = s - q, a = r[q], b = r[q + 1]; return [lerp(a[0], b[0], f), f < 0.5 ? a[1] : b[1]]; }
+function realXS(){
+  const X = M && XSR[M.id]; if (!XSR_P || !X) return;
+  const r = X.route, len = X.len, k = len / total, e = Math.floor((total - TOP.land) / SEG), P = s => xsrP(X, s);
+  const z0 = r[0][0], d0 = elev[e + 1];
+  for (let i = 0; i <= e; i++) { const a = P(i * SEG * k), b = P((i + 1) * SEG * k), sl = (b[0] - a[0]) / (SEG * k); elev[i] = (a[0] - z0) / k; elev[i + 1] = (b[0] - z0) / k; stepF[i] = (sl > 0.3 || (a[1] && sl > 0.12)) ? 1 : 0; }
+  for (let i = e + 2; i <= N + 1; i++) elev[i] += elev[e + 1] - d0;
+}
 // 美術圖晚一點才載完：已經在山上的話，把路旁貼圖換成美術圖
 ART.onLoad(function(){ FGRIM = {}; if (M && TH) { setHaze(); freePlx(); lutKey = -1; buildProps(); buildSprites(); warmBuild(); farReset(); } }, 'climb');   // 登山畫面的圖第一次解開好時（js/artgroups.js）
 // 空氣透視的霧色：取白天天空圖「地平線那一條」的平均色（暖金／淡青），遠處的樹、草、地面才會融進遠山和雲海
@@ -2720,7 +2738,8 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   if (!sit) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u * (1 - 0.05 * hero.stair * hero.mv));   // 爬階梯：身體往前傾，從背後看起來矮一點點
   heroDapUpd(t);   // 森林裡地上的光斑走到身上（只有自己）
-  if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
+  if (H3D_P && !onB && !sit && SX.full3d && SX.full3d.heroOn && SX.full3d.heroOn()) { /* 象山：人改由 js/full3d.js 的 F3.hero 畫（3D 模型），影子、寵物照舊；坐下、躺下、模型還沒載好照舊畫手繪的人 */ }
+  else if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
   ctx.restore();
   LIT.on = false; LIT.dap = 0; benchArt = false;
   heroFront = !bart;   // 之後畫的都在登山客前面（坐長椅的整張圖本身就含長椅，不算）
@@ -3584,7 +3603,7 @@ function meshGround(b){
   const hz = hazeRgb, RP = g3RailOk();
   for (let k = 0; k < SX.MESH_SLOTS; k++) { const T = SL[k]; G3CS[k * 2] = T ? 1 / T.m : 1; G3CS[k * 2 + 1] = T ? T.c.width / (T.m * T.c.height) : 1; }
   ctx.mesh({ v:V, nv, idx:I, ni, road:RT.c, grass:GT.c, ct:SL, cs:G3CS, riser:RZ ? RZ.c : null, ss:RZ ? 1 / (RZ.m * RZ.hx) : 1, post:RP ? SPR.railPost[0].c : null, bar:RP ? SPR.railBar[0].c : null, rs:[1 / RT.m, RT.c.width / (RT.m * RT.c.height), 1 / GT.m, GT.c.width / (GT.m * GT.c.height)],
-    k:[2 * F / W, 2 * F / H, 1 - 2 * HOR / H], gw:GW, far:DRAW * SEG, fog:[hz[0] / 255, hz[1] / 255, hz[2] / 255, 0.85], fd:[fogD0, fogD], soil:[0.46, 0.36, 0.26] });
+    k:[2 * F / W, 2 * F / H, 1 - 2 * HOR / H], gw:GW, far:DRAW * SEG, fog:[hz[0] / 255, hz[1] / 255, hz[2] / 255, 0.85], fd:[fogD0, fogD], soil:[0.46, 0.36, 0.26], seam:seamOn() });
   // 地平線霧帶：跟舊畫法同一條 horizonBand，天際線（每條格線上地面最上緣）改從網格量。坡頂、高原邊緣跟天空、雲海的交界蓋一段霧，不會切出一條直的硬邊
   const SK = G3SK; SK.fill(Infinity); let yT = Infinity, zT = Infinity;
   const far = DRAW * SEG, PX = G3PX, PY = G3PY;
@@ -3597,6 +3616,9 @@ function meshGround(b){
   if (yT < H) horizonBand(yT, HZB.a, SK, zT);
 }
 const G3BV = new Float32Array(120000), G3_AO = 1.5;
+// 新銜接（2026-12-22 主人：路和草之間沒有硬直的線，看不出是拼起來的）：先只有象山，其他山等主人看過再決定；畫法在 gl2d.js 著色器的 uSeam。測試網址 ?seam=old 看原本的銜接
+const SEAM_IDS = ['xiangshan'], SEAM_P = !/[?&]seam=old\b/.test(location.search);
+const seamOn = () => SEAM_P && !!M && SEAM_IDS.indexOf(M.id) >= 0;
 const G3SK = new Float32Array(HZK + 1), G3PX = new Float32Array(G3_NC), G3PY = new Float32Array(G3_NC);
 // 立體欄杆（立體地面的山）：柱子、扶手、中間橫木做成真的圓木（八角柱），貼 Gemini 畫的 rail_post／rail_bar（從正面看就是原圖），跟地面一起比遠近；
 // 柱子位置、間距照 railArt（每兩段一根、欄杆起點終點一定有），RAIL_ART_J 段以內（最後 10 段淡出）；明暗照圓柱每一面朝向右上的光
@@ -5277,6 +5299,8 @@ S.render = function(s){
 };
 
 // ═════════ 對外：查詢與互動 ═════════
+// 象山的 3D 登山客：整個畫面照原本的畫法畫完，再把 3D 登山客畫在上面一層（站的位置、大小照原本的人）
+if (H3D_P) { const R0 = S.render; S.render = function(s){ R0(s); if (SX.full3d && SX.full3d.hero) SX.full3d.hero(s, !!M && M.id === 'xiangshan'); }; }
 S.hitTest = function(x, y){
   // 同山遇見的山友：點他（身體到名牌）→ 打招呼、加好友的小卡
   for (const mt of mates) if (mt.ghost && onScr(mt) && Math.abs(x - mt.sx) < Math.max(22, 40 * mt.u) && y > mt.ty - 6 && y < mt.sy + 6) return { who:{ id:mt.id, name:mt.name } };
@@ -5327,6 +5351,7 @@ S.snapshot = function(dist, duo){
     const left = clamp(Math.round(fx - comp.fx * cw), 0, sw - cw), top = clamp(Math.round(fy - comp.fy * ch), 0, sh - ch);
     const ow = Math.min(600, cw), oh = Math.round(ow / PHOTO_AR), c = mk(ow, oh), g = c.getContext('2d');
     g.drawImage(ocv, left, top, cw, ch, 0, 0, ow, oh);   // WebGL 畫布：同一段程式裡剛畫完、還沒交給螢幕，讀得到這一格
+    { const h3 = H3D_P && SX.full3d && SX.full3d.heroCanvas && SX.full3d.heroCanvas(); if (h3 && h3.width) { const k = h3.width / sw; g.drawImage(h3, left * k, top * k, cw * k, ch * k, 0, 0, ow, oh); } }   // 象山的 3D 登山客在另一張畫布，疊進照片
     // 檢查有沒有畫出東西改讀這張小照片，不讀登山畫面本身：一直從主畫布讀像素，瀏覽器可能把它改成較慢的繪製方式
     const px = g.getImageData(ow >> 1, oh >> 2, 1, 1).data;
     const url = px[3] === 0 ? '' : c.toDataURL('image/jpeg', 0.74);   // 還是沒畫出東西：不要存一張黑照片

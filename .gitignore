@@ -19,3 +19,8 @@ tools/*
 HANDOFF.md
 art/raw/
 art/raw_unused/
+
+# 象山地形格子和 ?g3d=full 用的路線檔（向政府購買的地形資料，能不能公開散布還不知道）：只放本機
+art/terrain/xiangshan.bin
+art/terrain/*-grids.json
+art/terrain/xiangshan.json

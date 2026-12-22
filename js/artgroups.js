@@ -12,7 +12,7 @@ G.WARM = /^hiker_(step8|stairs16)$/;
 // 不在這個畫面也拿得到（js/art.js 的 A.url）。新的圖要放進網頁（SX.art.img / url）就加在這裡（tools/check.js 會檢查）
 G.HTML = /^(gear_|gearme_|icon_coin$|face_|pet_[a-z]+_face$|emo_|wx_|icon_lock$|cairn$|hut_|note_|deck_view$|bench$|treasure_box$|hiker_walk$|sign_wood$|summit_marker$|map_pin$|zk_|item_)/;   // zk_ 圖鑑小圖、item_ 收集品（樹枝、紅檜香枝、緞帶、營火）
 // 不畫在畫布上的圖：開遊戲的讀取畫面小柴犬（css 直接用檔案）、寵物大頭照（只在網頁上）
-G.NONE = /^(shiba_run$|pet_[a-z]+_face$|zk_|item_cedar$)/;   // zk_ 圖鑑小圖、紅檜香枝只在背包、圖鑑頁
+G.NONE = /^(shiba_run$|pet_[a-z]+_face$|zk_|item_cedar$|hiker3d_face_)/;   // zk_ 圖鑑小圖、紅檜香枝只在背包、圖鑑頁；hiker3d_face_ 全 3D 登山客的五官（js/full3d.js 自己讀）
 // 地圖：立體地圖、雲、路標、鎖頭、右上天氣小圖、登山口的人（下雨穿雨衣）＋帶著的寵物走路圖
 const MAP = /^(map_|icon_lock$|wx_|hiker_(rain_)?walk$)/;
 // 山友大廳：廣場背景、面向鏡頭／往旁邊走的人、坐下和打招呼的動作、頭上的表情

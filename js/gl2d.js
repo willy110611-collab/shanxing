@@ -45,13 +45,26 @@ void main(){ vU = aU; vA = aA; vD = aP.z; vE = aE; vK = floor(aA.w * 0.5 + 0.000
 // 路面和兩側地面的交界（2026-12-08 主人看過示意後決定：邊界要看不出來）：不用一條線分開，照雜訊一塊一塊互相滲進去。
 // vE＝離路緣幾公尺（正：路面裡）。草最多長進路面 EDGE_IN 公尺（幾公尺慢慢變一次），再加兩層小雜訊把交界打散成不規則的缺口（石頭、泥土也會散到草裡 EDGE_R1 + EDGE_R2 的一半）；
 // 交界那一圈染一點土色（一塊一塊的，不是一條帶子）。細的那兩層雜訊遠處淡掉（不然走路時遠處會閃）。離路緣夠遠的地方不算雜訊
+// 新銜接（gl2d 著色器 uSeam；註解放在字串外面，免得被當成玩家看得到的字）：
+//   只算路緣附近（省手機的效能）：交界最多在路裡 0.9 公尺＋柔邊 0.6（路半寬約 1.3 公尺，中間一定看得到路），草地 3 公尺外分層、色調都已回到原本，切開的地方看不出來
+//   新銜接（2026-12-22 主人：看得出哪裡是路，但路和草之間沒有硬直的線、看不出是兩張圖拼起來的；先只有象山，trail.js 的 SEAM_IDS）：
+//   交界線本身照沿路的大塊雜訊（扭曲過，6～10 公尺一個彎）前後游移、寬窄不一；靠近交界兩邊的色調互相靠近（各往兩張圖的平均色靠）；
+//   交界附近一顆一顆的土石散進草裡、草點長進路邊，疏密跟著另一層雜訊變。全部照地面座標算（走動、轉彎不會游動），細的那幾層遠處淡掉（不閃）
+//   交界在路緣往路裡幾公尺
+//   路面不伸出路緣（伸出去會爬上土坎、邊坡，變成一條直的鋸齒）：只讓草往路裡長，土石點另外散進草裡
+//   階梯立面那幾排不撒（立面圖是暗的，撒進草裡變成黑點）
+//   路邊 3 公尺內草地不分層：分層的邊順著土坎排成一條平行路緣的亮帶、直邊
+//   新銜接：階梯立面伸到路外的那一小塊照草地的明暗（不在每一階兩端各拉一條暗帶進草地）
+//   乾土帶（2026-12-22 主控轉來的參考觀念：路和綠草中間有一圈踩禿的乾土和枯草）：交界外 0.35～1.3 公尺（寬窄跟著雜訊變）草地換成偏黃的乾土色，
+//   保留草地貼圖的明暗；外緣彎彎曲曲、遠處淡掉；裡面零星幾株綠草，越往外越多，接回綠草地。顏色用我們自己的土色（uSoil）
+//   土坎只有十幾公分寬卻很陡，照坡面朝向算的明暗特別亮或特別暗，順著路緣拉成一條直帶：路緣 1 公尺內收斂（頂點的明暗不動，免得每段高低不同切出鋸齒）
 const MFS = `#version 300 es
 precision highp float;
 in vec2 vU; in vec4 vA; in float vD; in float vE; flat in float vK; in float vW;
 const float EDGE_IN = 0.75, EDGE_R1 = 1.0, EDGE_R2 = 0.25, EDGE_SOFT = 0.3, EDGE_SOIL = 0.6;
 float hN(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hN(i), hN(i + vec2(1.0, 0.0)), f.x), mix(hN(i + vec2(0.0, 1.0)), hN(i + vec2(1.0, 1.0)), f.x), f.y); }
-uniform sampler2D tR, tG, tS, tP, tB, tC, tD, tE, tF; uniform vec4 uRS; uniform vec4 uCS; uniform vec4 uCT; uniform vec2 uSS; uniform vec4 uFog; uniform vec2 uFD; uniform vec3 uSoil; uniform float uGW; uniform float uFar;
+uniform sampler2D tR, tG, tS, tP, tB, tC, tD, tE, tF; uniform vec4 uRS; uniform vec4 uCS; uniform vec4 uCT; uniform vec2 uSS; uniform vec4 uFog; uniform vec2 uFD; uniform vec3 uSoil; uniform float uGW; uniform float uFar; uniform float uSeam;
 out vec4 o;
 void main(){
   vec3 c;
@@ -67,15 +80,40 @@ void main(){
     vec3 rc = texture(tC, vec2(vU.x * uCS.x + 0.5, vU.y * uCS.y)).rgb, rd = texture(tD, vec2(vU.x * uCS.z + 0.5, vU.y * uCS.w)).rgb, re = texture(tE, vec2(vU.x * uCT.x + 0.5, vU.y * uCT.y)).rgb, rf = texture(tF, vec2(vU.x * uCT.z + 0.5, vU.y * uCT.w)).rgb;
     r = mix(r, vK < 0.5 ? rc : vK < 1.5 ? rd : vK < 2.5 ? re : rf, clamp(vW, 0.0, 1.0) * (1.0 - rs));
     if (ts > 0.5) r = texture(tS, vec2(vU.x * uSS.x + 0.5, vA.w)).rgb;
-    float eo = EDGE_SOFT + 0.5 * (EDGE_R1 + EDGE_R2);
-    if (vE > -eo && vE < EDGE_IN + eo) {
+    float eo = EDGE_SOFT + 0.5 * (EDGE_R1 + EDGE_R2), pz = 1.0;
+    if (uSeam > 0.5 && vE > -3.2 && vE < 2.2) {
+      float f1 = 1.0 - smoothstep(25.0, 70.0, vD), f2 = 1.0 - smoothstep(8.0, 28.0, vD);
+      vec2 qw = vec2(vN(vU * vec2(0.3, 0.12) + 1.3), vN(vU * vec2(0.3, 0.12) + 7.9));
+      float bg = vN(vU * vec2(0.45, 0.13) + qw * 2.2), md = vN(vU * vec2(1.4, 0.8) + qw + 4.1), fn = vN(vU * 4.5 + 9.3);
+      float bd = mix(0.05, 0.55, bg) - (md - 0.5) * 0.5 * f1 - (fn - 0.5) * 0.2 * f2;
+      float k = vE - max(bd, 0.03 + 0.05 * fn);
+      float sf = mix(0.1, 0.6, vN(vU * vec2(0.5, 0.22) + 21.0)), m = smoothstep(-sf, sf, k);
+      vec2 cp = vU * 2.4, ci = floor(cp), cf = fract(cp) - 0.5 - (vec2(hN(ci + 3.0), hN(ci + 5.0)) - 0.5) * 0.5;
+      float dn = vN(vU * vec2(0.22, 0.1) + 31.0), sp = (1.0 - smoothstep(0.1, 0.18 + 0.12 * hN(ci + 53.0), length(cf * vec2(1.0, 1.0 + hN(ci + 7.0))))) * f2 * step(hN(ci + 17.0), mix(0.08, 0.6, dn));
+      float zn = smoothstep(-1.2, -0.15, k) * (1.0 - smoothstep(0.15, 1.1, k)) * smoothstep(-0.9, -0.2, vE - 0.0) ;
+      sp *= 1.0 - rs;
+      m = k < 0.0 ? max(m, sp * zn * 0.9) : min(m, 1.0 - sp * zn * 0.85);
+      w = rs < 0.5 ? m : w * m; e = (1.0 - abs(m * 2.0 - 1.0)) * EDGE_SOIL * 0.7;
+      pz = smoothstep(0.8, 3.0, -vE);
+      vec3 rM = textureLod(tR, vec2(0.5, 0.5), 12.0).rgb, gM = textureLod(tG, vec2(0.5, 0.5), 12.0).rgb, mM = (rM + gM) * 0.5;
+      float tg = (1.0 - smoothstep(0.4, 2.4, -k)) * step(k, 0.6) * 0.5, tr = (1.0 - smoothstep(0.0, 0.6, k)) * 0.3 * (1.0 - ts);
+      g *= mix(vec3(1.0), mM / max(gM, vec3(0.03)), tg * 0.5); r *= mix(vec3(1.0), mM / max(rM, vec3(0.03)), tr);
+      float dw = mix(0.35, 1.3, vN(vU * vec2(0.4, 0.15) + 41.0)), bt = clamp(-k / dw, 0.0, 1.0);
+      float dry = 1.0 - smoothstep(0.5, 1.0, bt + (vN(vU * vec2(1.1, 0.6) + 47.0) - 0.5) * 0.7 * f1 + (vN(vU * 3.2 + 5.0) - 0.5) * 0.25 * f2);
+      vec2 tq = vU * 3.1, ti = floor(tq), tf = fract(tq) - 0.5 - (vec2(hN(ti + 63.0), hN(ti + 67.0)) - 0.5) * 0.5;
+      dry *= 1.0 - (1.0 - smoothstep(0.07, 0.17 + 0.1 * hN(ti + 69.0), length(tf))) * step(hN(ti + 61.0), 0.15 + 0.6 * bt) * f2;
+      float lg = dot(g, vec3(0.3, 0.59, 0.11)) / max(dot(gM, vec3(0.3, 0.59, 0.11)), 0.05);
+      g = mix(g, mix(uSoil * 1.45, vec3(0.7, 0.63, 0.4), 0.5) * (0.7 + 0.3 * lg), dry * 0.8 * f1 * (1.0 - rs));
+    } else if (vE > -eo && vE < EDGE_IN + eo) {
       float k = vE - EDGE_IN * vN(vU * vec2(0.9, 0.45) + 3.7) + (vN(vU * 2.3 + 11.0) - 0.5) * EDGE_R1 * (1.0 - smoothstep(30.0, 80.0, vD)) + (vN(vU * 6.0) - 0.5) * EDGE_R2 * (1.0 - smoothstep(15.0, 40.0, vD)), m = smoothstep(-EDGE_SOFT, EDGE_SOFT, k);
       w = rs < 0.5 ? m : w * m; e = (1.0 - abs(m * 2.0 - 1.0)) * EDGE_SOIL;
     }
     c = mix(g, r, w);
     c = mix(c, uSoil * (0.8 + 0.4 * r), e * 0.55 * (1.0 - ts));
     float sb = vA.y * 4.0, sq = (floor(sb) + smoothstep(0.75, 1.0, fract(sb))) / 4.0;
-    c *= mix(vA.y, sq, (1.0 - w) * (1.0 - smoothstep(40.0, 110.0, vD)));
+    float vy = uSeam > 0.5 && rs > 0.5 ? mix(1.0, vA.y, w) : vA.y;
+    if (uSeam > 0.5 && rs < 0.5) vy = mix(vy, clamp(vy, 0.84, 1.02), (1.0 - smoothstep(0.0, 1.0, -vE)) * (1.0 - smoothstep(0.0, 0.4, vE)));
+    c *= mix(vy, sq, (1.0 - w) * (1.0 - smoothstep(40.0, 110.0, vD)) * pz);
   }
   float dd = length(vec2(vD, vU.x)), f = clamp((dd - uFD.x) / (uFD.y - uFD.x), 0.0, 1.0); f = f * (2.0 - f);
   c = mix(c, uFog.rgb, f * uFog.a);
@@ -224,7 +262,7 @@ P.init = function(){
     gl.enableVertexAttribArray(ma('aU')); gl.vertexAttribPointer(ma('aU'), 2, gl.FLOAT, false, MESH_VS * 4, 12);
     gl.enableVertexAttribArray(ma('aA')); gl.vertexAttribPointer(ma('aA'), 4, gl.FLOAT, false, MESH_VS * 4, 20);
     gl.enableVertexAttribArray(ma('aE')); gl.vertexAttribPointer(ma('aE'), 1, gl.FLOAT, false, MESH_VS * 4, 36);
-    gl.useProgram(this.mprog); this.mu = {}; ['tR', 'tG', 'tS', 'tP', 'tB', 'tC', 'tD', 'tE', 'tF', 'uCS', 'uCT', 'uSS', 'uRS', 'uFog', 'uFD', 'uK', 'uZ', 'uSoil', 'uGW', 'uFar'].forEach(k => { this.mu[k] = gl.getUniformLocation(this.mprog, k); });
+    gl.useProgram(this.mprog); this.mu = {}; ['tR', 'tG', 'tS', 'tP', 'tB', 'tC', 'tD', 'tE', 'tF', 'uCS', 'uCT', 'uSS', 'uRS', 'uFog', 'uFD', 'uK', 'uZ', 'uSoil', 'uGW', 'uFar', 'uSeam'].forEach(k => { this.mu[k] = gl.getUniformLocation(this.mprog, k); });
     gl.uniform1i(this.mu.tR, 0); gl.uniform1i(this.mu.tG, 1); gl.uniform1i(this.mu.tS, 2); gl.uniform1i(this.mu.tP, 3); gl.uniform1i(this.mu.tB, 4); gl.uniform1i(this.mu.tC, 5); gl.uniform1i(this.mu.tD, 6); gl.uniform1i(this.mu.tE, 7); gl.uniform1i(this.mu.tF, 8);
   }
   gl.bindVertexArray(this.vao); gl.useProgram(this.prog);
@@ -638,7 +676,7 @@ P.mesh = function(m){
   gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tC || this.white); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, tD || this.white); gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_2D, tE || this.white); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, tF || this.white); gl.activeTexture(gl.TEXTURE0);
   const U = this.mu;
   gl.uniform4f(U.uRS, m.rs[0], m.rs[1], m.rs[2], m.rs[3]); { const q = m.cs; gl.uniform4f(U.uCS, q[0], q[1], q[2], q[3]); gl.uniform4f(U.uCT, q[4], q[5], q[6], q[7]); } gl.uniform2f(U.uSS, m.ss || 1, tS ? 1 : 0); gl.uniform3f(U.uK, m.k[0], m.k[1], m.k[2]); gl.uniform2f(U.uZ, (ZF + ZN) / (ZF - ZN), -2 * ZF * ZN / (ZF - ZN));
-  gl.uniform4f(U.uFog, m.fog[0], m.fog[1], m.fog[2], m.fog[3]); gl.uniform2f(U.uFD, m.fd[0], m.fd[1]); gl.uniform3f(U.uSoil, m.soil[0], m.soil[1], m.soil[2]); gl.uniform1f(U.uGW, m.gw || 30); gl.uniform1f(U.uFar, m.far || 240);
+  gl.uniform4f(U.uFog, m.fog[0], m.fog[1], m.fog[2], m.fog[3]); gl.uniform2f(U.uFD, m.fd[0], m.fd[1]); gl.uniform3f(U.uSoil, m.soil[0], m.soil[1], m.soil[2]); gl.uniform1f(U.uGW, m.gw || 30); gl.uniform1f(U.uFar, m.far || 240); gl.uniform1f(U.uSeam, m.seam ? 1 : 0);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); this.setBlend('source-over');
   gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_INT, 0);
   gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
