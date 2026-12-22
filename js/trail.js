@@ -1215,7 +1215,7 @@ function buildSprites(){
   if (zone === 'meadow') { zAdd(zs, 'grass_mound', SCALE.mound, 2.5); if (th.steam) zAdd(zs, 'rock_sulfur', SCALE.sulfur, 1.2); }
   if (zone === 'cloud') { zAdd(zw, 'log_moss', SCALE.mosslog, 1.1); zAdd(zs, 'stump_moss', SCALE.stump, 1.1); }
   if (zone === 'alpine') { zAdd(zt, 'tree_juniper', SCALE.juniper, 1.2); zAdd(zt, 'tree_snag', SCALE.snag, 0.7); }
-  if (FT_P) { SPR.cyathea = artOr('tree_cyathea', SCALE.cyathea, null); SPR.juniper = artOr('tree_juniper', SCALE.juniper, null); SPR.snag = artOr('tree_snag', SCALE.snag, null); }   // 林相整理預覽：照海拔挑，不分山的主題
+  if (FT_P) { SPR.cyathea = artOr('tree_cyathea', SCALE.cyathea, null); SPR.juniper = artOr('tree_juniper', SCALE.juniper, null); SPR.snag = artOr('tree_snag', SCALE.snag, null); }   // 林相整理：筆筒樹、圓柏、白木林照海拔挑，不分山的主題
   if (zs.length || zw.length) smallTab = mkTab(smallL.concat(zs, zw));   // zw：橫著很寬的（倒木），不排進貼著步道的植物牆，才不會壓到路
   hedgeTab = mkTab(hedgeL.concat(zs));   // 招牌的矮植物也排進貼著步道的那道植物牆，走過去才看得到
   const paintedPine =!!ART.get('tree_pine') && !ART.get('tree_broad');   // 手繪松樹旁邊放太多卡通圓樹會很不搭
@@ -1227,24 +1227,34 @@ function buildSprites(){
   if (FT_P) ftBuild();
 }
 
-// ═════════ 林相整理（預覽，只在測試網址 ?forest=tidy；主人 2026-12-22「調整現在我的一些樹木種類過於雜亂問題」） ═════════
+// ═════════ 林相整理（主人 2026-12-22「調整現在我的一些樹木種類過於雜亂問題」，看過預覽後同意做進去；測試網址 ?forest=old 看原本隨機抽的樣子） ═════════
 // 原本每一棵樹各自從整座山的樹種表隨機抽，松樹、闊葉樹、神木、筆筒樹一棵一棵亂插。改成：
 //   1. 照每段路的海拔分帶（蘇鴻傑 1984 台灣植群垂直分帶），每帶一種主角樹、一到兩種配角；
 //   2. 配角一叢一叢長（約 60～90 公尺一叢），換帶的地方用很慢的雜訊把交界打散成一塊一塊，不是一棵一棵換；
 //   3. 樹線以上不長高樹，只剩稀疏的玉山圓柏；
-//   4. 深淺三個版本也跟著一叢一叢變，旁邊的樹顏色接近。
+//   4. 深淺三個版本也跟著一叢一叢變，旁邊的樹顏色接近；
+//   5. 以箭竹草坡出名的山（FT_GRASS）草坡段維持開闊：只有零星一小片樹，其餘只長矮灌木和草。
 // 建世界時每段算一次存起來（ftK 樹種、ftV 深淺），畫的時候只查表，不多花力氣
-const FT_P = /[?&]forest=tidy\b/.test(location.search);
+const FT_P = !/[?&]forest=old\b/.test(location.search);
 const FT_KEYS = [null, 'broad', 'conifer', 'bigtree', 'sakura', 'cyathea', 'juniper', 'snag'];   // ftK 的編號；0：這段不長高樹
 // 海拔上限（公尺）、主角、配角：低海拔榕楠林帶 / 楠櫧林帶（闊葉樹＋筆筒樹，偶爾一片柳杉造林）/ 櫟林帶＝霧林（柳杉、檜木）/ 鐵杉雲杉林帶 / 冷杉林帶（白木林）/ 樹線以上
 const FT_BAND = [[500, 'broad', ['cyathea']], [1500, 'broad', ['cyathea', 'conifer']], [2500, 'conifer', ['broad']], [3100, 'conifer', ['snag']], [3500, 'conifer', ['snag']], [1e9, 'juniper', []]];
 const FT = { clump:75, sup:0.66, mix:240, edge:180, line:0.45 };   // clump：配角一叢多長（公尺）；sup：雜訊超過多少換配角；mix：換帶交界打散的高度（公尺）；edge：交界雜訊一塊多長（公尺）；line：樹線以上幾成的地方有圓柏
+// 草坡例外（主人 2026-12-22 同意）：山的 id → 從幾公尺海拔起是草坡（0：整條路）。只放查得到可靠資料的山，查不到的照一般海拔規則。
+//   合歡主峰、合歡東峰、合歡北峰、合歡西峰、石門山（登山口都在 3000 公尺以上）：林業及自然保育署合歡山國家森林遊樂區介紹，植群以冷杉林和玉山箭竹草原為代表，
+//     箭竹長在冷杉林之上、風大土淺的稜線（https://hehuanline.forest.gov.tw/basic/?node=10198）；整條路是草坡，夾零星的冷杉林。
+//   七星山（小油坑登山口 805 公尺起）：陽明山國家公園管理處簡報把「芒草箭竹草原」列為七星山的代表植被（另一種是昆欄樹純林）；
+//     清代定期燒山、只長芒草，所以叫草山。資料沒寫草坡從幾公尺開始，遊戲的路線從小油坑起算，整條算草坡
+//     （https://www.taiwan.nps.gov.tw/upload/file/2026-02-26/55126cfa-cf8c-4dc7-beb3-103838142277/永續草山保育前瞻簡報.pdf）。
+//   奇萊南峰、南華山：只查到遊記，沒有寫出草坡從哪裡開始的可靠資料，照一般規則。
+const FT_GRASS = { hehuan:0, hh_east:0, hh_north:0, hh_west:0, hh_shimen:0, qixing:0 };
+const FT_GP = { patch:90, keep:0.72 };   // 草坡上的零星小片樹：雜訊一塊約 90 公尺，超過 keep 的地方才有樹（約一兩成的路段）
 let ftK = null, ftV = null;
 function ftNoise(z, p, k){ const x = z / p, a = Math.floor(x), f = x - a, s = f * f * (3 - 2 * f); return lerp(Hh(a, k), Hh(a + 1, k), s); }
 function ftBuild(){
   ftK = new Uint8Array(N + 1); ftV = new Uint8Array(N + 1);
   FT_KEYS.forEach(k => { if (k && SPR[k]) SPR[k].ft = 1; });   // 這幾種樹的深淺跟著一叢一叢變（treeVar）
-  const a0 = (M && M.startAlt) || 0, a1 = (M && M.alt) || a0;
+  const a0 = (M && M.startAlt) || 0, a1 = (M && M.alt) || a0, gFrom = M && FT_GRASS[M.id];
   for (let i = 0; i <= N; i++) {
     const z = i * SEG, alt = lerp(a0, a1, clamp(z / total, 0, 1)) + (ftNoise(z, FT.edge, 9101) - 0.5) * FT.mix;
     let b = 0; while (alt > FT_BAND[b][0]) b++;
@@ -1254,6 +1264,7 @@ function ftBuild(){
     sup = sup.filter(k => SPR[k] && SPR[k].length);
     const c = ftNoise(z, FT.clump, 9102), key = !sup.length || c < FT.sup ? B[1] : sup[ftNoise(z, FT.clump * 2.3, 9103) < 0.55 ? 0 : sup.length - 1];
     ftK[i] = B[1] === 'juniper' && c > FT.line ? 0 : Math.max(0, FT_KEYS.indexOf(SPR[key] && SPR[key].length ? key : B[1]));
+    if (gFrom != null && lerp(a0, a1, clamp(z / total, 0, 1)) >= gFrom && ftNoise(z, FT_GP.patch, 9105) < FT_GP.keep) ftK[i] = 0;   // 草坡：大部分路段不長高樹
     ftV[i] = Math.min(2, (ftNoise(z, 40, 9104) * 3) | 0);
   }
 }
@@ -1423,9 +1434,9 @@ function treeAt(i){
     if (!cleared(i, side) && xo > rw + 2.8 - wl && Hh(i, k * 8 + 5) < treeP && xo < rw + SHADE_D && ftOk(i)) return true;
   }
   for (let k = 0; k < HEDGE_N; k++) { const h0 = 200 + k * 9; if (Hh(i, h0) <= wl * HEDGE_P && !al && Hh(i, h0 + 2) > 0.5 && Hh(i, h0 + 4) < 0.45 * wl && !cleared(i, Hh(i, h0 + 1) < 0.5 ? -1 : 1)) return true; }
-  const B = bendO[i]; if (B) for (let k = 0; k < B.length; k++) if (BEND_TREE[B[k].key]) return true;
-  if (ctAt(i) > 0.4 && !ctGv(i) && Hh(i, 975) < CT.canP) return true;   // 泥土小徑：上坡的樹枝伸到路上方（drawWorld 畫 canopy_branch 的同一個判斷）
-  return !al && Hh(i, 230) < TRUNK_P * wl;
+  const B = bendO[i]; if (B && ftOk(i)) for (let k = 0; k < B.length; k++) if (BEND_TREE[B[k].key]) return true;
+  if (ctAt(i) > 0.4 && !ctGv(i) && Hh(i, 975) < CT.canP && ftOk(i)) return true;   // 泥土小徑：上坡的樹枝伸到路上方（drawWorld 畫 canopy_branch 的同一個判斷）
+  return !al && Hh(i, 230) < TRUNK_P * wl && ftOk(i);
 }
 function buildShade(){
   const t = new Uint8Array(N + 1); treeSh = new Uint8Array(N + 1); treeD = new Float32Array(N + 1);
@@ -4383,7 +4394,8 @@ function sparkle(x, y, sc, t, m){
 }
 // 彎道內側的東西（bendO）：樹的樹幹貼著路緣，其他東西整個放在路緣外（gap 公尺）；美術圖晚載入時照當下有的圖挑
 function drawBend(o, i, j, fq, fade, snowTrees){
-  let arr = o.key === 'hedge' ? pick(hedgeTab, o.r) : (ftK && BEND_TREE[o.key] && ftK[i] ? treePick(i, o.r) : SPR[o.key]) || SPR.rock;   // 林相整理預覽：彎道的樹也照這段的林相
+  if (ftK && BEND_TREE[o.key] && !ftK[i]) return;   // 林相整理：這段不長高樹（樹線以上、草坡），彎道也不放樹
+  let arr = o.key === 'hedge' ? pick(hedgeTab, o.r) : (ftK && BEND_TREE[o.key] ? treePick(i, o.r) : SPR[o.key]) || SPR.rock;   // 彎道的樹也照這段的林相
   if (snowTrees && arr === SPR.conifer) arr = SPR.coniferS;
   if (!arr || !arr.length) return;
   const sp = arr[((o.r * 9.7) % 1 * arr.length) | 0], rw = rwF(i, o.f), tree = BEND_TREE[o.key];
@@ -4810,12 +4822,12 @@ function drawWorld(b, t, jHi, jLo, far){
       drawBend(o, i, j, fq, fade, snowTrees);
     }
     // 森林步道貼近鏡頭的高樹幹：樹冠在畫面外，只有樹幹頂端超出畫面上緣時才看得到（依頂端離畫面上緣多遠慢慢淡入，不會突然冒出來）
-    if (TEX.ct && ctAt(i) > 0.4 && !ctGv(i) && Hh(i, 975) < CT.canP) {   // 泥土小徑：上坡的闊葉樹枝伸到路上方（treeAt 同一個判斷，路上才有樹影）
+    if (TEX.ct && ctAt(i) > 0.4 && !ctGv(i) && Hh(i, 975) < CT.canP && ftOk(i)) {   // 泥土小徑：上坡的闊葉樹枝伸到路上方（treeAt 同一個判斷，路上才有樹影）
       const f = Hh(i, 976);
       if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
       ctCanopy(i, j, f, fq, fade * clamp((ctAt(i) - 0.4) / 0.3, 0, 1) * farA(j, CT.canJ, 8));
     }
-    if (SPR.trunk && hA > 0.005 && Hh(i, 230) < TRUNK_P * wl && !trunkNear(i) && !cleared(i, Hh(i, 231) < 0.5 ? -1 : 1) && !((Hh(i, 231) < 0.5 ? -1 : 1) === -cU && cA > 0.3)) {
+    if (SPR.trunk && hA > 0.005 && Hh(i, 230) < TRUNK_P * wl && ftOk(i) && !trunkNear(i) && !cleared(i, Hh(i, 231) < 0.5 ? -1 : 1) && !((Hh(i, 231) < 0.5 ? -1 : 1) === -cU && cA > 0.3)) {
       const sp = SPR.trunk[0], side = Hh(i, 231) < 0.5 ? -1 : 1, xo = rw + 1.5 + Hh(i, 232) * 2.4, f = Hh(i, 233);
       if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
       proj(j, f, false);
