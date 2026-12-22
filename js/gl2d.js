@@ -119,6 +119,7 @@ void main(){
   c = mix(c, uFog.rgb, f * uFog.a);
   float fe = smoothstep(0.55 * uFar, uFar, dd); c = mix(c, uFog.rgb, fe);
   float a = vA.z * (1.0 - smoothstep(0.7 * uFar, uFar, vD));
+  if (a < 0.004) discard;
   o = vec4(c * a, a);
 }`;
 SX.MESH_SLOTS = 4;   // 立體地面可以換的路面一共幾格（tC、tD、tE、tF）

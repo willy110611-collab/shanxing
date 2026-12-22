@@ -596,6 +596,7 @@ function buildTex(){
   if (TEX.riser) { TEX.riser.rows = rs.rows; TEX.riser.hx = rs.hx || 1; }   // hx：橫向拉長幾倍（木頭橫木左右鏡射拼成的圖，拉長後一階只露出其中一半，看不出左右對稱）
   RSH = roadShade();
   if (TH.contour) TEX.ct = { road:[varyTex('ct:dirt_leaf', mkTex('ground_dirt_leaf', RW * 2), true), varyTex('ct:gravel', mkTex('ground_gravel', RW * 2), true), railFrom() != null ? mirTex('ground_rail', RW * 2, [0, 0, 1, 1], false, true, 768) : null], rock:ctRockSpr(1), tall:ctTallSpr(CT.tallH), can:ctCanSpr(CT.canH, false), canM:ctCanSpr(CT.canH, true) };   // 山腰步道：兩種路面、石壁、陡降邊的高草、伸到路上的樹枝（左右各一張）
+  TEX.rim = ctTallSpr(CT.tallH);   // 往下掉的邊上那排高草（山腰步道、稜線邊緣、稜線步道共用同一組）
   TEX.sf = sfKinds.length ? sfKinds.map(k => mkTex(SURF[k].art, RW * 2)) : null;   // 特殊路面（棧橋、小溪上的橋、石瀑、吊橋）：這座山用到的那幾種
   TEX.water = sfKinds.some(k => SURF[k].water) ? mkTex(SURF_WATER.art, SURF_WATER.w * 2) : null;
   varyFree();
@@ -1787,10 +1788,12 @@ function mist(){
   return c;
 }
 // 遠景第 n 層跟著坡度上下挪幾像素（上坡往下沉、下坡浮上來；地平線和路不動）：每格直接挪位置畫，不重做任何快取
+const SKY_DN = 150;   // 天空圖畫到地平線下幾像素
+function skyBot(){ return SKY_DN - Math.max.apply(null, LOOK.climb.farPx); }   // 天空圖下緣最高會在地平線下幾像素（下坡時遠景往上浮）
 function plxDy(n){ return LOOK.climb.farPx[n] * hero.gr * U; }
 function drawSkyArt(e, key, hd, a, frac){
   if (a <= 0.01) return;
-  const f = e.frames[0], h = HOR + 150 * U, sx = Math.max(W * 1.05, h * f.w / f.h) / f.w, L = plxLayers(key, e), M = mist();   // sx：原圖每像素畫多寬
+  const f = e.frames[0], h = HOR + SKY_DN * U, sx = Math.max(W * 1.05, h * f.w / f.h) / f.w, L = plxLayers(key, e), M = mist();   // sx：原圖每像素畫多寬
   ctx.globalAlpha = a;
   for (let n = 0; n < L.length; n++) {
     const p = L[n].p, c = L[n].c, w = c.width * sx, dy = plxDy(n), y0 = h * p[0] + p[4] * U * frac + (n ? dy : 0), lh = h * (p[1] - p[0]) + (n ? 0 : dy), off = hd * p[3];   // 最上層（天空）頂端不動，只把下緣的遠山拉下來一點
@@ -1804,7 +1807,7 @@ function drawSkyArt(e, key, hd, a, frac){
 // 山腰步道陡降那一邊看得到地平線底下很遠的地方（平常都被地面蓋住）：天空圖畫到地平線下 150 像素就結束，底下是一整片山谷底色，
 // 中間一條筆直的橫線（2026-11-24 截圖）。天空圖下緣往下淡進霧色、再下面整片霧：像山谷裡的雲霧，不是破洞。霧色換了才重做（4×64）
 // 每座山都畫（平常被地面蓋住）：真實地形有下坡，哪一座山都可能看到地平線底下（2026-12-23 巡檢：頭鷹山、光頭山、東郡大山、內嶺爾山）
-const VMIST = { a:90, b:150 };   // 地平線下幾像素開始變霧、到幾像素全是霧（天空圖最下緣是 150）
+const VMIST = { a:90 };   // 地平線下幾像素開始變霧；到天空圖下緣（skyBot）全是霧：坡度讓遠景往上浮的時候下緣也不會露出來
 let vmC = null;
 function valleyMist(){
   if (!vmC || vmC.hk !== hazeCss) {
@@ -1812,8 +1815,8 @@ function valleyMist(){
     for (let q = 0; q <= 8; q++) gr.addColorStop(q / 8, rgba(hazeRgb, ease01(q / 8).toFixed(3)));
     g.fillStyle = gr; g.fillRect(0, 0, 4, 64); vmC.hk = hazeCss;
   }
-  ctx.globalAlpha = 1; ctx.drawImage(vmC, 0, 0, 4, 64, 0, HOR + VMIST.a * U, W, (VMIST.b - VMIST.a) * U + 1);
-  ctx.fillStyle = hazeCss; ctx.fillRect(0, HOR + VMIST.b * U, W, H);
+  ctx.globalAlpha = 1; ctx.drawImage(vmC, 0, 0, 4, 64, 0, HOR + VMIST.a * U, W, (skyBot() - VMIST.a) * U + 1);
+  ctx.fillStyle = hazeCss; ctx.fillRect(0, HOR + skyBot() * U, W, H);
 }
 function drawBG(t, dist){
   const SA = skyArt(palA);
@@ -2110,7 +2113,7 @@ let hazeBase = [223, 230, 226], hazeK = '';
 // 天空圖地平線那一條的平均色（沒有圖、還沒解碼好回 null）
 function skyHorizon(key){
   const e = ART.get(SKY_ART[key]), f = e && e.frames[0]; if (!f || !e.img || e.img.complete === false) return null;
-  const t = mk(16, 1), g = t.getContext('2d'), py = HOR / (HOR + 150 * U);
+  const t = mk(16, 1), g = t.getContext('2d'), py = HOR / (HOR + SKY_DN * U);
   g.drawImage(e.img, f.x, f.y + f.h * (py - 0.03), f.w, f.h * 0.06, 0, 0, 16, 1);
   const d = g.getImageData(0, 0, 16, 1).data; let a = 0; const sky = [0, 0, 0];
   for (let k = 0; k < 64; k += 4) { sky[0] += d[k] / 16; sky[1] += d[k + 1] / 16; sky[2] += d[k + 2] / 16; a += d[k + 3]; }
@@ -3045,6 +3048,11 @@ function buildSlopes(){
     if (edgeK[i] > 0 && Math.sign(xSlope[i]) === dropS[i]) xSlope[i] *= 1 - edgeK[i];   // 掉下去那一側不會同時是往上的山壁
   }
 }
+// 往下掉的邊（貼著稜線邊緣的那一側、稜線步道的兩側）：邊上一排高草，地面掉下去幾公尺後淡進霧裡（2026-12-23 巡檢 頭鷹山 9382、光頭山 7988 公尺：真實地形的陡坡上，
+// 掉下去的那面草坡像一道綠牆，外緣一條直的硬邊貼在山谷的霧前面）。rim：高草種在土坎頂外幾公尺；f0～f1：離土坎頂幾公尺開始淡、到幾公尺全淡掉；tufts：每段幾叢
+const EDGE = { rim:0.8, f0:2.5, f1:8, tufts:2 };
+function edgeW(i, side){ const q = i < 0 ? 0 : i > N ? N : i; return Math.max(rdA[q] || 0, side === dropS[q] ? edgeK[q] : 0); }   // 這一側多像往下掉的邊（0～1）
+function edgeFade(i, side, de){ const w = edgeW(i, side); return w > 0 ? 1 - w * ease01((de - EDGE.f0) / (EDGE.f1 - EDGE.f0)) : 1; }   // de：離土坎頂幾公尺
 // ───────── 山腰步道（2026-11-24 核准的新路型）─────────
 // theme.contour 的山（觀音山、七星山、抹茶山、太平山）：路線上幾段沿著山腰走，一邊約 45 度陡降、看得到山谷和遠山，一邊約 40 度陡升。兩種：
 // 泥土小徑（落葉土路；上坡雜草＋闊葉樹枝伸到路上方、路上斑駁樹影）、碎石路＋石壁（淺灰碎石路；上坡是灰白石灰岩壁，縫裡長草）。陡降那一邊路緣一排高草和灌木。
@@ -3617,7 +3625,7 @@ const G3_NS = G3_ROAD.length + 2 + G3_SIDE.length + G3_EXT.length, G3_NC = 1 + G
 const G3C = { id:null, m:new Map() }, G3_EL = [8, 30], G3_FALL = 0.3;
 function g3Seg(i){
   let e = G3C.m.get(i); if (e) return e;
-  e = new Float32Array(G3_NC * 3); const rw = rwAt(i);
+  e = new Float32Array(G3_NC * 4); const rw = rwAt(i);   // 每個點：離路中心多遠、多高、草地小起伏、往下掉的邊淡掉多少
   for (let c = 0; c < G3_NC; c++) {
     const k = c - G3_NS, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1;
     let d, h = 0;
@@ -3628,7 +3636,7 @@ function g3Seg(i){
       if (ext < 0) { d = r === 0 ? rw + bw * 0.5 : r === 1 ? rw + bw : rw + bw + G3_SIDE[r - 2]; h = terrH(i, side, d); }
       else { const ge = rw + bw + G3_SIDE[G3_SIDE.length - 1], h1 = terrH(i, side, ge), h0 = terrH(i, side, ge * 0.85); d = GW * G3_EXT[ext]; const x = d - ge, sl = clamp((h1 - h0) / (ge * 0.15), -1.2, 1.2); let L; L = sl > 0 ? G3_EL[0] : G3_EL[1]; h = h1 + sl * L * (1 - Math.exp(-x / L)) - G3_FALL * x * ease01(x / 60) + (vn2(i * 0.03, d * 0.015, side > 0 ? 83 : 89) - 0.5) * 0.12 * x; }   // 外緣延伸：照最外那段的坡度、越外越緩，再往外慢慢降下去（人在山上，遠處的地在腳下：畫好的遠山、雲海照樣露出來，不會被一大片草地蓋住），加一點小起伏
     }
-    e[c * 2] = d; e[c * 2 + 1] = h; e[G3_NC * 2 + c] = G3B && k !== 0 && q >= G3_ROAD.length ? g3b(i, side, d) : 0;   // 草地小起伏多高（低窪處壓暗用）
+    e[c * 2] = d; e[c * 2 + 1] = h; e[G3_NC * 3 + c] = k !== 0 && q >= G3_ROAD.length ? edgeFade(i, side, d - rw - bankWd(i, side)) : 1; e[G3_NC * 2 + c] = G3B && k !== 0 && q >= G3_ROAD.length ? g3b(i, side, d) : 0;   // 草地小起伏多高（低窪處壓暗用）
   }
   if (G3C.m.size > 600) for (const key of G3C.m.keys()) if (key < bG - 4) G3C.m.delete(key);
   G3C.m.set(i, e); return e;
@@ -3672,7 +3680,7 @@ function meshGround(b){
       const d = lerp(A[c * 2], B[c * 2], f), h = road ? hr : ht + lerp(A[c * 2 + 1], B[c * 2 + 1], f);   // 階梯兩旁的山坡是平順的斜坡（不跟著一階一階：2026-11-25 主人說真的步道旁草皮不會長成一階一階）；階梯比坡面低一點點，像切進山坡裡，交界是土坎
       const w = k === 0 ? 1 : road ? (q === G3_ROAD.length - 1 ? 0.5 : 1) : 0;
       V[o] = xc + side * d - camX; V[o + 1] = h - camY; V[o + 2] = zr; V[o + 3] = side * d; V[o + 4] = za - h; V[o + 5] = w + (rs && (road || q === G3_ROAD.length) ? 2 : 0); V[o + 6] = 1;   // 立面那兩排：路緣外第一個點也標成立面（路面比例 0）。以前只標到路緣，路緣到土坎那一格裡「是不是立面」從中間切一刀，每一階兩端各多出一塊深色的方塊伸到草地上（夜晚特別明顯，2026-11-26 回報的圖層錯位）
-      V[o + 7] = fade; V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
+      V[o + 7] = fade * lerp(A[nc * 3 + c], B[nc * 3 + c], f); V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
       nv++;
     }
     if (prev >= 0) for (let c = 0; c < nc - 1; c++) { const a = prev + c, a2 = a + 1, d0 = base + c, d1 = d0 + 1; I[ni++] = a; I[ni++] = a2; I[ni++] = d1; I[ni++] = a; I[ni++] = d1; I[ni++] = d0; }
@@ -3706,8 +3714,8 @@ function meshGround(b){
   const far = DRAW * SEG, PX = G3PX, PY = G3PY;
   for (let r = 0; r < rows; r++) {
     const o0 = r * nc * G3_VS, Z = V[o0 + 2]; if (Z < HZB.z) continue;   // 跟舊畫法一樣：這麼近的地面不算進霧帶
-    const fz = (1 - ease01((Z - 0.7 * far) / (0.3 * far))) * V[o0 + 7], k = F / Z;
-    for (let c = 0; c < nc; c++) { const o = o0 + c * G3_VS; PX[c] = fz > 0.5 ? W / 2 + V[o] * k : NaN; PY[c] = HOR - V[o + 1] * k; }   // 跟著色器同一套淡出（只有最遠那段）：看得到一半以上的點才算天際線
+    const fz = 1 - ease01((Z - 0.7 * far) / (0.3 * far)), k = F / Z;
+    for (let c = 0; c < nc; c++) { const o = o0 + c * G3_VS; PX[c] = fz * V[o + 7] > 0.5 ? W / 2 + V[o] * k : NaN; PY[c] = HOR - V[o + 1] * k; }   // 跟著色器同一套淡出（只有最遠那段）：看得到一半以上的點才算天際線
     for (let c = 0; c < nc - 1; c++) { if (PX[c] !== PX[c] || PX[c + 1] !== PX[c + 1]) continue; edgeAt(SK, PX[c], PY[c], PX[c + 1], PY[c + 1], false); if (PY[c] < yT) { yT = PY[c]; zT = Z; } }
   }
   if (yT < H) horizonBand(yT, HZB.a, SK, zT);
@@ -4873,6 +4881,16 @@ function drawWorld(b, t, jHi, jLo, far){
       if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
       proj(j, f, false);
       plantAt(sp, i, side, rw + bankWd(i, side) + CT.rim * (0.7 + 0.8 * Hh(i, h0 + 3)), sc, fq, farA(j, 30, 8), tlA, true);
+    }
+    // 往下掉的邊（稜線邊緣那一側、稜線步道兩側）：邊上也是一叢一叢高草（山腰步道陡降那一邊上面已經種了，不重複）
+    if (TEX.rim) for (let sd = -1; sd <= 1; sd += 2) {
+      const ew = tlA > 0.01 && sd === -cU ? 0 : edgeW(i, sd), rmA = ew > 0.05 ? fade * ew * farA(j, CT.tallJ, 8) : 0;
+      if (rmA > 0.01) for (k = EDGE.tufts - 1; k >= 0; k--) {
+        const h0 = (sd > 0 ? 940 : 950) + k * 4, f = (k + 0.15 + 0.7 * Hh(i, h0)) / EDGE.tufts, arr = TEX.rim, sp = arr[(Hh(i, h0 + 1) * arr.length) | 0], sc = 0.75 + 0.55 * Hh(i, h0 + 2);
+        if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
+        proj(j, f, false);
+        plantAt(sp, i, sd, rw + bankWd(i, sd) + EDGE.rim * (0.7 + 0.8 * Hh(i, h0 + 3)), sc, fq, farA(j, 30, 8), rmA, true);
+      }
     }
     // 彎道內側的大樹、巨石、岩壁、高箭竹（大彎再加幾叢灌木）：路繞過它轉彎，也擋住彎過去的那段路
     const BO = bendO[i];

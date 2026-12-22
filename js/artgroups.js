@@ -45,7 +45,7 @@ const MT = [
   [G.ONDEMAND, forestOn], [/^tree_(cyathea|snag|juniper)$/, forestOn],
   [/^tree_pine_snow$/, m => th(m, 'snow')], [/^tree_big$/, m => th(m, 'bigtree')], [/^tree_sakura$/, m => th(m, 'sakura')], [/^rock_sulfur$/, m => th(m, 'steam')],
   [/^waterfall$/, m => !th(m, 'alpine')],
-  [/^(ground_dirt_leaf|ground_gravel|grass_tall_slope|canopy_branch|rock_wall_slope)$/, m => th(m, 'contour')],   // 山腰步道
+  [/^(ground_dirt_leaf|ground_gravel|canopy_branch|rock_wall_slope)$/, m => th(m, 'contour')],   // 山腰步道（陡降邊的高草 grass_tall_slope 每座山都用：稜線邊緣也種）
   [/^ground_dirt$/, m => road(m) === 'dirt'], [/^ground_stone$/, m => road(m) === 'stairs'], [/^ground_scree$/, m => road(m) === 'scree'],   // 路面：一座山一種
   [/^ground_steps$/, m => road(m) !== 'stairs'], [/^ground_stone_moss$/, m => road(m) === 'stairs' && !th(m, 'alpine')],
   [/^ground_riser_stone$/, m => road(m) === 'stairs'], [/^ground_riser_wood$/, m => road(m) !== 'stairs' && road(m) !== 'scree'],

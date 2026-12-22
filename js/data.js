@@ -728,7 +728,7 @@ SX.SOURCES = {
   credit: [
     { name:'Pixabay', org:'背景音樂與音效', url:'https://pixabay.com/' },
     { id:'osm', name:'© OpenStreetMap contributors', org:'步道路線的形狀（ODbL）', url:'https://www.openstreetmap.org/copyright' },
-    { id:'dem', name:'地形高度：主人提供的 5 公尺數值地形資料（向政府購買）', org:'象山步道的上下坡' },
+    { id:'dem', name:'地形高度：製作者提供的 5 公尺數值地形資料（向政府購買）', org:'每一座山步道的上下坡和沿途海拔' },
   ],
   // 每座山：url 是官方頁面或 SX.NOSRC；note 一句白話，說哪些數字用官方的
   mountain: {
