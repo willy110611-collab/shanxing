@@ -966,3 +966,17 @@ The same little girl in every image: a shy, gentle 6-year-old girl lost in the m
 
 - 去背：葉子細的這 7 張用「葉子色」假設洗洋紅（art/despill.js LEAF_ART），竹叢整張沒有紅褐色，最後再把偏紅的點拉回黃綠（NO_RED_ART）。
 - 冬天積雪沒有各自的圖：針葉樹（柳杉、二葉松、鐵杉、冷杉）在地上積雪時都換成 `tree_pine_snow`。
+
+## 第 38 批：按鈕和下方功能列（2026-12-22 主人選定 A 蜜色木頭）
+
+設計稿 `_給Gemini畫圖/10_按鈕設計/設計_A.png`，提示詞在同資料夾 `提示詞_零件.md`。洋紅底、沒有字。平常和按下去（`_dn`）兩張外框要對得上（差不到 1%）。
+
+| 檔名 | 內容 |
+|---|---|
+| `btn_wood` / `btn_wood_dn` | 木頭按鈕（一般），平常／按下去 |
+| `btn_go` / `btn_go_dn` | 綠色按鈕（重要的），平常／按下去 |
+| `btn_red` / `btn_red_dn` | 磚紅色按鈕（刪除、取消），平常／按下去 |
+| `btn_round` / `btn_round_dn` | 圓形按鈕（登頂俯瞰的拍照），平常／按下去 |
+| `nav_bar` | 下方功能列的長木板 |
+| `nav_map` `nav_daily` `nav_bag` `nav_album` `nav_friend` `nav_settings` | 功能列六個圖示，帶圓形凹槽 |
+| `nav_camera` | 相機，沒有底盤（放在登頂俯瞰的圓形按鈕裡） |
