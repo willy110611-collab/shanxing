@@ -39,8 +39,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 
 /* 按鈕 */
 .cbtn,.woodBtn{background:linear-gradient(#fff4d6,#f0dcae);border:2.5px solid var(--ink);border-radius:var(--irrS);padding:11px 18px;font-size:17px;color:var(--ink);position:relative;
-  box-shadow:0 4px 0 var(--ink),0 6px 8px rgba(58,30,10,.25),inset 1.5px 1.5px 0 #fff,inset -2px -3px 0 rgba(160,110,60,.3);transition:transform .08s,box-shadow .08s;text-shadow:none}
-.cbtn:active,.woodBtn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink),inset 0 2px 4px rgba(120,80,40,.3)}
+  box-shadow:0 4px 0 var(--ink),0 6px 8px rgba(58,30,10,.25),inset 1.5px 1.5px 0 #fff,inset -2px -3px 0 rgba(160,110,60,.3);transition:transform .28s var(--spring),box-shadow .08s;text-shadow:none}
+.cbtn:active,.cbtn.dn,.woodBtn:active{transform:translateY(3px) scale(.97);transition-duration:.04s;box-shadow:0 1px 0 var(--ink),inset 0 2px 4px rgba(120,80,40,.3)}
 .woodBtn{background:var(--woodBg);color:#fff7e4;text-shadow:var(--txo)}
 .cbtn.sm{padding:7px 12px;font-size:14px;border-radius:11px 13px 10px 14px/13px 10px 14px 11px}
 .cbtn.go{background:linear-gradient(#a6d98a,#6fb257);color:#fff;text-shadow:var(--txo);font-size:19px;box-shadow:0 4px 0 var(--ink),0 6px 8px rgba(30,60,20,.3),inset 1.5px 1.5px 0 rgba(255,255,255,.6),inset -2px -3px 0 rgba(30,90,30,.3)}
@@ -205,8 +205,8 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .gpsTag.on{display:block}
 
 .dock{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:3;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:7px}
-.dbtn{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12.5px;padding:5px 0;border-radius:12px 14px 11px 15px/14px 11px 15px 12px;transition:transform .08s;color:#fff7e4;text-shadow:var(--txo)}
-.dbtn:active{transform:scale(.92);background:rgba(58,42,32,.25)}
+.dbtn{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12.5px;padding:5px 0;border-radius:12px 14px 11px 15px/14px 11px 15px 12px;transition:transform .28s var(--spring);color:#fff7e4;text-shadow:var(--txo)}
+.dbtn:active,.dbtn.dn{transform:translateY(3px) scale(.9);transition-duration:.04s}
 .dbtn.on{background:rgba(255,231,168,.35);box-shadow:inset 0 0 0 2px var(--ink)}
 .dbtn i{width:30px;height:26px;display:block;background-repeat:no-repeat;background-position:center;background-size:contain;filter:drop-shadow(0 1px 0 rgba(58,42,32,.6))}
 .i-map{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 26'%3E%3Cpath d='M3 5l8-2.5 8 3 8-2.5v18l-8 2.5-8-3-8 2.5z' fill='%23f4e3b8' stroke='%233a2a20' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M11 2.5v18M19 5.5v18' stroke='%233a2a20' stroke-width='1.4'/%3E%3Cpath d='M7 14l3-3 3 4 3-5 4 5' fill='none' stroke='%237dbb63' stroke-width='1.8'/%3E%3C/svg%3E")}
@@ -247,7 +247,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 #restSheet h4{font-weight:normal;font-size:15px;line-height:1.2;text-align:center;margin-bottom:6px}
 #restSheet .rsBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 #restSheet .cbtn{min-width:0;min-height:52px;padding:4px 0!important;font-size:13.5px;line-height:1.2;white-space:nowrap;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
-#scrClimb #restSheet .cbtn{border-width:10px 7px!important;border-image-width:10px 7px!important}   /* 木牌按鈕的框畫細一點，四個字才放得下 */
+#scrClimb #restSheet .cbtn{border-width:10px 7px!important;border-image-width:18px!important}   /* 這一排比較高：圓角小一點，四個字才放得下 */
 #scrClimb #restSheet .cbtn::before{width:24px!important;height:24px!important}
 /* 綠色、紅色按鈕的字有深色描邊，小字要用淺色才看得清楚 */
 #restSheet .cbtn.go small,.cbtn.go small,.cbtn.red small{color:#fffbea;text-shadow:0 1px 1px rgba(40,60,20,.8)}
@@ -1028,7 +1028,7 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .pkRec{font-style:normal;font-size:11px;margin-left:6px;padding:1px 6px;border-radius:8px;background:#f2c35a;color:var(--ink);vertical-align:2px}   /* 群峰卡片、找山：推薦的那一座 */
 #scrMap:has(#routeCard.on) #mapMenu{opacity:0;pointer-events:none}   /* 卡片打開時收起「選單」木牌，不壓到「出發登山」 */
 .summitBig>img{height:1.15em;width:auto;vertical-align:-3px;margin-right:4px}   /* 登頂卡片「山幣 +N」的小錢幣 */
-#scrClimb #restSheet #rsDown{position:absolute;right:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時想下山：木牌右上角，按兩次 */
+#scrClimb #restSheet #rsDown{position:absolute;right:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時想下山：木牌右上角，按兩次 */
 #restSheet h4{padding:0 64px}   /* 右上角留給「下山」 */
 
 /* ───────── 山頂時刻：登頂後第一人稱看出去（登頂插圖放大成整個畫面，可以左右轉頭） ───────── */
@@ -1040,9 +1040,9 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 #topView.tv-fog>i,#topView.tv-rain>i,#topView.tv-snow>i{background:linear-gradient(rgba(226,232,238,.72),rgba(226,232,238,.5))}
 #topView>p{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 64px);margin:0;text-align:center;color:#fff7e4;text-shadow:var(--txo);font-size:15px;pointer-events:none}
 #topView>p>b{display:block;font-family:var(--fontT,inherit);font-size:26px;letter-spacing:.08em}
-#tvShot{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:72px;height:72px;margin-left:-36px;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--paperBg);border:4px solid var(--wood);box-shadow:0 0 0 2.5px var(--ink),0 5px 14px rgba(20,14,8,.45),inset 0 2px 0 rgba(255,255,255,.7);transition:transform .12s}
+#tvShot{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:72px;height:72px;margin-left:-36px;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--paperBg);border:4px solid var(--wood);box-shadow:0 0 0 2.5px var(--ink),0 5px 14px rgba(20,14,8,.45),inset 0 2px 0 rgba(255,255,255,.7);transition:transform .28s var(--spring)}
 #tvShot img{width:44px;height:44px;object-fit:contain;pointer-events:none}
-#tvShot:active{transform:scale(.92)}
+#tvShot:active,#tvShot.dn{transform:translateY(2px) scale(.94);transition-duration:.04s}
 #app:has(#topView) #toast{z-index:61}   /* 山頂時刻拍照後的提示要蓋在風景上面，不然看不到 */
 #tvDone{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);min-width:64px;height:48px;padding:0 10px;color:#fff7e4;font-family:var(--fontT);font-size:17px;letter-spacing:.12em;text-shadow:var(--txo);white-space:nowrap}
 #tvDone::after{content:"";display:inline-block;width:8px;height:8px;margin-left:5px;border:solid #fff7e4;border-width:2.5px 2.5px 0 0;transform:rotate(45deg);filter:drop-shadow(0 0 1px #3a2a20)}
@@ -1076,7 +1076,7 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 .ucRules{list-style:disc;padding-left:20px;margin-bottom:12px;font-size:13.5px;line-height:1.65}
 
 /* ───────── 路上的小東西、收集品、圖鑑（2026-12-16 主人核准）───────── */
-#scrClimb #restSheet #rsFire{position:absolute;left:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時生小營火：木牌左上角（有樹枝才出現） */
+#scrClimb #restSheet #rsFire{position:absolute;left:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時生小營火：木牌左上角（有樹枝才出現） */
 #zkPop{position:absolute;left:10px;top:42%;z-index:7;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:2.5px solid var(--ink);border-radius:999px;background:linear-gradient(170deg,#fff7e2,#f0dfb8);color:var(--ink);box-shadow:0 3px 0 var(--ink);
   transform:translateX(calc(-100% - 20px));opacity:0;transition:transform var(--t) var(--ease),opacity var(--t) var(--ease);pointer-events:none;text-align:left}
 #zkPop.on{transform:none;opacity:1;pointer-events:auto;animation:zkBob 2.4s ease-in-out infinite}

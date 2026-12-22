@@ -20,13 +20,13 @@ $opaque = '^(sky_|ground_|enc_|scene_|plaza_|load_|cover_|ui_page$|summit_(' + (
 # 要畫在畫布上的圖不能放進來（tools/check.js 會擋）：face_ 狀態臉、wx_ 右上天氣、emo_ 廣場頭上的表情、map_ 地圖、icon_lock 地圖木牌上的鎖
 # zk_ 圖鑑小圖、item_cedar 紅檜香枝（第 34 批）只在相簿「圖鑑」和路上跳出的小卡、背包收集品（網頁）上顯示：用到才下載、裁透明邊
 # icon_locate（地圖左下「我的位置」圓木牌，第 27 批）是網頁按鈕的背景圖：照 icon_ 這組走（只在網頁上、用到才下載、讀取畫面先下載），去洋紅底存透明 webp
-$htmlOnly = '^(t_|gear_|stamp_|ui_|icon_(?!lock$)|rarity_|badge_|title_logo$|encounter_frame$|cover_(portrait|key)$|mist_(tl|tr|bl|br)$|zk_|item_cedar$)'
+$htmlOnly = '^(t_|gear_|stamp_|ui_|btn_|nav_|icon_(?!lock$)|rarity_|badge_|title_logo$|encounter_frame$|cover_(portrait|key)$|mist_(tl|tr|bl|br)$|zk_|item_cedar$)'
 # 不在開遊戲時下載，跳出卡片、打開視窗時才載（manifest 標 lazy）：大插圖＋只在網頁上顯示的圖＋出發前的小山讀取圖（load_default，按下出發才下載那一座的，js/mtload.js）
 $lazy = '^(enc_|scene_|load_|gearme_|summit_(' + ($mts -join '|') + ')$)|' + $htmlOnly
 # 介面的按鈕、木框、圖示每個畫面都看得到：讀取畫面時就先下載好（manifest 標 pre），只下載、不解開放記憶體
 # （2026-11-24 改成用到才下載後，更新完第一次打開按鈕透明到圖下載完，決定先下載好）。寶物卡、集印照樣打開背包才下載
 # 封面（cover_portrait 直版、cover_key 橫版，不去背的整張圖）、點封面後往四面散開的四團雲（mist_tl／mist_tr／mist_bl／mist_br，去洋紅底）：讀取畫面跑完就要用，也先下載好
-$pre = '^(ui_|icon_|rarity_|badge_|title_logo$|encounter_frame$|cover_(portrait|key)$|mist_(tl|tr|bl|br)$)'
+$pre = '^(ui_|btn_|nav_|icon_|rarity_|badge_|title_logo$|encounter_frame$|cover_(portrait|key)$|mist_(tl|tr|bl|br)$)'
 
 # 合法的名字只有一個來源：docs\GEMINI繪圖清單.md 裡用反引號標起來的英文名
 $doc = [IO.File]::ReadAllText((Join-Path $here '..\docs\GEMINI繪圖清單.md'))
@@ -60,7 +60,7 @@ Get-ChildItem $raw -File -Recurse | Where-Object { $_.Extension -match '^\.(png|
     # 透明圖存 WebP（同畫質比 png 小十倍左右）
     $out = Join-Path $here "$name.webp"; $tmp = Join-Path $tmpDir "$name.webp"
     # 寵物（含第一批 shiba_walk）的舊四格走路圖只剩世界地圖和備用：寵物在畫面上不到 60 像素高，800 寬（每格 200）就夠
-    $max = if ($name -match '^hiker_.*walk$') { 1600 } elseif ($name -match '_walk$') { 800 } elseif ($name -match '^frame_') { 1080 } elseif ($name -match '^(boulder_[abc]|stream_rocks|rail_axle|rail_broken|ridge_rock)$') { 400 } elseif ($name -match '^(log_cross2?|susp_tower|stream_bridge)$') { 480 } else { 720 }   # 路旁一公尺上下的石頭、輪軸在畫面上最多三百像素：400 就夠；倒木、吊橋橋塔 480（登山畫面的圖全部一起解開，記憶體快到上限）
+    $max = if ($name -match '^hiker_.*walk$') { 1600 } elseif ($name -match '_walk$') { 800 } elseif ($name -match '^frame_') { 1080 } elseif ($name -match '^(nav_(?!bar$)|btn_round)') { 240 } elseif ($name -match '^(boulder_[abc]|stream_rocks|rail_axle|rail_broken|ridge_rock)$') { 400 } elseif ($name -match '^(log_cross2?|susp_tower|stream_bridge)$') { 480 } else { 720 }   # 路旁一公尺上下的石頭、輪軸在畫面上最多三百像素：400 就夠；倒木、吊橋橋塔 480（登山畫面的圖全部一起解開，記憶體快到上限）
     # 去洋紅底：art\despill.js 在原圖尺寸把邊緣的洋紅混色解開（變透明＋換回圖的顏色）、透明處填圖的顏色，再縮圖存 webp
     # 遊戲載入時不再處理，所以洋紅一定要在這裡清乾淨（tools\artscan.js 會檢查）
     if ($name -like 'gearme_*') {

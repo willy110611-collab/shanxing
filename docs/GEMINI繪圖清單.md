@@ -949,3 +949,17 @@ The same little girl in every image: a shy, gentle 6-year-old girl lost in the m
 ### 小營火
 - 要重畫。第 34 批的 `item_campfire` 還沒交，現在遊戲用程式畫的代替（休息時生火，畫在坐著的登山客旁邊）。
 - 先畫第 34 批那張；要不要另外畫「坐在營火旁」的登山客，等主人看過新營火再決定。
+
+## 第 37 批：按鈕和下方功能列（2026-12-22 主人選定 A 蜜色木頭）
+
+設計稿 `_給Gemini畫圖/10_按鈕設計/設計_A.png`，提示詞在同資料夾 `提示詞_零件.md`。洋紅底、沒有字。平常和按下去（`_dn`）兩張外框要對得上（差不到 1%）。
+
+| 檔名 | 內容 |
+|---|---|
+| `btn_wood` / `btn_wood_dn` | 木頭按鈕（一般），平常／按下去 |
+| `btn_go` / `btn_go_dn` | 綠色按鈕（重要的），平常／按下去 |
+| `btn_red` / `btn_red_dn` | 磚紅色按鈕（刪除、取消），平常／按下去 |
+| `btn_round` / `btn_round_dn` | 圓形按鈕（登頂俯瞰的拍照），平常／按下去 |
+| `nav_bar` | 下方功能列的長木板 |
+| `nav_map` `nav_daily` `nav_bag` `nav_album` `nav_friend` `nav_settings` | 功能列六個圖示，帶圓形凹槽 |
+| `nav_camera` | 相機，沒有底盤（放在登頂俯瞰的圓形按鈕裡） |

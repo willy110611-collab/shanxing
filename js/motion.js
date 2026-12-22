@@ -32,6 +32,17 @@
   }
   const local = (x, y) => { const r = app().getBoundingClientRect(); return [x - r.left, y - r.top]; };
 
+  // ───── 按下去：沉下去、換成凹下去的圖、木頭「叩」一聲，放開彈回來 ─────
+  // 點得很快時手指 40 毫秒就離開，看不到變化：至少留 DN_MS
+  const DN_MS = 120;
+  document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.cbtn,.dbtn,#tvShot');
+    if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true' || b.classList.contains('mBusy')) return;
+    const t = performance.now(), up = () => { for (const k of ['pointerup', 'pointercancel']) removeEventListener(k, up, true); setTimeout(() => b.classList.remove('dn'), Math.max(0, DN_MS - (performance.now() - t))); };
+    b.classList.add('dn'); SX.audio.knock();
+    for (const k of ['pointerup', 'pointercancel']) addEventListener(k, up, true);
+  }, { passive:true });
+
   // ───── 漣漪：從手指按下的地方擴散、淡出（木牌按鈕、分頁、小標籤、下方選單）─────
   document.addEventListener('pointerdown', e => {
     const b = e.target.closest('.cbtn,.dbtn,.tab,.chip');
@@ -40,7 +51,7 @@
     const R = Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y)), cx = x - b.clientLeft, cy = y - b.clientTop;
     const rp = document.createElement('span'); rp.className = 'rip';
     // 自己裁成按鈕的形狀：按鈕右上角的紅點數字不會被切掉
-    rp.style.cssText = `width:${R * 2}px;height:${R * 2}px;left:${cx - R}px;top:${cy - R}px;clip-path:inset(${R - y}px ${R - (r.width - x)}px ${R - (r.height - y)}px ${R - x}px round 12px)`;
+    rp.style.cssText = `width:${R * 2}px;height:${R * 2}px;left:${cx - R}px;top:${cy - R}px;clip-path:inset(${R - y}px ${R - (r.width - x)}px ${R - (r.height - y)}px ${R - x}px round ${Math.min(r.height / 2, parseFloat(getComputedStyle(b).borderTopLeftRadius) || 12)}px)`;
     b.appendChild(temp(rp));
   }, { passive:true });
 

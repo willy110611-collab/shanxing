@@ -1185,6 +1185,8 @@
   const RAR_BG = { '普通':'', '稀有':'background:linear-gradient(170deg,#eef7ff,#c4def4)', '傳說':'background:linear-gradient(170deg,#fff6cf,#f6d472)' };
   const RAR_COL = { '普通':'#cfe6b0', '稀有':'#bfdcf5', '傳說':'#ffe08a' };
   const RAR_CLS = { '普通':'rar-common', '稀有':'rar-rare', '傳說':'rar-legend' };
+  const BTN_R = 30;   // 按鈕圓角最大多少像素
+  const NAV = { map:'i-map', daily:'i-daily', bag:'i-bag', album:'i-photo', friend:'i-friend', settings:'i-gear' };
   // 介面美術圖：圖到了就用樣式表蓋過程式畫的圖示（之後才開的視窗也會套用）
   SX.art.onLoad(() => {
     const u = id => SX.art.url(id), css = [];
@@ -1208,7 +1210,6 @@
     if (u('ui_card')) css.push(`.infoCard{border-image:url("${u('ui_card')}") 84 70 88 70 fill / 30px 25px 31px stretch!important;border-width:30px 25px 31px!important;padding:4px 6px 6px!important}
       .infoCard .paper,.infoCard .paperIn{background:none!important;border:0!important;border-bottom:1.5px dashed rgba(120,80,40,.45)!important;border-radius:0!important;box-shadow:none!important}
       .infoCard .ic-meta{gap:2px 14px!important}`);
-    // 按鈕用木牌（ui_button）：取代程式畫的漸層亮面按鈕
     // 登山畫面左上狀態面板：柔和羊皮紙＋細木框（跟山資訊卡同一張 ui_card，框畫細一點），字改深棕墨色
     if (u('ui_card')) css.push(`.hudP{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:13px 11px 14px!important;border-image:url("${u('ui_card')}") 84 70 88 70 fill / 13px 11px 14px stretch!important;border-radius:0!important;box-shadow:0 3px 8px rgba(40,25,10,.22)!important;padding:2px 4px 2px!important;color:var(--ink)!important;text-shadow:none!important}
       .hudP::before,.hudP::after{display:none!important}
@@ -1216,13 +1217,22 @@
       .hudP .hudAlt .up,.hudP .hudAlt small{color:#9a6a3f!important}.hudP .hudSub{color:#6b4a2b!important}
       .hudP .hbar{height:9px;border-width:1.4px;background:#e8d9b8;box-shadow:inset 0 1px 1.5px rgba(90,60,30,.3)}
       .hudP .hudFace{border-width:1.6px;box-shadow:0 1px 3px rgba(40,25,10,.3)}`);
-    // 下方功能列：淺色木牌（ui_button）細墨線，不再是深色厚底條
-    if (u('ui_button')) css.push(`.dock{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:12px 16px!important;border-image:url("${u('ui_button')}") 50 60 fill / 12px 16px stretch!important;border-radius:0!important;box-shadow:0 3px 8px rgba(40,25,10,.25)!important;padding:0 2px!important}
+    // 下方功能列：長木板（nav_bar），左右兩端不拉長
+    if (u('nav_bar')) css.push(`.dock{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:9px 12px!important;border-image:url("${u('nav_bar')}") 16% 5% fill / 11px 16px stretch!important;border-radius:14px!important;box-shadow:0 3px 8px rgba(40,25,10,.25)!important;padding:0!important}
       .dock::before,.dock::after{display:none!important}`);
-    if (u('ui_button')) css.push(`.cbtn{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:12px 15px!important;border-image:url("${u('ui_button')}") 50 60 fill / 12px 15px stretch!important;box-shadow:0 3px 4px rgba(40,25,10,.28)!important;border-radius:0!important;padding:0 5px!important;min-height:44px}
-      .cbtn.sm{min-height:34px;padding:0!important;border-width:8px 10px!important;border-image-width:8px 10px!important}
-      .cbtn:active{box-shadow:0 1px 2px rgba(40,25,10,.28)!important}
+    // 功能列的圖示（nav_ 圖本身帶一圈凹槽）：只換功能列裡的，其他地方照用 icon_
+    for (const k in NAV) if (u('nav_' + k)) css.push(`.dbtn i.${NAV[k]}{width:36px;height:36px;margin:-2px 0 -1px;background-image:url("${u('nav_' + k)}")!important;filter:none!important}`);
+    // 按鈕（主人 2026-12-22 選的 A 蜜色木頭）：木頭＝一般、綠＝重要、紅＝刪除取消，各有平常和按下去兩張圖。
+    // 兩端是半圓：框寬 BTN_R 比半個按鈕高時，瀏覽器自己等比縮到剛好半個高，任何高度都不會變形；很高的按鈕就是 BTN_R 的圓角
+    const btnImg = (id, dn) => `border-image:url("${u(id + (dn ? '_dn' : ''))}") 49% 17.5% fill / ${BTN_R}px stretch!important`, DN = ':is(:active,.dn):not(:disabled,[aria-disabled="true"])';
+    if (['btn_wood', 'btn_go', 'btn_red'].every(id => u(id) && u(id + '_dn'))) css.push(`.cbtn{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:12px 15px!important;box-shadow:0 3px 4px rgba(40,25,10,.28)!important;border-radius:${BTN_R}px!important;padding:0 5px!important;min-height:44px;${btnImg('btn_wood')}}
+      .cbtn.sm{min-height:34px;padding:0!important;border-width:8px 10px!important}
+      .cbtn.go{${btnImg('btn_go')}}.cbtn.red{${btnImg('btn_red')}}
+      .cbtn${DN}{${btnImg('btn_wood', 1)};box-shadow:none!important}.cbtn.go${DN}{${btnImg('btn_go', 1)}}.cbtn.red${DN}{${btnImg('btn_red', 1)}}
       .cbtn[data-badge]::after{top:-22px!important;right:-25px!important}.cbtn.sm[data-badge]::after{top:-17px!important;right:-19px!important}`);   // 紅點的位置從木框內緣算，往外推回按鈕右上角
+    // 登頂俯瞰的圓形拍照鈕
+    if (u('btn_round') && u('btn_round_dn')) css.push(`#tvShot{background:url("${u('btn_round')}") center/100% 100% no-repeat!important;border:0!important;box-shadow:0 5px 12px rgba(20,14,8,.4)!important}
+      #tvShot${DN}{background-image:url("${u('btn_round_dn')}")!important}`);
     if (u('ui_ribbon')) css.push(`.mCard h3{display:block;width:fit-content;max-width:100%;margin:0 auto 12px!important;padding:8px 2px 12px;border-style:solid;border-width:0 26px;border-color:transparent;border-image:url("${u('ui_ribbon')}") 0 130 fill / 0 26px stretch;color:var(--ink)!important;text-shadow:none!important;font-size:16px!important;white-space:nowrap;letter-spacing:0}`);   // 標題一行放完，不准折成兩行
     if (u('ui_tab') && u('ui_tab_on')) css.push(`.tab{background:url("${u('ui_tab')}") center/100% 100% no-repeat!important;border:0!important;box-shadow:none!important;color:var(--ink)!important;text-shadow:0 1px 0 rgba(255,240,210,.6)!important}
       .tab.on{background-image:url("${u('ui_tab_on')}")!important;color:#fff7e4!important;text-shadow:var(--txo)!important}`);
@@ -2199,9 +2209,10 @@
   // 山頂時刻：登頂後先換成第一人稱看出去（登頂插圖放大成整個畫面）。不動手時鏡頭自己慢慢左右看；手指拖就是轉頭；下面圓的相機鈕拍照，右下角「跳過」接著出登頂卡片
   function topView(m, done){
     const u = SX.art.url('summit_' + m.id); if (!u) { done(); return; }
+    const cam = SX.art.url('nav_camera') || SX.art.url('icon_camera');   // 圓形拍照鈕裡的相機：nav_camera 沒有底盤，不會圓裡又有圓
     paused = true;
     const el = document.createElement('div'); el.id = 'topView'; el.className = 'tv-' + wx.time + ' tv-' + wx.kind;
-    el.innerHTML = `<img alt="" draggable="false" src="${u}"><i></i><p><b>${m.name}</b>${m.alt.toLocaleString('en-US')} m</p><button id="tvShot" aria-label="拍照">${SX.art.url('icon_camera') ? `<img alt="" draggable="false" src="${SX.art.url('icon_camera')}">` : ''}</button><button id="tvDone">跳過</button>`;
+    el.innerHTML = `<img alt="" draggable="false" src="${u}"><i></i><p><b>${m.name}</b>${m.alt.toLocaleString('en-US')} m</p><button id="tvShot" aria-label="拍照">${cam ? `<img alt="" draggable="false" src="${cam}">` : ''}</button><button id="tvDone">跳過</button>`;
     $('#app').appendChild(el);
     const im = el.querySelector('img'); let f = 0.5, drag = null, shots = 0;
     const span = () => Math.max(0, im.offsetWidth - el.clientWidth);
