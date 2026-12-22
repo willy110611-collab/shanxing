@@ -1989,7 +1989,7 @@ S.setMountain = function(m, o){
 // 實際地形（主人 2026-12-21：象山做進實際遊戲；2026-12-22：推到其他山）：路的上下坡照真實路線的高度（art/terrain/<id>.route.json，build-route.js 產生，© OpenStreetMap contributors），
 // 真實路線長度等比放大成遊戲的長度（坡的角度不變，例如象山 748 公尺）；有石階標記又夠陡的地方畫成階梯。彎照舊由 buildCurves 從 m.route 算（跟右上地圖同一條）。山頂前那一小段和山頂平台照舊。樹、花草、天空、光線全部照原本的畫法
 const XSR_P = !/[?&]terrain=old\b/.test(location.search), XSR = {};   // 測試網址 ?terrain=old 照舊用程式算的坡；XSR：讀好的山（id → 每公尺 [高度, 石階]）
-const REAL_IDS = ['xiangshan', 'qixing', 'hehuan', 'yushan'];   // 有地形檔的山，其他山照舊用程式算的坡
+const REAL_IDS = ['xiangshan', 'qixing', 'hehuan', 'yushan', 'qilai_n'];   // 有地形檔的山，其他山照舊用程式算的坡
 const H3D_P = !/[?&](hero2d|g3d=full)\b/.test(location.search);   // 象山的人畫成 3D 模型（js/full3d.js 的 F3.hero）；測試網址 ?hero2d 照舊畫手繪的人
 // 路線資料由 js/full3d.js 讀進來交給 S.realXS（這個檔每格都在跑，不自己連線）。檔案：h0 起點高度、d 每公尺高度差（公分）、st 石階區段
 S.realXS = function(id, j){ const n = j.len + 1, r = new Array(n), st = new Uint8Array(n); let h = j.h0;
