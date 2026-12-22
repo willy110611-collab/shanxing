@@ -1241,7 +1241,9 @@
     if (u('nav_bar')) css.push(`.dock{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:9px 12px!important;border-image:url("${u('nav_bar')}") 16% 5% fill / 11px 16px stretch!important;border-radius:14px!important;box-shadow:0 3px 8px rgba(40,25,10,.25)!important;padding:0!important}
       .dock::before,.dock::after{display:none!important}`);
     // 功能列的圖示（nav_ 圖本身帶一圈凹槽）：只換功能列裡的，其他地方照用 icon_
-    for (const k in NAV) if (u('nav_' + k)) css.push(`.dbtn i.${NAV[k]}{width:36px;height:36px;margin:-2px 0 -1px;background-image:url("${u('nav_' + k)}")!important;filter:none!important}`);
+    // 圖示的框一律同一個大小（還沒有 nav_ 圖、沿用舊圖示的也一樣），字才會跟旁邊對齊
+    if (Object.keys(NAV).some(k => u('nav_' + k))) css.push('.dbtn i{width:36px;height:36px;margin:-2px 0 -1px}');
+    for (const k in NAV) if (u('nav_' + k)) css.push(`.dbtn i.${NAV[k]}{background-image:url("${u('nav_' + k)}")!important;filter:none!important}`);
     // 按鈕（主人 2026-12-22 選的 A 蜜色木頭）：木頭＝一般、綠＝重要、紅＝刪除取消，各有平常和按下去兩張圖。
     // 兩端是半圓：框寬 BTN_R 比半個按鈕高時，瀏覽器自己等比縮到剛好半個高，任何高度都不會變形；很高的按鈕就是 BTN_R 的圓角
     const btnImg = (id, dn) => `border-image:url("${u(id + (dn ? '_dn' : ''))}") 49% 17.5% fill / ${BTN_R}px stretch!important`, DN = ':is(:active,.dn):not(:disabled,[aria-disabled="true"])';
