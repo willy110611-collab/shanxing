@@ -36,7 +36,13 @@ const surf = (m, k) => (TR('SURF_RUN')[m.id] || []).some(r => r.k === k);
 const lmOn = (m, L) => (!L.peak || m.id === L.peak) && (!L.wp || (m.waypoints || []).some(w => L.wp.indexOf(w.name) >= 0)) && (!L.rail || !!TR('RAILBED')[m.id])
   && (!L.ridge || !!TR('RIDGE_RUN')[m.id]) && (!L.surf || surf(m, L.surf)) && (L.log == null || !!TR('LOG_RUN')[m.id]);
 const lmArt = (m, id) => { const LM = TR('LANDMARK'); for (const k in LM) if (LM[k].art === id && lmOn(m, LM[k])) return true; return false; };
+// 林相的樹（第 35 批）：照 js/trail.js FT_BAND 的海拔帶，這座山從登山口到山頂（前後各多算 FOREST_MIX 公尺，換帶交界會打散）碰得到那一帶才要。楓香只在中低海拔
+const FOREST_MIX = 240, FOREST = { acacia:[0, 500], bamboo:[0, 1500], cedar:[500, 2500], redpine:[1500, 3100], hemlock:[2500, 3100], fir:[3100, 3500], maple:[0, 1800], cyathea:[0, 1500], snag:[2500, 3500], juniper:[3500, 1e9] };   // 筆筒樹、白木林、圓柏原本每座山都解開，林相照海拔分帶後也只有碰得到那一帶的山才用（省下的記憶體抵掉新的樹）
+const forestOn = (m, id) => { const r = FOREST[id.slice(5)], lo = Math.min(m.startAlt || 0, m.alt || 0), hi = Math.max(m.startAlt || 0, m.alt || 0); return !!r && lo < r[1] + FOREST_MIX && hi > r[0] - FOREST_MIX; };
+// 只在用得到的山才下載（進遊戲後背景先下載別的畫面的圖時跳過這幾張，js/art.js idleWork）
+G.ONDEMAND = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple)$/;
 const MT = [
+  [G.ONDEMAND, forestOn], [/^tree_(cyathea|snag|juniper)$/, forestOn],
   [/^tree_pine_snow$/, m => th(m, 'snow')], [/^tree_big$/, m => th(m, 'bigtree')], [/^tree_sakura$/, m => th(m, 'sakura')], [/^rock_sulfur$/, m => th(m, 'steam')],
   [/^waterfall$/, m => !th(m, 'alpine')],
   [/^(ground_dirt_leaf|ground_gravel|grass_tall_slope|canopy_branch|rock_wall_slope)$/, m => th(m, 'contour')],   // 山腰步道

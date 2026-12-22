@@ -17,6 +17,11 @@ const { execFileSync } = require('child_process');
 // 真的有粉紅花的圖：圖裡面的粉紅是花，不洗；邊緣照樣解混色（花瓣邊的參考色就是旁邊的花瓣）
 // 其他圖裡面的粉紅、紫紅一律當成洋紅染到的洗掉（2026-11-24：草叢的粉紫葉尖是洋紅滲進去的，用「粉紅多不多」自動判斷會把它當成花）
 const PINK_ART = /^(bush_rhodo|tree_sakura)$/;
+// 葉子細細一片的樹（2026-12-22 第 35 批步道兩旁的樹）：葉尖常常整片混到洋紅，旁邊找不到乾淨的葉子當參考色。
+// 這幾張對不上時改成假設「本來是葉子色（紅、藍都不比綠多）」：照洋紅的量扣到紅、藍不再比綠多；只動紅、藍都比綠多的點，紅褐樹幹（藍比綠少）不動
+const LEAF_ART = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple)$/;
+const NO_RED_ART = /^tree_bamboo$/;   // 整張沒有紅褐色的圖（竹叢：竹竿、葉子都是黃綠）：最後紅比綠多的點一律拉回黃綠（參考色本身被洋紅染成鮭魚粉時，上面的解混色洗不掉）
+const LEAF_S = 10;    // 葉子的圖：min(紅, 藍) − 綠 超過這個才當成混到洋紅
 // 參數（判斷用的門檻只寫在這裡；像素數以 Gemini 原圖尺寸算）
 const BG = 60;        // 跟洋紅底的距離小於這個：就是底，直接透明
 const CLEAN_S = 12;   // min(紅, 藍) − 綠 不超過這個：沒有洋紅味（紅格子襯衫、紅安全帽藍很少，不會被當成洋紅）
@@ -29,7 +34,7 @@ const WARM = 0.5;     // 對不上時假設的顏色：藍比綠少的量 ≥ �
 const FIT = 40;     // 混色算出來跟實際顏色差多少以內才算對得上
 const PAD = 16;       // 透明處離圖幾像素內填圖的顏色（縮成 720 寬時，縮圖會用到原圖周圍十來個像素）
 
-function clean(d, w, h, pink){
+function clean(d, w, h, pink, leafArt){
   const N = w * h;
   const sOf = i => Math.min(d[i], d[i + 2]) - d[i + 1];
   // 1. 洋紅底的實際顏色：四周邊框上像洋紅的點平均（Gemini 的洋紅常常不是純 #FF00FF）
@@ -108,6 +113,16 @@ function clean(d, w, h, pink){
     if (alpha) d[i + 3] = Math.round(d[i + 3] * cover(1 - t));
     return true;
   };
+  // 葉子色假設（只給 LEAF_ART）：扣掉剛好讓紅、藍都不比綠多的洋紅量 t
+  const leaf = (i, alpha) => {
+    if (sOf(i) <= LEAF_S) return false;
+    const t = Math.min(0.95, Math.max((d[i] - d[i + 1] - 8) / (M[0] - M[1] - 8), (d[i + 2] - d[i + 1]) / (M[2] - M[1])));
+    if (t <= 0) return false;
+    set(i, (d[i] - t * M[0]) / (1 - t), (d[i + 1] - t * M[1]) / (1 - t), (d[i + 2] - t * M[2]) / (1 - t));
+    if (alpha) d[i + 3] = Math.round(d[i + 3] * cover(1 - t));
+    return true;
+  };
+  const tint = (i, alpha) => leafArt ? (leaf(i, alpha) || warm(i, alpha)) : warm(i, alpha);
   let fit = 0, gray = 0;
   for (let p = 0; p < N; p++) {
     const i = p * 4;
@@ -116,7 +131,7 @@ function clean(d, w, h, pink){
     if (ok[p] && dist[p] > RIM) continue;                     // 乾淨的點（最外圈以外）不動
     // 圖裡面：洋紅味很重的（葉子縫、光暈透出洋紅底）跟邊緣一樣解混色；淡淡的只洗顏色、不變透明（紅格子襯衫的暗處不會被挖洞）
     // 粉紅花的圖裡面是花，不動
-    if (!edge && (pink || s <= HOLE_S)) { if (!pink) warm(i, false); continue; }
+    if (!edge && (pink || s <= HOLE_S)) { if (!pink) tint(i, false); continue; }
     // 圖的顏色用 F、K、F＋K 三種候選，取混出來最接近實際顏色的
     const c0 = d[i] - M[0], c1 = d[i + 1] - M[1], c2 = d[i + 2] - M[2];
     const ck = c0 * kv[0] + c1 * kv[1] + c2 * kv[2];
@@ -140,16 +155,17 @@ function clean(d, w, h, pink){
       const a = best.al + best.be, t = 1 - a;
       for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round(d[i + c] + t * ((best.al * (fv[c] + M[c]) + best.be * K[c]) / a - M[c]))));
       d[i + 3] = Math.round(d[i + 3] * cover(a));
-      if (!pink) warm(i, false);   // 參考色本身帶一點粉（例如最外圈的乾淨點）：顏色再洗一次
+      if (!pink) tint(i, false);   // 參考色本身帶一點粉（例如最外圈的乾淨點）：顏色再洗一次
       fit++;
     } else if (pink) {
       // 粉紅花的圖對不上：紅藍差很多的是花瓣，不動；紅藍差不多的照洋紅的量變透明一點
       if (s > 0 && Math.abs(d[i] - d[i + 2]) <= 40) { d[i + 3] = Math.round(d[i + 3] * cover(1 - spill(i))); gray++; }
-    } else if (warm(i, true)) gray++;   // 對不上（被畫成淡紫的登山杖、光暈透出洋紅底，旁邊沒有同色的乾淨點）
+    } else if (tint(i, true)) gray++;   // 對不上（被畫成淡紫的登山杖、光暈透出洋紅底，旁邊沒有同色的乾淨點）
   }
   // 5b. 雜點：跟圖不相連、又小又淡的一小團（Gemini 右下角浮水印、底邊壓縮痕跡去背後的殘渣）整團變透明
   //    留著的話遊戲裁透明邊（art.js bounds）會把它算進圖的範圍：2026-11-24 選中的分頁木牌右下角 1 顆雜點，整張沒裁到、木框縮小偏左上
   //    圖裡真的要的小東西（花瓣、光點）都畫得很實，最淡的也比 SPECK_A 濃，不會被清掉
+  if (leafArt === 2) for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > d[i + 1] + 8) { d[i] = d[i + 1] + 8 + Math.round((d[i] - d[i + 1] - 8) * 0.15); if (d[i + 2] > d[i + 1]) d[i + 2] = d[i + 1]; }
   speck(d, w, h);
   // 6. 透明處的顏色：靠近圖的 PAD 像素內填成最近的圖的顏色（縮圖、webp 壓縮把透明處混進邊緣時，混進來的是圖自己的顏色，不是洋紅）；
   //    更遠的填黑（縮圖碰不到，整片同色 webp 也比較小）
@@ -202,7 +218,7 @@ function decode(f, w, h){
 function run(inp, out, max){
   const [w, h] = probe(inp), d = decode(inp, w, h);
   const name = require('path').basename(out).replace(/\.[a-z]+$/i, '');
-  const info = clean(d, w, h, PINK_ART.test(name));
+  const info = clean(d, w, h, PINK_ART.test(name), NO_RED_ART.test(name) ? 2 : LEAF_ART.test(name));
   const args = ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', w + 'x' + h, '-i', '-'];
   // webp：縮圖後透明度只留 16 階（幾乎不透明的算全不透明、幾乎透明的算全透明）。邊緣是柔的，透明度一格一格的值很多，
   // webp 的透明度是無損存的，不分階的話每張大三成；16 階在手機上看不出差別
@@ -224,7 +240,7 @@ function writeWebp(args, px, out){
     if (pink || !magentaCount(out)) break;
   }
 }
-module.exports = { clean, run, speck, PINK_ART, magentaCount, writeWebp };
+module.exports = { clean, run, speck, PINK_ART, LEAF_ART, magentaCount, writeWebp };
 if (require.main === module) {
   const [inp, out, max] = process.argv.slice(2);
   if (!inp || !out) { console.error('用法：node art/despill.js <原圖> <輸出.webp|.png> [長邊上限]'); process.exit(1); }

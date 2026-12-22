@@ -427,7 +427,7 @@ function load(){
 }
 // 進遊戲以後慢慢做：別的畫面的圖先下載進美術快取（離線也看得到、切畫面不用等網路），舊的存檔結果清掉
 function idleWork(list){
-  const rest = all.filter(id => !lib[id]).map(id => urls[id]);
+  const rest = all.filter(id => !lib[id] && !(GR.ONDEMAND && GR.ONDEMAND.test(id))).map(id => urls[id]);   // 林相的樹只在用得到的山才下載
   const next = () => { const u = rest.shift(); if (!u) return; fetch(u).then(r => r.blob()).catch(() => null).then(() => setTimeout(next, 50)); };
   if (navigator.serviceWorker && navigator.serviceWorker.controller) setTimeout(next, 2000);
   setTimeout(() => store().then(c => c && c.keys().then(ks => {
