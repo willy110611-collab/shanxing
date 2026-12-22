@@ -427,6 +427,7 @@
       WM.setData({ mountains:SX.PINS, coast:SX.COAST, ridge:SX.RIDGE, done, prog, current:cur, locked, photos, pet:SV.pet || null, rain:wx.kind === 'rain', rec:rec ? SX.groupOf(rec.id) : null });
       WM.start(); if (!mapInit) { mapInit = true; WM.reset(); }
     } catch(e){ console.error('worldmap', e); }
+    mapMode();
   }
   const hideRoute = () => { $('#routeCard').classList.remove('on'); try { WM.clearSelection(); } catch(e){} queueMicrotask(pumpNotice); };   // 卡片收起來：排隊的背景通知（這次的小目標）再跳
   try {
@@ -435,25 +436,16 @@
     WM.onBackground(hideRoute);
   } catch(e){ console.error('worldmap', e); }
   $('#mapWrap').addEventListener('pointerdown', () => $('#scrMap .mapHint').classList.add('off'), { once:true });   // 知道怎麼操作了，提示就收起來
-  // 地圖選單（右下「選單」木牌）：點了往上展開一疊木牌（動態 js/motion.js fan）；點外面（mnShade 蓋住地圖，不會順便點到山）、再點一次、選了一顆都會收起
-  // 紅點：每一顆照舊由自己的 data-badge 決定（每日 updateDailyBadge、大廳 social.js updateBadge）；「選單」上的小燈只看裡面有沒有紅點（css :has）
-  const mnMenu = $('#mapMenu'), mnList = $('#mnList'), mnBtn = $('#mnBtn'), mnShade = $('#mnShade');
-  function menuSet(open){
-    open = !!open; if (open === mnMenu.classList.contains('open')) return;
-    mnMenu.classList.toggle('open', open); mnShade.classList.toggle('on', open); mnBtn.setAttribute('aria-expanded', String(open));
-    MO.fan(mnList, open);
-  }
-  mnBtn.addEventListener('click', () => { A.unlock(); A.pop(); menuSet(!mnMenu.classList.contains('open')); });
-  mnShade.addEventListener('pointerdown', () => menuSet(false));
-  mnList.addEventListener('click', e => { if (e.target.closest('[data-go]')) menuSet(false); });
-  // 我的位置（左下圓形木牌）：地圖滑過去拉近到正在爬的山，並打開那座山的卡片（一按就能「繼續爬」）；沒在爬就上次爬的山（存檔裡最後走過的那座）、都沒有就象山，只移鏡頭
+  // 我的位置（右下圓形木牌，只在正在爬山時出現）：地圖滑過去拉近到正在爬的山，並打開那座山的卡片（一按就能「繼續爬」）
+  // 地圖按鈕切換（主人 2026-12-21）：正在爬山 → 只有「我的位置」；沒在爬山 → 底部一排（css #scrMap.going）
+  const mapMode = () => $('#scrMap').classList.toggle('going', !!onTrail());
   function myPlace(){
     const t = onTrail() || (SV.cur && SX.M[SV.cur] ? SV.cur : null); if (t) return t;
     let id = null, at = -1;
     for (const k in SV.prog) { const q = SV.prog[k]; if (SX.M[k] && q && (q.dist > 0 || q.fin) && q.last > at) { at = q.last; id = k; } }
     return id || 'xiangshan';
   }
-  $('#locBtn').addEventListener('click', () => { A.unlock(); A.pop(); menuSet(false); try { WM.locate(SX.groupOf(myPlace())); } catch(e){} const tr = onTrail(); if (tr) showRoute(tr); });
+  $('#locBtn').addEventListener('click', () => { A.unlock(); A.pop(); try { WM.locate(SX.groupOf(myPlace())); } catch(e){} const tr = onTrail(); if (tr) showRoute(tr); });
 
   const PET_NONE = { id:'', name:'自己走', desc:'一個人慢慢走，聽自己的腳步聲。', unlocked:true };
   const hasPet = p => !p.id || p.unlocked || SV.pets.includes(p.id);
@@ -1032,7 +1024,7 @@
   function descend(id){
     goDown(id); unpark(); hideRoute(); $('#restSheet').classList.remove('on');
     modal(`${SX.art.img('scene_descend', '', 'artImg summitArt')}<h3>下山了</h3><p class="summitBig">今天先走到這裡。山一直都在，下次從登山口再出發。</p><p class="summitBig">路上的寶物和照片，都收在背包和相簿裡。</p><div class="mBtns"><button class="cbtn go" id="dnOk">好</button></div>`);
-    $('#dnOk').onclick = () => { A.pop(); closeModal(); const end = () => { if (M && M.id === id && st && st !== SV.prog[id]) st = null; showRoute(id); }; if (screen === 'map') end(); else go('map', end); };   // 下山的那座不再是「登山中」：返回鍵不會回到它的步道
+    $('#dnOk').onclick = () => { A.pop(); closeModal(); const end = () => { if (M && M.id === id && st && st !== SV.prog[id]) st = null; renderMap(); showRoute(id); }; if (screen === 'map') end(); else go('map', end); };   // 下山的那座不再是「登山中」：返回鍵不會回到它的步道
   }
   $('#rsDown').onclick = () => { if (!st || !M) return; A.pop(); const b = $('#rsDown'); if (!b.dataset.arm) { b.dataset.arm = 1; b.textContent = '確定？'; return; } delete b.dataset.arm; b.textContent = '下山'; descend(M.id); };
   // 主動休息：在路邊坐下來（不用走到長椅），一樣打開休息木牌、慢慢回體力和體溫，按「出發」繼續走
@@ -1194,7 +1186,7 @@
     const icons = { icon_map:'.i-map', icon_bag:'.i-bag', icon_album:'.i-photo', icon_settings:'.i-gear', icon_rest:'.i-tent', icon_friend:'.i-friend', icon_daily:'.i-daily' };
     if (!u('icon_daily') && u('badge_quest')) css.push(`.i-daily{background-image:url("${u('badge_quest')}")!important;filter:none!important}`);   // 「每日」的手繪圖示還沒畫（Gemini 清單第 29 批）：先用手繪的任務獎章，不用程式畫的
     for (const id in icons) if (u(id)) css.push(`${icons[id]}{background-image:url("${u(id)}")!important;filter:none!important}`);
-    // 地圖左下「我的位置」：圖本身就是圓形木牌＋準星，拿掉程式畫的木框和準星
+    // 地圖右下「我的位置」：圖本身就是圓形木牌＋準星，拿掉程式畫的木框和準星
     if (u('icon_locate')) css.push(`.locBtn{background:url("${u('icon_locate')}") center/contain no-repeat!important;border:0!important;box-shadow:none!important}.locBtn svg{display:none}`);
     // 休息選單：拍照、上傳照片的按鈕上方加小圖示
     for (const [sel, id] of [['#rsPhoto', 'icon_camera'], ['#rsUp', 'icon_upload'], ['#rsStone', 'cairn']]) if (u(id)) css.push(`${sel}::before{content:"";width:30px;height:30px;background:url("${u(id)}") center/contain no-repeat}`);
@@ -3224,7 +3216,7 @@
   // spot：要亮的東西（回元素或方框，回 null＝現在看不到，先收起來）；tap：點任何地方就往下；free：不擋畫面（長按走快那一步）；done：做完了沒
   const GUIDE_DO = {
     hello:  { tap:true, when:() => screen === 'map' && !modalOn() },
-    pin:    { enter:() => { menuSet(false); $('#routeCard').classList.remove('on'); try { WM.locate('xiangshan'); } catch(e){} }, spot:mapSpot, done:() => !!q1('#routeCard.on #rcGo') },
+    pin:    { enter:() => { $('#routeCard').classList.remove('on'); try { WM.locate('xiangshan'); } catch(e){} }, spot:mapSpot, done:() => !!q1('#routeCard.on #rcGo') },
     go:     { spot:() => q1('#routeCard.on #rcGo'), done:() => modalOn() && !!$('#gcGo') },
     check:  { spot:() => q1('#gcGo'), done:() => screen === 'climb' && !!st && !modalOn() && st.dist > 0 },
     fast:   { free:true, when:() => screen === 'climb' && !modalOn(), done:() => !!st && !!st.fast },

@@ -64,26 +64,21 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 /* 操作提示放在地圖最下面（海面上，不會蓋到山的木牌）；第一次摸地圖之後就收起來 */
 .mapHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(18px + env(safe-area-inset-bottom));z-index:4;font-size:13px;color:#fff7e4;text-shadow:var(--txo);pointer-events:none;white-space:nowrap;transition:opacity .4s}
 .mapHint.off{opacity:0}
-/* 我的位置：地圖左下圓形木牌＋墨線準星（icon_locate 美術圖到了，game.js 換成那張圖） */
-.locBtn{position:absolute;left:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;width:50px;height:50px;padding:0;display:grid;place-items:center;border-radius:50%;border:2.5px solid var(--ink);
+/* 我的位置：正在爬山時地圖右下的圓形木牌＋墨線準星（icon_locate 美術圖到了，game.js 換成那張圖）；沒在爬山時不出現 */
+.locBtn{position:absolute;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:5;width:50px;height:50px;padding:0;display:grid;place-items:center;border-radius:50%;border:2.5px solid var(--ink);
   background:var(--grain),radial-gradient(circle at 36% 30%,#dcaa70 0,#b5824f 55%,#8a5a33 100%);box-shadow:0 3px 0 var(--ink),0 5px 8px rgba(58,30,10,.28),inset 0 0 0 3px rgba(255,232,190,.28);transition:transform .08s}
 .locBtn:active{transform:translateY(2px) scale(.95)}
 .locBtn svg{width:32px;height:32px}
-/* 地圖選單：右下一顆「選單」木牌，點了往上展開一疊木牌（動態在 js/motion.js fan）；點外面（mnShade）或再點一次收起 */
-.mapMenu{position:absolute;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:7;display:flex;flex-direction:column;align-items:flex-end}
-.mnList{position:absolute;right:0;bottom:calc(100% + 10px);display:flex;flex-direction:column;align-items:flex-end;gap:9px;visibility:hidden;pointer-events:none}
-.mnList.on{visibility:visible;pointer-events:auto}
-.mnList .cbtn{width:72px;display:flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap}
-.mnList .qBtn{font-weight:bold;font-size:16px}
-.mnList svg{width:16px;height:16px;flex:none}
-.mnBtnW{position:relative}
-.mnBtn{padding:7px 14px;font-size:15px;white-space:nowrap}
-.mnShade{position:absolute;inset:0;z-index:6;display:none}
-.mnShade.on{display:block}
-/* 選單裡任何一顆有紅點（每日獎勵沒領、有邀請…）：「選單」右上亮一顆會呼吸的暖黃小燈（紅點本身由各按鈕的 data-badge 決定，這裡只看有沒有） */
+#scrMap:not(.going) .locBtn{display:none}
+/* 沒在爬山時地圖底部一排（跟登山畫面的底部選單同一種）；正在爬山時收起，只留「我的位置」 */
+#scrMap .mapDock{z-index:5}
+#scrMap.going .mapDock{display:none}
+#scrMap:not(.going) .mapHint{bottom:calc(100px + env(safe-area-inset-bottom))}
+.dbtn i.i-find{display:grid;place-items:center;filter:none}.dbtn i.i-find svg{width:24px;height:24px}
+/* 登山畫面的底部選單有紅點（每日獎勵沒領、有邀請…）：「我的位置」右上亮一顆會呼吸的暖黃小燈，提醒回步道看 */
 .mnGlow{position:absolute;right:-5px;top:-5px;width:14px;height:14px;border-radius:50%;pointer-events:none;opacity:0;
   background:radial-gradient(circle at 40% 35%,#fffbe0 0 22%,#ffd25a 45%,#f0a030 100%);border:1.5px solid var(--ink);box-shadow:0 0 6px 3px rgba(255,205,90,.75)}
-#mapMenu:has(.mnList [data-badge]:not([data-badge=""])) .mnGlow{opacity:1;animation:mnGlow 1.8s ease-in-out infinite}
+body:has(#scrClimb .dock [data-badge]:not([data-badge=""])) #locBtn .mnGlow{opacity:1;animation:mnGlow 1.8s ease-in-out infinite}
 @keyframes mnGlow{50%{transform:scale(.82);opacity:.7}}
 .findQ{margin:6px 0 8px}
 .findTabs{display:flex;gap:6px;flex-wrap:nowrap;margin-bottom:4px}
@@ -238,6 +233,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .frSheet.on{transform:none;transition:transform var(--t-sheet) var(--spring)}
 .frHead{display:grid;grid-template-columns:84px 1fr 84px;align-items:center;padding:0 0 8px}
 .frHead .cbtn{justify-self:start;white-space:nowrap}
+.frHead .cbtn[data-go]{justify-self:end}
 .frHead b{text-align:center;font-size:18px;font-weight:normal;font-family:var(--fontT)}
 .frBody{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px 2px 10px;overscroll-behavior:contain}
 .frBody .setRow{margin-bottom:10px;padding:11px 12px}
@@ -471,7 +467,7 @@ input[type=range]{width:100%;accent-color:#6fb257}
   .toast,.toast.on{transition:opacity .2s linear}
   .fl>span,.tgl::after{transition:none}
   .tag,.tapHint,.awI.big{animation:none}
-  #mapMenu .mnGlow{animation:none!important}
+  #locBtn .mnGlow{animation:none!important}
   @keyframes bpOutC{to{opacity:0}}
   .badgePop{animation:mFade .2s linear,bpOutC .3s linear 4.6s forwards}
 }
@@ -1026,7 +1022,7 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 /* 登頂卡片這類長卡片：按鈕黏在卡片底部，不用捲到最下面才看得到 */
 .mCard .mBtns.stick{position:sticky;bottom:-16px;z-index:3;margin-bottom:-8px;padding:8px 0 8px;filter:drop-shadow(0 -2px 6px rgba(58,42,32,.25))}
 .pkRec{font-style:normal;font-size:11px;margin-left:6px;padding:1px 6px;border-radius:8px;background:#f2c35a;color:var(--ink);vertical-align:2px}   /* 群峰卡片、找山：推薦的那一座 */
-#scrMap:has(#routeCard.on) #mapMenu{opacity:0;pointer-events:none}   /* 卡片打開時收起「選單」木牌，不壓到「出發登山」 */
+#scrMap:has(#routeCard.on) :is(.locBtn,.mapDock){opacity:0;pointer-events:none}   /* 卡片打開時收起「我的位置」和底部那一排，不壓到「出發登山」 */
 .summitBig>img{height:1.15em;width:auto;vertical-align:-3px;margin-right:4px}   /* 登頂卡片「山幣 +N」的小錢幣 */
 #scrClimb #restSheet #rsDown{position:absolute;right:8px;top:3px;min-height:0;min-width:0;display:inline-flex;width:auto;border-width:5px 6px!important;border-image-width:5px 6px!important;line-height:1.1;font-size:12px;padding:1px 8px!important}   /* 休息時想下山：木牌右上角，按兩次 */
 #restSheet h4{padding:0 64px}   /* 右上角留給「下山」 */

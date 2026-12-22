@@ -457,6 +457,7 @@
   }
   function frClose(){ const s = $('#frSheet'); if (!s || !frOn) return; frOn = false; s.classList.remove('on'); $('#frShade').classList.remove('on'); }
   { const fb = $('#frBtn'); if (fb) fb.onclick = () => { if (A().unlock) A().unlock(); if (A().pop) A().pop(); frOn ? frClose() : frOpen(); }; }
+  { const fs = $('#frSheet'); if (fs) fs.addEventListener('click', e => { if (e.target.closest('[data-go]')) frClose(); }); }   // 好友視窗上的「山友大廳」（地圖按鈕簡化後，登山中從這裡進大廳）：先收起好友視窗
   { const x = $('#frX'); if (x) x.onclick = () => { if (A().pop) A().pop(); frClose(); }; }
   { const sh = $('#frShade'); if (sh) sh.addEventListener('pointerdown', frClose); }
   document.addEventListener('click', e => { if (e.target.closest('[data-go],[data-back]')) frClose(); });   // 換到別的畫面（含「去取暱稱」）就收起來
