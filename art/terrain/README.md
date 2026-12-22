@@ -11,3 +11,5 @@
 - 地面種類（只在本機的格子檔）：ESA WorldCover 10 m 2021 v200（CC BY 4.0）
 
 原始大檔（地形格子、OSM 下載、WorldCover 圖）不放進版本控制。
+
+步道路線：全台路網檔 Geofabrik taiwan-261221.osm.pbf（2026-12-22 主人同意下載，放 參考資料/地形/osm/，不進版控）。`node art/terrain/osm-extract.js <pbf> <輸出.json>` 抽出 107 座山山頂 12 公里內的步道（約 45 MB，35 秒），`build-route.js <id> <抽出的檔>` 照 routes.json 的 bbox 篩。用全台檔重做象山、七星山、合歡、玉山、奇萊北峰，結果跟原本 overpass 抓的逐公尺一樣（差 0.00 公尺）。不再向 overpass 查詢。

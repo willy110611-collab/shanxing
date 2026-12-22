@@ -1989,7 +1989,7 @@ S.setMountain = function(m, o){
 // 實際地形（主人 2026-12-21：象山做進實際遊戲；2026-12-22：推到其他山）：路的上下坡照真實路線的高度（art/terrain/<id>.route.json，build-route.js 產生，© OpenStreetMap contributors），
 // 真實路線長度等比放大成遊戲的長度（坡的角度不變，例如象山 748 公尺）；有石階標記又夠陡的地方畫成階梯。彎照舊由 buildCurves 從 m.route 算（跟右上地圖同一條）。山頂前那一小段和山頂平台照舊。樹、花草、天空、光線全部照原本的畫法
 const XSR_P = !/[?&]terrain=old\b/.test(location.search), XSR = {};   // 測試網址 ?terrain=old 照舊用程式算的坡；XSR：讀好的山（id → 每公尺 [高度, 石階]）
-const REAL_IDS = ['xiangshan', 'qixing', 'hehuan', 'yushan', 'qilai_n'];   // 有地形檔的山，其他山照舊用程式算的坡
+const REAL_IDS = SX.TERRAIN_IDS || [];   // 有地形檔的山（清單在 data.js），其他山照舊用程式算的坡
 // 海拔（主人 2026-12-22 同意 A 案）：全遊戲只在這裡算「走到全程幾成時的海拔」。海拔牌、拍照記的海拔、圖鑑、天色、冷不冷、林相分帶都叫 SX.altAt。
 // 有地形檔的山照真實路線的高度：起點、山頂對齊 data.js 的 startAlt、alt（真實高度加一條從起點到山頂慢慢變的修正），中間的上下坡照實，下坡時數字變小，
 // 中途可能比起點還低（奇萊北峰在黑水塘附近）。沒有地形檔的山、地形檔讀不到、測試網址 ?terrain=old 照舊直線算（SX.altLin）。

@@ -12,7 +12,8 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2), ID = args[0], QUERY = args.includes('--query');
-const CFG = JSON.parse(fs.readFileSync(__dirname + '/routes.json', 'utf8'))[ID];
+// 環境變數 ROUTES：另一份設定檔（build-all.js 整批跑時自動產生的設定放這裡）；OUTD：輸出資料夾（預設 art/terrain）
+const CFG = JSON.parse(fs.readFileSync(process.env.ROUTES || __dirname + '/routes.json', 'utf8'))[ID];
 if (!CFG) { console.error('routes.json 沒有這座山：' + ID); process.exit(1); }
 const bb = CFG.bbox;
 if (QUERY) { console.log(`[out:json][timeout:90];(way["highway"~"${CFG.service ? 'path|footway|steps|track|pedestrian|service' : 'path|footway|steps|track|pedestrian'}"](${bb.join(',')});node["natural"="peak"](${bb.join(',')});node["highway"="trailhead"](${bb.join(',')}););out geom tags;`); process.exit(0); }
@@ -42,14 +43,28 @@ function H(x, y){ const u = (x - LLX) / CS - 0.5, v = (URY - y) / CS - 0.5, i = 
   return (cell(i, j) * (1 - fu) + cell(i, j + 1) * fu) * (1 - fv) + (cell(i + 1, j) * (1 - fu) + cell(i + 1, j + 1) * fu) * fv; }
 
 // ── 路線：OSM 步道接起來（Dijkstra，偏好的步道名字比較便宜）──
-const osm = JSON.parse(fs.readFileSync(OSM, 'utf8')), key = p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7), ND = new Map(), ED = new Map();
+// 全台路網抽出來的檔（osm-extract.js）步道種類比較多、範圍比較大：照 bbox 和步道種類篩（overpass 抓的本來就篩過，結果不變）
+const HWOK = new RegExp('^(' + (CFG.service ? 'path|footway|steps|track|pedestrian|service' : 'path|footway|steps|track|pedestrian') + ')$');
+const inBB = p => p.lat >= bb[0] && p.lat <= bb[2] && p.lon >= bb[1] && p.lon <= bb[3];
+const osm0 = JSON.parse(fs.readFileSync(OSM, 'utf8')), osm = { elements:osm0.elements.filter(w => !w.geometry || (w.tags && HWOK.test(w.tags.highway) && w.geometry.some(inBB))) }, key = p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7), ND = new Map(), ED = new Map();
 const node = p => { const k = key(p); if (!ND.has(k)) { const t = tm2(p.lat, p.lon); ND.set(k, { k, x:t[0], y:t[1] }); ED.set(k, []); } return ND.get(k); };
 const PREF = (CFG.pref || []).map(([re, c]) => [new RegExp(re), c]);
 for (const w of osm.elements) { if (!w.geometry) continue; const g = w.geometry, nm = (w.tags && w.tags.name) || '', st = w.tags && w.tags.highway === 'steps';
   let pref = 4; for (const [re, c] of PREF) if (re.test(nm)) { pref = c; break; }
   for (let i = 1; i < g.length; i++) { const a = node(g[i - 1]), b = node(g[i]), L = Math.hypot(a.x - b.x, a.y - b.y); ED.get(a.k).push({ b:b.k, c:L * pref, st }); ED.get(b.k).push({ b:a.k, c:L * pref, st }); } }
 const nearest = ll => { const t = tm2(ll[0], ll[1]); let best = null, bd2 = 1e9; for (const n of ND.values()) { const d = Math.hypot(n.x - t[0], n.y - t[1]); if (d < bd2) { bd2 = d; best = n; } } return [best, bd2]; };
-const [S, sGap] = nearest(CFG.start), [E, eGap] = nearest(CFG.end);
+let [S, sGap] = CFG.start ? nearest(CFG.start) : [null, 0]; const [E, eGap] = nearest(CFG.end);
+// 自動找登山口（build-all.js 給 auto：{ est 大概位置, alt data.js 起點海拔, dist data.js 長度 }）：從山頂往外把接得到的步道都走一遍，
+// 在大概位置 2.5 公里內挑「離大概位置近、地形高度接近起點海拔、走到山頂的長度接近 data.js」的點
+if (!S) { const A = CFG.auto, t = tm2(A.est[0], A.est[1]), dd = new Map([[E.k, 0]]), ll = new Map([[E.k, 0]]), dn = new Set(), hp = [];
+  const hpush = (d, k) => { hp.push([d, k]); let i = hp.length - 1; while (i) { const p = (i - 1) >> 1; if (hp[p][0] <= hp[i][0]) break; [hp[p], hp[i]] = [hp[i], hp[p]]; i = p; } };
+  const hpop = () => { const r = hp[0], l = hp.pop(); if (hp.length) { hp[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < hp.length && hp[a][0] < hp[m][0]) m = a; if (b < hp.length && hp[b][0] < hp[m][0]) m = b; if (m === i) break; [hp[m], hp[i]] = [hp[i], hp[m]]; i = m; } } return r; };
+  hpush(0, E.k); while (hp.length) { const [ud, u] = hpop(); if (dn.has(u)) continue; dn.add(u); const n = ND.get(u);
+    for (const e of ED.get(u)) { const nd = ud + e.c; if (nd < (dd.has(e.b) ? dd.get(e.b) : 1e18)) { dd.set(e.b, nd); const m = ND.get(e.b); ll.set(e.b, ll.get(u) + Math.hypot(m.x - n.x, m.y - n.y)); hpush(nd, e.b); } } }
+  let best = null, bs = 1e18; for (const k of dn) { const n = ND.get(k), de = Math.hypot(n.x - t[0], n.y - t[1]); if (de > 2500) continue; const h = H(n.x, n.y); if (h !== h) continue;
+    const sc = de / 300 + Math.abs(h - A.alt) / 40 + Math.abs(ll.get(k) - A.dist) / A.dist * 8; if (sc < bs) { bs = sc; best = n; } }
+  if (!best) { console.error('自動找登山口：大概位置 2.5 公里內沒有接得到山頂的步道'); process.exit(2); }
+  S = best; sGap = 0; }
 // 小根堆
 const heap = [], push = (d, k) => { heap.push([d, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
 const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return t; };
@@ -91,7 +106,7 @@ for (let i = 1; i < hs.length; i++) if (hs[i] < hs[i - 1] - 0.6) hs[i] = hs[i - 
 const cm = hs.map(h => Math.round(h * 100)), d = cm.slice(1).map((v, i) => v - cm[i]), st = [];
 for (let i = 0; i < pts.length; i++) if (pts[i][2]) { if (st.length && st[st.length - 1][1] === i - 1) st[st.length - 1][1] = i; else st.push([i, i]); }
 const out = { v:1, src:{ dem:'主人提供的 5 公尺數值地形資料（向政府購買）', route:'© OpenStreetMap contributors (ODbL)' }, len:pts.length - 1, h0:cm[0], d, st };
-const OUT = path.join(__dirname, ID + '.route.json');
+const OUT = path.join(process.env.OUTD || __dirname, ID + '.route.json');
 fs.writeFileSync(OUT, JSON.stringify(out));
 
 // ── 核對：起點、最高點、總爬升；斷點、折返、高度不合理的地方列出來（不修，交給人判斷）──
@@ -110,4 +125,5 @@ let su = 0, sd = 0; for (let i = 0; i + 20 < hs.length; i += 10) { const g = (hs
 let om = 0, ox = 0; for (const o of offs) { om += Math.abs(o) / offs.length; ox = Math.max(ox, Math.abs(o)); }
 const AT = args.includes('--at') ? args[args.indexOf('--at') + 1].split(';').map(q => q.split(',').map(Number)) : [];
 const near = AT.map(ll => { const t = tm2(ll[0], ll[1]); let bi = 0, bd3 = 1e9; pts.forEach((p, i) => { const dd = Math.hypot(p[0] - t[0], p[1] - t[1]); if (dd < bd3) { bd3 = dd; bi = i; } }); return { at:ll, m:bi, off:Math.round(bd3), h:+hs[bi].toFixed(0), demHere:+H(t[0], t[1]).toFixed(0) }; });
-console.log(JSON.stringify({ id:ID, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
+const toLL = n => { const k = n.k.split(','); return [+k[0], +k[1]]; };
+console.log(JSON.stringify({ id:ID, startLL:toLL(S), endLL:toLL(E), near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
