@@ -70,11 +70,37 @@ if (!S) { const A = CFG.auto, t = tm2(A.est[0], A.est[1]), dd = new Map([[E.k, 0
 // 小根堆
 const heap = [], push = (d, k) => { heap.push([d, k]); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
 const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return t; };
-const dist = new Map([[S.k, 0]]), prev = new Map(), done = new Set(); push(0, S.k);
-while (heap.length) { const [ud, u] = pop(); if (done.has(u)) continue; if (u === E.k) break; done.add(u);
-  for (const e of ED.get(u)) { const nd = ud + e.c; if (nd < (dist.has(e.b) ? dist.get(e.b) : 1e18)) { dist.set(e.b, nd); prev.set(e.b, { k:u, st:e.st, nm:e.nm }); push(nd, e.b); } } }
-if (!dist.has(E.k)) { console.error('OSM 步道從登山口接不到山頂（路線有斷點）'); process.exit(2); }
-const pth = []; for (let k = E.k; k; ) { const n = ND.get(k), p = prev.get(k); pth.push({ x:n.x, y:n.y, st:!!(p && p.st), nm:p ? p.nm : '' }); k = p && p.k; } pth.reverse();
+// 一段 Dijkstra：A 走到 B（偏好的步道名字比較便宜）。接不到回傳 null 和 A 走得到的範圍
+function legOSM(A, B){ heap.length = 0; const dist = new Map([[A.k, 0]]), prev = new Map(), done = new Set(); push(0, A.k);
+  while (heap.length) { const [ud, u] = pop(); if (done.has(u)) continue; if (u === B.k) break; done.add(u);
+    for (const e of ED.get(u)) { const nd = ud + e.c; if (nd < (dist.has(e.b) ? dist.get(e.b) : 1e18)) { dist.set(e.b, nd); prev.set(e.b, { k:u, st:e.st, nm:e.nm }); push(nd, e.b); } } }
+  const back = T => { const p = []; for (let k = T; k; ) { const n = ND.get(k), q = prev.get(k); p.push({ x:n.x, y:n.y, st:!!(q && q.st), nm:q ? q.nm : '' }); k = q && q.k; } return p.reverse(); };
+  return dist.has(B.k) ? { pth:back(B.k) } : { pth:null, done, back }; }
+// OSM 沒有連通的步道（探勘型路線）：主人 2026-12-22「一律用 5M DEM 修正成真實路線」。
+// 用兩邊 OSM 片段最靠近的兩點，在 5 公尺地形上找一條「距離短、坡度緩」的線接起來（10 公尺格子 A*，坡度越陡越貴，超過 100% 幾乎不走）。
+// 這段標成「依地形推定」，總表另外列，不當成真實步道。routes.json 寫 demLink:true 才做（預設照舊：接不通就停）
+let EST = 0;
+function legDEM(a, b){ const G = 10, pad = 1000, x0 = Math.min(a.x, b.x) - pad, y0 = Math.min(a.y, b.y) - pad, W = Math.ceil((Math.abs(a.x - b.x) + 2 * pad) / G), Hh = Math.ceil((Math.abs(a.y - b.y) + 2 * pad) / G);
+  const id = (i, j) => j * W + i, hz = new Float32Array(W * Hh); for (let j = 0; j < Hh; j++) for (let i = 0; i < W; i++) hz[id(i, j)] = H(x0 + i * G, y0 + j * G);
+  const si = Math.round((a.x - x0) / G), sj = Math.round((a.y - y0) / G), ti = Math.round((b.x - x0) / G), tj = Math.round((b.y - y0) / G);
+  const g = new Float64Array(W * Hh).fill(1e18), from = new Int32Array(W * Hh).fill(-1), cl = new Uint8Array(W * Hh); g[id(si, sj)] = 0; heap.length = 0; push(0, id(si, sj));
+  while (heap.length) { const [, u] = pop(); if (cl[u]) continue; cl[u] = 1; if (u === id(ti, tj)) break; const ui = u % W, uj = (u / W) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { if (!di && !dj) continue; const vi = ui + di, vj = uj + dj; if (vi < 0 || vj < 0 || vi >= W || vj >= Hh) continue; const v = id(vi, vj), L = G * Math.hypot(di, dj), dh = hz[v] - hz[u]; if (dh !== dh) continue;
+      const gr = Math.abs(dh) / L, c = L * (1 + (gr / 0.3) ** 2 + (gr > 1 ? 50 : 0)), nd = g[u] + c; if (nd < g[v]) { g[v] = nd; from[v] = u; push(nd + Math.hypot(vi - ti, vj - tj) * G, v); } } }
+  if (from[id(ti, tj)] < 0) return null; const p = []; for (let u = id(ti, tj); u >= 0; u = from[u]) p.push({ x:x0 + (u % W) * G, y:y0 + ((u / W) | 0) * G, st:false, nm:'（依地形推定）' }); p.reverse();
+  for (let i = 1; i < p.length; i++) EST += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y); p[0] = { ...p[0], x:a.x, y:a.y }; p[p.length - 1] = { ...p[p.length - 1], x:b.x, y:b.y }; return p; }
+function leg(A, B){ const r = legOSM(A, B); if (r.pth) return r.pth;
+  if (!CFG.demLink) { console.error('OSM 步道從登山口接不到山頂（路線有斷點）'); process.exit(2); }
+  // B 那一側走得到的範圍，找兩側最靠近的兩點
+  const rb = legOSM(B, A), bs = [...rb.done]; let best = null, bd = 1e18;
+  const grid = new Map(), cs = 200; for (const k of r.done) { const n = ND.get(k), gk = Math.floor(n.x / cs) + ',' + Math.floor(n.y / cs); if (!grid.has(gk)) grid.set(gk, []); grid.get(gk).push(n); }
+  for (let R = 1; R <= 40 && !best; R *= 2) for (const k of bs) { const n = ND.get(k), gx = Math.floor(n.x / cs), gy = Math.floor(n.y / cs); for (let dx = -R; dx <= R; dx++) for (let dy = -R; dy <= R; dy++) for (const m of grid.get((gx + dx) + ',' + (gy + dy)) || []) { const d = Math.hypot(m.x - n.x, m.y - n.y); if (d < bd) { bd = d; best = [m, n]; } } }
+  if (!best) { console.error('兩側步道太遠，接不起來'); process.exit(2); }
+  const mid = legDEM(best[0], best[1]); if (!mid) { console.error('地形推定也接不起來'); process.exit(2); }
+  const p1 = r.back(best[0].k), p2 = rb.back(best[1].k).reverse(); return p1.concat(mid.slice(1, -1), p2); }
+// via：一定要經過的點（data.js 沿途的山屋、山頭），依序一段一段接
+const VIA = (CFG.via || []).map(ll => nearest(ll)[0]), STOPS = [S, ...VIA, E]; let pth = [];
+for (let i = 1; i < STOPS.length; i++) { const p = leg(STOPS[i - 1], STOPS[i]); pth = pth.length ? pth.concat(p.slice(1)) : p; }
 // 路線經過的步道名字（依序，核對用）
 const NAMES = []; { let acc2 = 0; for (let i = 1; i < pth.length; i++) { acc2 += Math.hypot(pth[i].x - pth[i - 1].x, pth[i].y - pth[i - 1].y); const nm = pth[i].nm || '（沒名字）'; if (!NAMES.length || NAMES[NAMES.length - 1][0] !== nm) NAMES.push([nm, Math.round(acc2)]); else NAMES[NAMES.length - 1][1] = Math.round(acc2); } }
 
@@ -119,7 +145,8 @@ const warn = [];
 if (hraw.some(v => v !== v)) warn.push('路線上有地形格子沒資料的地方');
 if (sGap > 30) warn.push(`登山口離最近的 OSM 步道 ${sGap.toFixed(0)} 公尺`);
 if (eGap > 30) warn.push(`山頂離最近的 OSM 步道 ${eGap.toFixed(0)} 公尺`);
-for (let i = 1; i < pth.length; i++) { const L = Math.hypot(pth[i].x - pth[i - 1].x, pth[i].y - pth[i - 1].y); if (L > 80) warn.push(`第 ${Math.round(pts.findIndex(p => Math.hypot(p[0] - pth[i - 1].x, p[1] - pth[i - 1].y) < 1))} 公尺附近 OSM 兩點相距 ${L.toFixed(0)} 公尺（可能是斷點硬接）`); }
+// OSM 同一條線上兩點相距 80 公尺以上：點比較疏，中間照直線取高度（不是斷點：路網只沿著同一條線或共用的點相連，不會硬接）。只記段數
+let sparse = 0; for (let i = 1; i < pth.length; i++) if (Math.hypot(pth[i].x - pth[i - 1].x, pth[i].y - pth[i - 1].y) > 80) sparse++;
 // 折返：走了 60 公尺以上又回到 8 公尺內的同一個地方
 for (let i = 0, last = -1e9; i < pts.length; i += 5) for (let j = i + 60; j < pts.length; j += 5) if (Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) < 8 && i - last > 100) { warn.push(`第 ${i} 公尺和第 ${j} 公尺是同一個地方（折返）`); last = i; break; }
 // 高度不合理：10 公尺內坡度超過 100%
@@ -131,4 +158,4 @@ const AT = args.includes('--at') ? args[args.indexOf('--at') + 1].split(';').map
 const near = AT.map(ll => { const t = tm2(ll[0], ll[1]); let bi = 0, bd3 = 1e9; pts.forEach((p, i) => { const dd = Math.hypot(p[0] - t[0], p[1] - t[1]); if (dd < bd3) { bd3 = dd; bi = i; } }); return { at:ll, m:bi, off:Math.round(bd3), h:+hs[bi].toFixed(0), demHere:+H(t[0], t[1]).toFixed(0) }; });
 const toLL = n => { const k = n.k.split(','); return [+k[0], +k[1]]; };
 const estGap = CFG.auto ? (t => Math.round(Math.hypot(S.x - t[0], S.y - t[1])))(tm2(CFG.auto.est[0], CFG.auto.est[1])) : 0;
-console.log(JSON.stringify({ id:ID, names:NAMES.filter(n => n[0] !== '（沒名字）' || true).map(n => n[0] + '→' + n[1]).join(' / '), startLL:toLL(S), endLL:toLL(E), gap:{ start:Math.round(sGap), end:Math.round(eGap), est:estGap }, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
+console.log(JSON.stringify({ id:ID, est:Math.round(EST), sparse, geo:pts.filter((_, i) => i % 20 === 0 || i === pts.length - 1).map(p => [Math.round(p[0]), Math.round(p[1])]), names:NAMES.filter(n => n[0] !== '（沒名字）' || true).map(n => n[0] + '→' + n[1]).join(' / '), startLL:toLL(S), endLL:toLL(E), gap:{ start:Math.round(sGap), end:Math.round(eGap), est:estGap }, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));

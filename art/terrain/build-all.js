@@ -18,11 +18,59 @@ let ids = []; for (let i = 2; i < argv.length; i++) { const a = argv[i]; if (a =
 ids = [...new Set(ids)];
 const RJ = path.join(__dirname, 'routes.json'), ROUTES = JSON.parse(fs.readFileSync(RJ, 'utf8'));
 const HINTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'route-hints.json'), 'utf8'));   // 依山群或 id 補充優先走的步道名字
+// 同一個鍵可能同時是山群名和山的 id（xiugu、jiaming…）：寫了 _id:true 的只給那座山用，不套到同山群的其他山
+const hintOf = m => { const g = HINTS[m.group], i = HINTS[m.id]; return { ...(g && !g._id ? g : {}), ...(i || {}) }; };
 const osm = JSON.parse(fs.readFileSync(OSM, 'utf8')), PEAKS = osm.elements.filter(e => e.type === 'node' && e.tags && e.tags.natural === 'peak');
 const STG = path.join(REP, 'stage'); fs.mkdirSync(STG, { recursive:true });
 const dm = (a, b) => Math.hypot((a[0] - b[0]) * 110950, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
 const core = nm => { const c = nm.replace(/(主峰|主山|大山|山|峰)$/, ''); return c.length >= 2 ? c : nm; };
 
+function tm2(lat, lon){ const a = 6378137, f = 1 / 298.257222101, k0 = 0.9999, e2 = f * (2 - f), ep2 = e2 / (1 - e2), p = lat * Math.PI / 180, l = (lon - 121) * Math.PI / 180;
+  const N = a / Math.sqrt(1 - e2 * Math.sin(p) ** 2), T = Math.tan(p) ** 2, C = ep2 * Math.cos(p) ** 2, A = Math.cos(p) * l;
+  const M = a * ((1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 ** 3 / 256) * p - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * p) + (15 * e2 * e2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * p) - (35 * e2 ** 3 / 3072) * Math.sin(6 * p));
+  return [250000 + k0 * N * (A + (1 - T + C) * A ** 3 / 6 + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * A ** 5 / 120), k0 * (M + N * Math.tan(p) * (A * A / 2 + (5 - T + 9 * C + 4 * C * C) * A ** 4 / 24 + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * A ** 6 / 720))]; }
+// ── 獨立核對（主控 2026-12-22）：自動找登山口是照 startAlt、dist 挑的，再用同樣兩個數字驗收會「挑錯路也合格」，
+//    所以另外用沒參與挑選的資料核對三項：登山口名稱、路線形狀、沿途有名字的點 ──
+const NAMED = osm.elements.filter(e => e.type === 'node' && e.tags && e.tags.name).map(e => ({ nm:e.tags.name.replace(/\s/g, ''), t:tm2(e.lat, e.lon), ll:[e.lat, e.lon] }));
+const bare = x => { x = x.replace(/\s/g, '').replace(/[（(].*?[)）]/g, '').replace(/(登山口|步道口|入口|停車場|登山步道|步道|路線|山徑)/g, ''); const y = x.replace(/山/g, ''); return y.length >= 2 ? y : x; };   // 去掉「山」後剩不到兩個字就保留（雪山登山口＝雪山）
+const share = (a, b) => { a = bare(a); b = bare(b); if (a.length < 2 || b.length < 2) return false; for (let i = 0; i + 2 <= a.length; i++) if (b.includes(a.slice(i, i + 2))) return true; return false; };
+const wpNodes = (name, E0) => { const wn = bare(name); if (wn.length < 2) return []; return NAMED.filter(n => { const b2 = bare(n.nm); return b2.length >= 2 && (b2 === wn || (b2.includes(wn) && wn.length >= 3) || (wn.includes(b2) && b2.length >= 3)) && Math.hypot(n.t[0] - E0[0], n.t[1] - E0[1]) < 8000; }); };
+// via:'auto'：data.js 沿途有名字的點，在 OSM 上找得到的（離山頂最近的同名點）就當成一定要經過的點。這樣第 3 項核對就不算獨立，總表會註明
+function autoVia(m, end){ const E0 = tm2(end[0], end[1]), v = [];
+  for (const w of (m.waypoints || []).slice(1, -1)) { const ns = wpNodes(w.name, E0); if (!ns.length) continue; ns.sort((a, b) => Math.hypot(a.t[0] - E0[0], a.t[1] - E0[1]) - Math.hypot(b.t[0] - E0[0], b.t[1] - E0[1])); v.push(ns[0].ll); }
+  return v; }
+function verify(m, o){
+  const G = o.geo, S0 = G[0], E0 = G[G.length - 1], wp = m.waypoints || [], r = {};
+  const dpath = t => { let b = 1e9, bi = 0; G.forEach((g, i) => { const d = Math.hypot(g[0] - t[0], g[1] - t[1]); if (d < b) { b = d; bi = i; } }); return [b, Math.min(1, bi * 20 / o.len)]; };
+  // 1. 登山口名稱：data.js 第一個點（例：池有山登山口）和 OSM 起點 1 公里內有名字的點、前 4 公里經過的步道名字（林道入口常要走一段才接上有名字的林道），有兩個字一樣就算對上
+  const th = (wp[0] && wp[0].name) || '', cand = [];
+  for (const n of NAMED) if (Math.hypot(n.t[0] - S0[0], n.t[1] - S0[1]) < 1000) cand.push(n.nm);
+  for (const x of (o.names || '').split(' / ')) { const k = x.lastIndexOf('→'), nm = x.slice(0, k); if (nm !== '（沒名字）') cand.push(nm); if (+x.slice(k + 1) > 4000) break; }
+  const al = (HINTS._alias || {})[th] || []; const hit = cand.find(c => share(th, c) || al.some(a => share(a, c)));
+  r.th = { ok:!!hit, txt:hit ? th + '＝' + hit : th + '（附近：' + ([...new Set(cand)].slice(0, 3).join('、') || '沒有名字') + '）' };
+  // 2. 路線形狀：data.js 的 0～1 路線（x 往東、y 往南）頭尾對齊真實路線的登山口和山頂（平移、旋轉、縮放），量每一點離真實路線最遠多少
+  //    （只對齊終點再照長度縮放的話，長度不同就會整條偏掉；頭尾對齊只看中間走的是不是同一條路）
+  const R = m.route, P = R.map(p => [p[0], -p[1]]), pa = P[0], pb = P[P.length - 1], qa = S0, qb = E0;
+  const vx = pb[0] - pa[0], vy = pb[1] - pa[1], wx = qb[0] - qa[0], wy = qb[1] - qa[1], vv = vx * vx + vy * vy || 1;
+  const cr = (vx * wx + vy * wy) / vv, ci = (vx * wy - vy * wx) / vv;   // 複數 w/v：旋轉加縮放
+  let dev = 0, devAt = 0;
+  P.forEach((p, i) => { const dx = p[0] - pa[0], dy = p[1] - pa[1], t = [qa[0] + cr * dx - ci * dy, qa[1] + ci * dx + cr * dy], d = dpath(t)[0]; if (d > dev) { dev = d; devAt = i / (P.length - 1); } });
+  const lim = Math.max(300, o.len * 0.06); r.shape = { ok:dev <= lim, txt:`頭尾對齊後最大偏離 ${Math.round(dev)} 公尺（約全程 ${Math.round(devAt * 100)}% 處；容許 ${Math.round(lim)}）` };
+  // 3. 沿途有名字的點（山屋、營地、前峰、叉路…）：OSM 上找得到同名的點（山頂 8 公里內），看離路線多遠、在路線上的位置和 data.js 差多少
+  const fd = [], bad = [];
+  for (const w of wp.slice(1, -1)) { const wn = bare(w.name); if (wn.length < 2) continue;
+    const ns = wpNodes(w.name, E0);
+    if (!ns.length) continue; let best = null; for (const n of ns) { const [d, fr] = dpath(n.t); if (!best || d < best.d) best = { d, fr }; }
+    const want = w.m / m.dist, okp = best.d <= 150 && Math.abs(best.fr - want) <= 0.15; fd.push(w.name); if (!okp) bad.push(`${w.name}離路線 ${Math.round(best.d)} 公尺、位置 ${Math.round(best.fr * 100)}%（data.js ${Math.round(want * 100)}%）`); }
+  r.wp = { ok:fd.length > 0 && bad.length <= fd.length / 2, na:!fd.length, txt:!fd.length ? 'OSM 找不到同名的點' : `對上 ${fd.length - bad.length}／${fd.length}` + (bad.length ? '：' + bad.join('；') : '') };
+  if (o.viaAuto) { r.wp.txt += '（沿途點拿來指定路線，這項不算獨立）'; r.wp.ok = false; r.wp.na = true; }
+  r.n = [r.th, r.shape, r.wp].filter(x => x.ok).length; return r; }
+
+// route-hints 其他欄位（via、demLink、end、smooth…）直接帶進設定；via:'auto' 換成 data.js 沿途點在 OSM 上的位置
+function hintRest(m, end){ const H = hintOf(m), o = {};
+  for (const k in H) if (!['pref', 'start', 'official', 'checked', 'checkedAll', '_id', '_說明'].includes(k)) o[k] = H[k];
+  if (o.end) o.endHigh = 0;   // 指定了終點就不要再往附近最高點爬
+  if (o.via === 'auto') o.via = autoVia(m, o.end || end); return o; }
 function autoCfg(m){
   // 山頂
   // 先找 3 公里內名字一樣的山頂點（「山」字不算：合歡北峰＝合歡山北峰）（data.js 經緯度有時差幾百公尺），沒有再找 600 公尺內最近的
@@ -35,7 +83,7 @@ function autoCfg(m){
   const est = [end[0] - dy / 110950, end[1] + dx / (111320 * Math.cos(end[0] * Math.PI / 180))];
   const span = Math.max(Math.abs(est[0] - end[0]), Math.abs(est[1] - end[1])), pad = 0.025 + span * 0.35;
   return { end, bbox:[Math.min(est[0], end[0]) - pad, Math.min(est[1], end[1]) - pad, Math.max(est[0], end[0]) + pad, Math.max(est[1], end[1]) + pad].map(v => +v.toFixed(4)),
-    ...(named ? {} : { endHigh:800 }), ...((HINTS[m.id] || HINTS[m.group] || {}).start ? { start:(HINTS[m.id] || HINTS[m.group]).start } : {}), pref:((HINTS[m.id] || HINTS[m.group] || {}).pref || []).concat([[core(m.name), 1.5]]), smooth:m.startAlt >= 2000 ? 15 : 4, snap:18, auto:{ est:est.map(v => +v.toFixed(5)), alt:m.startAlt, dist:m.dist } };
+    ...(named ? {} : { endHigh:800 }), ...(hintOf(m).start ? { start:hintOf(m).start } : {}), pref:(hintOf(m).pref || []).concat([[core(m.name), 1.5]]), ...hintRest(m, end), smooth:m.startAlt >= 2000 ? 15 : 4, snap:18, auto:{ est:est.map(v => +v.toFixed(5)), alt:m.startAlt, dist:m.dist } };
 }
 function run(id, cfg){ const tmp = path.join(STG, id + '.cfg.json'); fs.writeFileSync(tmp, JSON.stringify({ [id]:cfg }));
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'build-route.js'), id, OSM], { env:{ ...process.env, ROUTES:tmp, OUTD:STG }, encoding:'utf8', maxBuffer:1 << 26 });
@@ -52,14 +100,20 @@ for (const id of ids) { const m = SX.M[id]; if (!m) { rows.push({ id, fail:['dat
   if (o.gap.end > 60) f.push(`山頂離步道 ${o.gap.end} 公尺`);
   if (Math.abs(o.end - m.alt) > 20) f.push(`山頂 ${o.end.toFixed(0)}，data.js ${m.alt.toFixed(0)}，差 ${(o.end - m.alt).toFixed(0)}`);
   if (o.top - o.end > 20) row.warn = [`途中最高 ${o.top.toFixed(0)}（比山頂高，先翻過別的山）`].concat(o.warn);
-  if (Math.abs(o.len - m.dist) / m.dist > 0.15) f.push(`長度 ${o.len}，data.js ${m.dist}，差 ${Math.round((o.len - m.dist) / m.dist * 100)}%`);
+  // 長度差不單獨當不合格（遊戲把真實路線等比放進 data.js 的長度，data.js 長度也可能不準）：獨立核對三項兩項對上才合格；長度差超過 15% 要三項都對上，或 route-hints 寫了官方里程
+  const V = row.verify = verify(m, { ...o, viaAuto:hintOf(m).via === 'auto' }), far = Math.abs(o.len - m.dist) / m.dist > 0.15, H0 = hintOf(m);
+  if (far) row.lenNote = `長度 ${o.len}，data.js ${m.dist}，差 ${Math.round((o.len - m.dist) / m.dist * 100)}%`;
+  if (H0.official) row.official = H0.official;
+  if (V.n < 2) f.push(`獨立核對只對上 ${V.n} 項`); else if (far && V.n < 3 && !H0.official) f.push(`長度差超過 15%，獨立核對要三項都對上（現在 ${V.n} 項）`);
   if (Math.abs(o.start - m.startAlt) > 150) f.push(`起點 ${o.start.toFixed(0)}，data.js ${m.startAlt}，差 ${(o.start - m.startAlt).toFixed(0)}`);
-  if (o.gap.est > 1500) f.push(`登山口離大概位置 ${o.gap.est} 公尺`);
-  if (have) { row.note = f; f.length = 0; }   // 已經做好、主人或主控核可過的山：只列出來，不算不合格
+  if (o.gap.est > 1500) row.estNote = `自動找的登山口離推算位置 ${o.gap.est} 公尺`;
+  // route-hints 寫了 checked（逐座查過、說明原因）：接得通就算合格，原因寫進總表
+  if (H0.checked) { row.checked = H0.checked; const by = f.filter(x => H0.checkedAll || /長度|獨立核對|起點/.test(x)); if (by.length) row.note = (row.note || []).concat(by.map(x => '（已查：' + x + '）')); for (const x of by) f.splice(f.indexOf(x), 1); }   // checked 只放行長度、核對項數、起點；山頂差要 checkedAll
+  if (have && !argv.includes('--strict')) { row.note = f.slice(); f.length = 0; }   // 已經做好、主人或主控核可過的山：只列出來，不算不合格
   row.fail = f; row.ok = !f.length;
   if (WRITE && row.ok && !have) {
     fs.copyFileSync(path.join(STG, id + '.route.json'), path.join(__dirname, id + '.route.json'));
-    const c = { ...used }; delete c.auto; c.start = o.startLL; c.end = o.endLL; ROUTES[id] = c; row.written = true; }
+    const c = { ...used }; delete c.auto; delete c.endHigh; c.start = o.startLL; c.end = o.endLL; ROUTES[id] = c; row.written = true; }
   rows.push(row); process.stderr.write(`${id} ${row.ok ? '合格' : '不合格：' + row.fail.join('；')}\n`); }
 
 if (WRITE) {
@@ -69,8 +123,9 @@ if (WRITE) {
   s = s.replace(/SX\.TERRAIN_IDS = \[[^\]]*\];/, 'SX.TERRAIN_IDS = [' + [...all].map(x => `'${x}'`).join(', ') + '];'); fs.writeFileSync(DJ, s); }
 // 總表
 const pc = (a, b) => (a >= b ? '+' : '') + Math.round((a - b) / b * 100) + '%', sg = v => (v >= 0 ? '+' : '') + Math.round(v);
-const md = ['| 山 | 結果 | 長度（data.js） | 起點（data.js） | 山頂（data.js） | 爬升／下降 | 陡上>60%／陡下>30% | 檔案 | 原因、警告 |', '|---|---|---|---|---|---|---|---|---|'];
-for (const r of rows) md.push(r.len === undefined ? `| ${r.name || r.id} | ✗ 不換 | | | | | | | ${r.fail.join('；')} |`
-  : `| ${r.name} | ${r.ok ? (r.have ? '✓ 原本就有' : '✓ 換') : '✗ 不換'} | ${r.len}（${r.data.dist}，${pc(r.len, r.data.dist)}） | ${Math.round(r.start)}（${r.data.start}，${sg(r.start - r.data.start)}） | ${Math.round(r.end)}（${Math.round(r.data.alt)}，${sg(r.end - r.data.alt)}） | ${r.up}／${r.down} | ${r.steep.up60}／${r.steep.down30} | ${(r.bytes / 1024).toFixed(0)} KB | ${r.fail.concat(r.note || []).concat(r.warn.slice(0, 3)).concat(r.service ? ['連碎石車道'] : []).join('；')} |`);
+const md = ['| 山 | 結果 | 長度（data.js） | 起點（data.js） | 山頂（data.js） | 爬升／下降 | 陡上>60%／陡下>30% | 檔案 | 登山口名稱 | 路線形狀 | 沿途有名字的點 | 原因、警告 |', '|---|---|---|---|---|---|---|---|---|---|---|---|'];
+const vc = x => (x.ok ? '對上：' : x.na ? '—：' : '對不上：') + x.txt;
+for (const r of rows) md.push(r.len === undefined ? `| ${r.name || r.id} | ✗ 不換 | | | | | | | | | | ${r.fail.join('；')} |`
+  : `| ${r.name} | ${r.ok ? (r.have ? '✓ 原本就有' : '✓ 換') : '✗ 不換'} | ${r.len}（${r.data.dist}，${pc(r.len, r.data.dist)}） | ${Math.round(r.start)}（${r.data.start}，${sg(r.start - r.data.start)}） | ${Math.round(r.end)}（${Math.round(r.data.alt)}，${sg(r.end - r.data.alt)}） | ${r.up}／${r.down} | ${r.steep.up60}／${r.steep.down30} | ${(r.bytes / 1024).toFixed(0)} KB | ${vc(r.verify.th)} | ${vc(r.verify.shape)} | ${vc(r.verify.wp)} | ${r.fail.concat(r.note || []).concat(r.lenNote ? [r.lenNote + (r.official ? '（官方：' + r.official + '）' : '')] : []).concat(r.estNote ? [r.estNote] : []).concat(r.checked ? ['逐座查過：' + r.checked] : []).concat(r.warn.slice(0, 3)).concat(r.service ? ['連碎石車道'] : []).join('；')} |`);
 fs.writeFileSync(path.join(REP, 'summary.md'), md.join('\n') + '\n'); fs.writeFileSync(path.join(REP, 'summary.json'), JSON.stringify(rows, null, 1));
 console.log(md.join('\n')); console.log(`\n合格 ${rows.filter(r => r.ok).length}／${rows.length}`);
