@@ -1,6 +1,7 @@
 // 實際遊戲用的真實上下坡：給山的 id，產生 art/terrain/<id>.route.json（每 1 公尺的高度＋OSM 標成石階的區段）
 // 用法：node art/terrain/build-route.js <山的 id> [OSM 步道 json] [--query]
 //   （routes.json 寫 service:true 的山，連碎石車道 highway=service 一起抓，例如合歡主峰步道）
+//   --at 緯度,經度[;緯度,經度…]：另外印出路線上離這些地點最近的點（第幾公尺、離多遠、高度），核對山屋等已知海拔的地點
 //   --query：只印出要向 overpass-api.de 抓的查詢（範圍照 routes.json 的 bbox：步道線，加上山頂、登山口的點方便核對位置），不產生檔案
 //   OSM json 沒給的話用 <暫存>/terrain/<id>/osm.json（環境變數 TERRAIN_TMP 可指定 <暫存>）
 // 登山口、山頂、範圍、偏好的步道名字寫在 art/terrain/routes.json
@@ -107,4 +108,6 @@ for (let i = 10, last = -1e9; i < hs.length; i++) { const g = Math.abs(hs[i] - h
 // 20 公尺一段的陡上（>60%）、陡下（<-30%）段數，和左右挪了多少
 let su = 0, sd = 0; for (let i = 0; i + 20 < hs.length; i += 10) { const g = (hs[i + 20] - hs[i]) / 20; if (g > 0.6) su++; if (g < -0.3) sd++; }
 let om = 0, ox = 0; for (const o of offs) { om += Math.abs(o) / offs.length; ox = Math.max(ox, Math.abs(o)); }
-console.log(JSON.stringify({ id:ID, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
+const AT = args.includes('--at') ? args[args.indexOf('--at') + 1].split(';').map(q => q.split(',').map(Number)) : [];
+const near = AT.map(ll => { const t = tm2(ll[0], ll[1]); let bi = 0, bd3 = 1e9; pts.forEach((p, i) => { const dd = Math.hypot(p[0] - t[0], p[1] - t[1]); if (dd < bd3) { bd3 = dd; bi = i; } }); return { at:ll, m:bi, off:Math.round(bd3), h:+hs[bi].toFixed(0), demHere:+H(t[0], t[1]).toFixed(0) }; });
+console.log(JSON.stringify({ id:ID, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
