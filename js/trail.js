@@ -1990,6 +1990,18 @@ S.setMountain = function(m, o){
 // 真實路線長度等比放大成遊戲的長度（坡的角度不變，例如象山 748 公尺）；有石階標記又夠陡的地方畫成階梯。彎照舊由 buildCurves 從 m.route 算（跟右上地圖同一條）。山頂前那一小段和山頂平台照舊。樹、花草、天空、光線全部照原本的畫法
 const XSR_P = !/[?&]terrain=old\b/.test(location.search), XSR = {};   // 測試網址 ?terrain=old 照舊用程式算的坡；XSR：讀好的山（id → 每公尺 [高度, 石階]）
 const REAL_IDS = ['xiangshan', 'qixing', 'hehuan', 'yushan', 'qilai_n'];   // 有地形檔的山，其他山照舊用程式算的坡
+// 海拔（主人 2026-12-22 同意 A 案）：全遊戲只在這裡算「走到全程幾成時的海拔」。海拔牌、拍照記的海拔、圖鑑、天色、冷不冷、林相分帶都叫 SX.altAt。
+// 有地形檔的山照真實路線的高度：起點、山頂對齊 data.js 的 startAlt、alt（真實高度加一條從起點到山頂慢慢變的修正），中間的上下坡照實，下坡時數字變小，
+// 中途可能比起點還低（奇萊北峰在黑水塘附近）。沒有地形檔的山、地形檔讀不到、測試網址 ?terrain=old 照舊直線算（SX.altLin）。
+// 「爬升」紀錄（登頂紀錄、每日紀錄）一律用 SX.altLin，不因下坡扣數字。
+const XSF = {};   // 地形檔讀失敗的山：照舊直線算
+SX.altLin = (m, f) => m.startAlt + (m.alt - m.startAlt) * clamp(f, 0, 1);
+SX.altHas = m => XSR_P && !!m && REAL_IDS.includes(m.id);
+SX.altReady = m => !SX.altHas(m) || !!XSR[m.id] || !!XSF[m.id];
+SX.altLoad = m => SX.altReady(m) || !SX.full3d || !SX.full3d.loadReal ? Promise.resolve() : SX.full3d.loadReal(m.id);
+SX.altAt = (m, f) => { const X = XSR_P && XSR[m.id]; if (!X) return SX.altLin(m, f); f = clamp(f, 0, 1);
+  const h0 = X.route[0][0], h1 = X.route[X.len][0]; return xsrP(X, f * X.len)[0] + (m.startAlt - h0) * (1 - f) + (m.alt - h1) * f; };
+S.realFail = id => { XSF[id] = 1; };
 const H3D_P = !/[?&](hero2d|g3d=full)\b/.test(location.search);   // 象山的人畫成 3D 模型（js/full3d.js 的 F3.hero）；測試網址 ?hero2d 照舊畫手繪的人
 // 路線資料由 js/full3d.js 讀進來交給 S.realXS（這個檔每格都在跑，不自己連線）。檔案：h0 起點高度、d 每公尺高度差（公分）、st 石階區段
 S.realXS = function(id, j){ const n = j.len + 1, r = new Array(n), st = new Uint8Array(n); let h = j.h0;

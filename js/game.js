@@ -14,7 +14,7 @@
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const today = () => new Date().toLocaleDateString('zh-TW');
-  const altAt = (m, f) => m.startAlt + (m.alt - m.startAlt) * clamp(f, 0, 1);
+  const altAt = (m, f) => SX.altAt(m, f), altLin = (m, f) => SX.altLin(m, f);   // 海拔照真實路線（js/trail.js SX.altAt）；「爬升」紀錄用 altLin
   const fmtMin = n => n >= 60 ? `${Math.floor(n / 60)} 小時${n % 60 ? ` ${n % 60} 分` : ''}` : `${n} 分`;
   const baseSpeed = SX.baseSpeed;   // 山友實際紀錄的步調（公尺／秒），寫在 data.js
 
@@ -212,11 +212,12 @@
     if (goWait) { clearTimeout(goWait.t); if (goWait.ld) goWait.ld.cancel(); else if (goWait.pre) goWait.pre.cancel(); }   // 還在等上一個畫面：改去這裡
     goWait = null;
     const o = artOpts(name, undefined, m), sw = () => { SX.art.want(name, o); run(); };
-    if (!SX.art.ready() || SX.art.isReady(name, o)) { sw(); return; }   // 開場的圖還沒載完（玩家按了「先進去看看」）：照以前直接進去，圖到了各畫面自己換上
+    const altP = name === 'climb' && (m || M) && !SX.altReady(m || M) ? SX.altLoad(m || M) : null;   // 有地形檔的山：地形檔也讀好才出發，海拔牌不會先顯示直線算的數字再跳
+    if (!SX.art.ready() || SX.art.isReady(name, o)) { if (!altP) { sw(); return; } }   // 開場的圖還沒載完（玩家按了「先進去看看」）：照以前直接進去，圖到了各畫面自己換上
     const my = goWait = { name };
     const mm = m || M, pre = name === 'climb' && mm && SX.mtload ? SX.mtload.prep() : null; my.pre = pre;   // 讀取圖現在就開始下載
     my.t = setTimeout(() => { if (goWait === my) my.ld = artLoader(name, m, pre); }, ART_WAIT_MS);
-    SX.art.prefetch(name, o, true).then(() => { if (goWait !== my) return; goWait = null; clearTimeout(my.t); if (my.ld) my.ld.done(sw); else { if (pre) pre.cancel(); sw(); } });
+    Promise.all([SX.art.prefetch(name, o, true), altP]).then(() => { if (goWait !== my) return; goWait = null; clearTimeout(my.t); if (my.ld) my.ld.done(sw); else { if (pre) pre.cancel(); sw(); } });
   }
   // 切畫面要等美術圖時蓋上的讀取畫面：登山畫面用那座山的小山（js/mtload.js），其他用開場的讀取畫面
   function artLoader(name, m, pre){
@@ -846,7 +847,7 @@
   const napText = m => m.alt < 1500 ? '在涼亭打了個盹' : m.recMin <= 360 ? '找塊避風的大石頭靠著打了個盹' : '窩進睡袋睡了一下';
   function awayLines(a){
     const m = M, L = [], km = x => (x / 1000).toFixed(1);
-    const up = Math.round(altAt(m, a.to / m.dist) - altAt(m, a.from / m.dist)), summit = a.to >= m.dist - 2.5;
+    const up = Math.round(altLin(m, a.to / m.dist) - altLin(m, a.from / m.dist)), summit = a.to >= m.dist - 2.5;
     L.push([ 'sign_wood', `慢慢走了 ${Math.round(a.to - a.from).toLocaleString('en-US')} 公尺${up > 0 ? `，爬升 ${up} 公尺` : ''}，現在在海拔 ${Math.round(altAt(m, a.to / m.dist)).toLocaleString('en-US')} 公尺。` ]);
     const ps = SC.props(a.from, a.to), cnt = t => ps.filter(o => t.includes(o.type)).length, nb = cnt(['bench']), nv = cnt(['view']), nn = cnt(['note', 'btree', 'cairn']);
     if (nb || nv || a.naps) L.push([ nv ? 'deck_view' : nb ? 'bench' : 'icon_rest', [nb > 3 ? '沿路坐了好幾張長椅喝熱茶' : nb ? `在 ${nb} 張長椅坐下來喝口熱茶` : '', nv ? `${nb ? '，' : ''}在觀景台看了好一會兒風景` : '', a.naps ? `${nb || nv ? '，' : ''}走累了${napText(m)}` : ''].join('') + '。' ]);
@@ -2192,7 +2193,7 @@
   function topRecord(m, p, w){
     const min = p.t0 ? Math.max(1, Math.round((Date.now() - p.t0) / 60000)) : 0, d = Math.floor(min / 1440), h = Math.floor(min % 1440 / 60), mm = min % 60;
     const dur = min ? (d ? d + ' 天 ' : '') + (h ? h + ' 小時 ' : '') + (d ? '' : mm + ' 分') : '';
-    const rows = [dur && ['花了', dur.trim()], ['爬升', Math.round(m.alt - altAt(m, 0)).toLocaleString('en-US') + ' 公尺'], ['天氣', wxText(w)], ['奇遇', (p.encN || 0) + ' 次']].filter(Boolean);
+    const rows = [dur && ['花了', dur.trim()], ['爬升', Math.round(m.alt - altLin(m, 0)).toLocaleString('en-US') + ' 公尺'], ['天氣', wxText(w)], ['奇遇', (p.encN || 0) + ' 次']].filter(Boolean);
     const line = SX.TOPLINE[m.id];
     return `<div class="topRec"><h4>登頂紀錄</h4><dl>${rows.map(r => `<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`).join('')}</dl>${line ? `<p>${line}</p>` : ''}</div>`;
   }
@@ -2362,7 +2363,7 @@
     if (!st || !M) return;
     const f = st.dist / M.dist, left = etaMin(M.dist);
     try {
-      HUD.update({ name:M.name, stam:st.stam, temp:st.temp, alt:Math.round(altAt(M, f)), frac:f,
+      HUD.update({ name:M.name, stam:st.stam, temp:st.temp, alt:SX.altReady(M) ? Math.round(altAt(M, f)) : '', frac:f,
         distText:`${(st.dist/1000).toFixed(2)} / ${(M.dist/1000).toFixed(1)} km`,
         etaText: arrived ? '到了！' : st.sleep ? '打瞌睡中…' : st.rest ? '休息中' : `還要約 ${fmtMin(left)}`,
         mood: st.sleep ? 'sleep' : st.temp < 25 ? 'cold' : st.stam < 25 ? 'tired' : st.stam < 55 ? 'ok' : 'happy', wx });
@@ -2591,7 +2592,7 @@
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
     SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久
     if ($('#bubble').classList.contains('on')) placeBubble();
-    if (st.away && !paused && !arrived && !$('#cover').classList.contains('on')) showAway();   // 離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
+    if (st.away && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
     updTag();
     hudT -= dt; if (hudT <= 0) { hudT = 0.2; hudTick(); }
   }
@@ -2662,7 +2663,7 @@
       const selM = $('#upM'), inAlt = $('#upAlt');
       const mOf = () => { const m = SX.M[selM.value], a = clamp(+inAlt.value || m.startAlt, m.startAlt, m.alt); return Math.round((a - m.startAlt) / Math.max(1, m.alt - m.startAlt) * m.dist); };
       const upd = () => { const m = SX.M[selM.value], d = mOf(); $('#upBand').textContent = `海拔 ${m.startAlt}–${m.alt} m・會出現在${wallName(m, d)}的照片牆`; };
-      const reset = () => { const m = SX.M[selM.value]; inAlt.min = m.startAlt; inAlt.max = m.alt; inAlt.value = Math.round(st && M === m && !st.fin ? altAt(m, st.dist / m.dist) : (m.startAlt + m.alt) / 2); upd(); };
+      const reset = () => { const m = SX.M[selM.value]; inAlt.min = m.startAlt; inAlt.max = m.alt; inAlt.value = Math.round(st && M === m && !st.fin ? altLin(m, st.dist / m.dist) : (m.startAlt + m.alt) / 2); upd(); };
       selM.onchange = reset; inAlt.oninput = upd; reset();
       $('#upGo').onclick = e => { A.pop(); pickUpload(selM.value, mOf(), e.currentTarget); };
     } else {

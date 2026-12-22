@@ -197,14 +197,14 @@
 
   /* ───────── 高度數字 ───────── */
   function setAlt(alt) {
-    const str = Math.round(alt).toLocaleString('en-US');
+    const str = alt === '' ? '' : Math.round(alt).toLocaleString('en-US');   // '' ＝地形檔還沒讀好，先不寫數字
     if (str === H.altStr) return;
     const old = H.altStr; H.altStr = str;
     const d = H.els.digits;
     if (H.digits.length !== str.length) { // 位數改變 → 重建
       d.innerHTML = ''; H.digits = [];
       for (let i = 0; i < str.length; i++) { const s = mk('span', 'dg', str[i]); d.appendChild(s); H.digits.push(s); }
-      if (old) bump(H.digits[0]);
+      if (old && H.digits[0]) bump(H.digits[0]);
       return;
     }
     for (let i = 0; i < str.length; i++) {

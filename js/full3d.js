@@ -18,7 +18,10 @@ const F3 = SX.full3d = { on:ON, budget:BUDGET, draw:function(){ return false; },
 const ST = { ready:false, off:false, why:'', level:0, tris:0, calls:0, texMB:0, ms:0, chunks:0 };
 // 真實上下坡（畫面照原本的畫法）：trail.js 換到有地形檔的山時叫 F3.loadReal，art/terrain/<id>.route.json 在這裡讀，讀好交給 trail.js（S.realXS）；trail.js 每格都在跑，不自己連線
 const realP = {};
-F3.loadReal = function(id){ if (!realP[id]) realP[id] = fetch('art/terrain/' + id + '.route.json').then(r => r.json()).then(function(j){ if (SX.scene && SX.scene.realXS) SX.scene.realXS(id, j); }).catch(function(){ realP[id] = null; }); };
+// 回傳的 promise 讀好或讀不到都會結束（出發前等它，最多等 6 秒）；讀不到記下來，海拔照舊直線算
+F3.loadReal = function(id){ if (!realP[id]) { const fail = function(){ realP[id] = null; if (SX.scene && SX.scene.realFail) SX.scene.realFail(id); };
+  realP[id] = Promise.race([fetch('art/terrain/' + id + '.route.json').then(r => r.json()).then(function(j){ if (SX.scene && SX.scene.realXS) SX.scene.realXS(id, j); }), new Promise(function(_, no){ setTimeout(no, 6000); })]).catch(fail); }
+  return realP[id] || Promise.resolve(); };
 if (!ON) return;
 
 let T = null, R = null, scene = null, cam = null, cv3 = null, G = null, gid = null, MAT = null, GMAT = null, SMAT = null, GGMAT = null, BMAT = null, ATL = null, PT = null, H3 = null;
