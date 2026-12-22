@@ -1802,7 +1802,8 @@ function drawSkyArt(e, key, hd, a, frac){
   ctx.globalAlpha = 1;
 }
 // 山腰步道陡降那一邊看得到地平線底下很遠的地方（平常都被地面蓋住）：天空圖畫到地平線下 150 像素就結束，底下是一整片山谷底色，
-// 中間一條筆直的橫線（2026-11-24 截圖）。有山腰步道的山，天空圖下緣往下淡進霧色、再下面整片霧：像山谷裡的雲霧，不是破洞。霧色換了才重做（4×64）
+// 中間一條筆直的橫線（2026-11-24 截圖）。天空圖下緣往下淡進霧色、再下面整片霧：像山谷裡的雲霧，不是破洞。霧色換了才重做（4×64）
+// 每座山都畫（平常被地面蓋住）：真實地形有下坡，哪一座山都可能看到地平線底下（2026-12-23 巡檢：頭鷹山、光頭山、東郡大山、內嶺爾山）
 const VMIST = { a:90, b:150 };   // 地平線下幾像素開始變霧、到幾像素全是霧（天空圖最下緣是 150）
 let vmC = null;
 function valleyMist(){
@@ -1820,7 +1821,7 @@ function drawBG(t, dist){
     const SB = palB !== palA ? skyArt(palB) : null, hd = headAt(dist) * F, fr = clamp(dist / total, 0, 1);
     ctx.fillStyle = PAL[palA].valley; ctx.fillRect(0, 0, W, H);
     drawSkyArt(SA, palA, hd, 1, fr); if (SB) drawSkyArt(SB, palB, hd, palK, fr);
-    if (TH.contour || rdRuns.length || sfOpen) valleyMist();
+    valleyMist();
     if (isNight) drawStars(t);
     if (isCloudy || isRain || isSnow) tile(getTiles(palA).c[1], hd + t * 5, -40 * U, 190 * U, 0.62);
     if (snowFall > 0.02) { ctx.globalAlpha = snowFall * 0.5; ctx.fillStyle = '#d6dee9'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }   // 下雪：天空蓋一層灰白
