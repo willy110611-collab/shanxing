@@ -78,6 +78,12 @@ const RULES = [
     if (!/pace: SX\.game\.awayPace\(/.test(s) || !/awayPace:m => SX\.toServerM\(/.test(read('js/game.js'))) out.push('隊伍房間送的平路步速要經過 SX.toServerM（game.js awayPace）');
     return out;
   }],
+  ['右上地圖的路線（m.route）和地形檔是同一次從真實路線產生的（art/terrain/make-map-route.js；地形檔記著 route 的指紋 plan）', () => {
+    const out = [], fnv = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+    for (const m of SX.MOUNTAINS) { const f = 'art/terrain/' + m.id + '.route.json'; if (!exists(f)) continue; const J = JSON.parse(read(f));
+      if (J.plan !== fnv(JSON.stringify(m.route).replace(/"/g, "'"))) out.push(`${m.name}：data.js 的 route 跟地形檔不是同一次產生的（重跑 make-map-route.js --write）`); }
+    return out;
+  }],
   ['舊存檔換真實長度只換一次（重開遊戲、雲端兩支手機來回、舊版手機又存一次）', () => {
     const out = [], m = SX.M.xiangshan, z = SX.M.zhuoshe, L0 = SX.toServerM(m, m.dist), Z0 = SX.toServerM(z, z.dist);
     const near = (a, b, t, msg) => { if (!(Math.abs(a - b) <= (t || 0.01))) out.push(msg + `：得到 ${a}，應該是 ${b}`); };
