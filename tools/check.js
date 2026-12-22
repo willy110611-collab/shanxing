@@ -755,7 +755,9 @@ const RULES = [
       [t, 'const STAIR_UP = 0.72;', 'trail.js 的 STAIR_UP 要是 0.72（一步走到 72% 時腳踩上下一階）'],
       [t, 'walkHz:1.1,', 'trail.js GAIT.walkHz 要是 1.1（平路每秒 1.1 步，每座山一樣；2026-11-23 玩家說微調快一點點）'],
       [t, 'stairHz:1.15,', 'trail.js GAIT.stairHz 要是 1.15（爬階梯每秒 1.15 階）'],
-      [t, 'function strideOf(){ return vRef > 0 ? 2 * vRef / GAIT.walkHz : STRIDE; }', 'trail.js 的 strideOf 要照 walkHz 算步子大小（每座山步數一樣）'],
+      // 2026-12-22 主人選步頻方案 C：步子跟著速度變小，最小 0.38 公尺，再慢才減少每秒步數；平常速度每秒 1.1 步不變、階梯不動
+      [t, 'function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }', 'trail.js 的 strideOf 要照 walkHz 算步子大小、一步最小 minStep（步頻方案 C）'],
+      [t, "cadence:'C', minStep:{ A:0, B:0.45, C:0.38 },", 'trail.js GAIT.cadence 要是 C、最小一步 0.38 公尺（主人 2026-12-22 選的）'],
       [a, 'const STEP8 = [0, 1, 2, 3, 4, 5, 6, 7, ~0, ~1, ~2, ~3, ~4, ~5, ~6, ~7];', 'art.js 的 STEP8 播放順序'],
       [a, 'const STAIRS16 = [7, 0, 1, 2, 3, 4, 5, 6, ~7, ~0, ~1, ~2, ~3, ~4, ~5, ~6];', 'art.js 的 STAIRS16 播放順序'],
     ];

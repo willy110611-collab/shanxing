@@ -179,11 +179,11 @@ const GAIT = {
   bendHold:1,                           // 彎度要連續超過門檻這麼多秒（真的在走路的時間）才換轉身圖
   stairIn:0.45, stairOut:0.25,          // 爬階梯傾身多大換階梯走路圖（換回來的門檻小一點，不會在階梯段頭尾來回換）
   upFull:0.35, upStride:0.75, upPace:1,   // 上坡（不是階梯）：坡度到 35% 算最陡，最陡時步子只剩 0.75。前進速度不在這裡減（真實長度以後坡度快慢由 SX.speedAt 的坡度倍率決定，這裡再減會重複變慢）
-  // 步頻方案（主人選，2026-12-22 先做成可以換）：速度慢的時候怎麼走
+  // 步頻方案（主人 2026-12-22 選 C）：速度慢的時候怎麼走
   //   A：每秒步數固定 walkHz，步子跟著變小（小碎步，現在的樣子）
   //   B：一步最小 0.45 公尺，再慢就減少每秒步數（不會碎步，慢的山看起來偏慢動作）
   //   C：一步最小 0.38 公尺，再慢才減少每秒步數（兩者之間）
-  cadence:'A', minStep:{ A:0, B:0.45, C:0.38 },
+  cadence:'C', minStep:{ A:0, B:0.45, C:0.38 },
   walkHz:1.1,                           // 平路每秒走幾步：每座山都一樣（山友紀錄的速度從每秒 0.24 到 0.83 公尺都有，步數固定、步子大小跟著速度變，走路的樣子才不會一座山快、一座山像慢動作）
   stairHz:1.15,                         // 爬階梯每秒踩幾階：每座山都一樣（但不會比平路走得快：慢的山照原本速度）
   stairPace:0.85,                       // 爬階梯：前進速度只剩這麼多（背大背包一階一階往上，約一秒一步多一點）
@@ -2112,10 +2112,10 @@ const LEAFC = ['#8fbf5a', '#d9a441', '#c9703f', '#6fa85a'];
 
 // 平路一個步伐循環（兩步）走幾公尺：這座山平常的速度 ÷ 每秒步數（每座山步數一樣、步子大小不一樣）
 let vRef = 0;
-function strideOf(){ return vRef > 0 ? 2 * vRef / GAIT.walkHz : STRIDE; }
-// 步頻方案 B、C 用的步子（一個循環兩步；一步小於 minStep 就改成減少每秒步數）。走路節奏是主人定案的：主人選了 B 或 C 以後，
-// 把 GAIT.cadence 改成那個字母、strideOf 換成 strideCad()，check.js「走路和爬階梯的節奏」那一條一起改（選 A 就什麼都不用動）
-function strideCad(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
+// 平路一個循環（兩步）走幾公尺：每秒 walkHz 步，步子跟著速度變；一步小於 minStep（步頻方案 C：0.38 公尺）就不再變小，改成每秒步數變少（主人 2026-12-22 選 C）
+// 3D 登山客、寵物都照這個（S.stride()），兩邊不各算一套
+function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
+S.stride = () => ({ cycle:strideOf(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；step：一步幾公尺；hz：現在每秒幾步
 // 階梯上前進速度倍率：每秒踩 stairHz 階 → 速度 = stairHz × 一階的長度，換成這座山平常速度的倍數；最多 1（不會比平路快）
 function stairK(stepL){ return vRef > 0 ? Math.min(1, GAIT.stairHz * stepL / vRef) : GAIT.stairPace; }
 function updHero(s, t, dt, dist, sp){
