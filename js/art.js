@@ -17,8 +17,7 @@ const WALK16 = [0, 5, 1, 2, 4, 6, 7, 3, ~0, ~5, ~1, ~2, ~4, ~6, ~7, ~3];
 // 第 8 格（站齊）挪到最前面，第 7 格（左腳踩穩）落在第 8、16 拍，對齊爬階梯節奏（八格圖是第 4、8 格踩上去）
 const STAIRS16 = [7, 0, 1, 2, 3, 4, 5, 6, ~7, ~0, ~1, ~2, ~3, ~4, ~5, ~6];
 // hiker_stairs10：左腳上一階 5 格＋右腳上一階 5 格（腳往前伸、踩上上一階、身體前傾、撐到一半、快撐直），照原順序。圖是 art/stairs10.js 拼的；播哪一格看 trail.js 的 stairs10Frame
-// hiker_step8（雨衣版 hiker_rain_step8 照舊）：Gemini 只畫「右腳跨一步」8 格，後半步（左腳）整組左右鏡射：兩步一模一樣，換腳有兩腳並排那一格，不會小碎步
-// hiker_step16：晴天一般走路。上排右腳一步 8 格（就是 hiker_step8）、下排左腳一步 8 格（主人 2026-12-22 給的，不是鏡射：背包兩側的鋼杯、水壺不會每步換邊），照原順序播。圖是 art/step16.js 拼的
+// hiker_step8：Gemini 只畫「右腳跨一步」8 格，後半步（左腳）整組左右鏡射：兩步一模一樣，換腳有兩腳並排那一格，不會小碎步
 const STEP8 = [0, 1, 2, 3, 4, 5, 6, 7, ~0, ~1, ~2, ~3, ~4, ~5, ~6, ~7];
 // hiker_tired_step8：第 8 格幾乎就是第 1 格左右對調，照 STEP8 接會有兩格一樣（頓一下），所以每半步只用前 7 格、共 14 格
 const TIRED14 = [0, 1, 2, 3, 4, 5, 6, ~0, ~1, ~2, ~3, ~4, ~5, ~6];
@@ -48,7 +47,6 @@ const SHEETS = [
   [/^pet_redgirl_step8$/, 8, 1, { order:PET_ORDER.redgirl, air:true, wide:true }],   // 紅衣小女孩
   [/^pet_magpie(_rain)?_fly12$/, 6, 2, { order:PET_ORDER.magpie, air:true, wide:true }],
   [/_step8$/, 8, 1, { order:STEP8 }],    // hiker_step8、hiker_rain_step8
-  [/^hiker_step16$/, 8, 2],   // 上排右腳、下排左腳，照原順序
   [/_stairs10$/, 10, 1], // hiker_stairs10（雨衣版還沒畫：下雨天照舊用 hiker_rain_stairs16）
   [/_stairs16$/, 8, 2, { order:STAIRS16 }], // hiker_stairs16、hiker_rain_stairs16（兩張姿勢相同）
   [/_turn16$/, 8, 2]   // hiker_turn16、hiker_rain_turn16：斜後方往右前方走，16 格就是完整的左右兩步，照原順序播（左彎整張鏡射）

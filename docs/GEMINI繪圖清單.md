@@ -464,7 +464,6 @@ The same dog in every image: a small cute red shiba inu with cream underside, cu
 | `hiker_stairs16` | 16:9 | 洋紅底。16 格正背面爬石階循環（2 列 × 8 欄）：前 8 格抬左膝、後 8 格抬右膝。 |
 | `hiker_rain_stairs16` | 16:9 | 洋紅底。同 hiker_stairs16，穿黃色雨衣。 |
 | `hiker_step8` | 16:9 | 洋紅底。1 列 8 格正背面「右腳往前跨一步」（第 4 格兩腳並排）；遊戲把左腳那一步鏡射接上，湊成 16 格走路循環。 |
-| `hiker_step16` | — | 不用請 Gemini 畫：`node art/step16.js` 拼出來（放 `01.風格`）。上排就是 `hiker_step8` 的右腳一步 8 格，下排是左腳一步 8 格 hiker_stepL_1～8（放 `11.動作拆解`，主人 2026-12-22 給的：`hiker_step8` 每格裁下來左右翻、放大 3 倍，再請 Gemini 把鋼杯搬回左邊網袋、水壺搬回右邊網袋）。晴天一般走路用這張，鋼杯、水壺不會每步換邊。 |
 | `hiker_rain_step8` | 16:9 | 洋紅底。同 hiker_step8，穿黃色雨衣、深綠色背包套，姿勢完全相同。 |
 | `hiker_tired_step8` | 16:9 | 洋紅底。1 列 8 格正背面「累了、彎腰拖一小步」右腳那一步；遊戲鏡射接成左腳那一步。 |
 | `hiker_rain_tired_step8` | 16:9 | 洋紅底。同 hiker_tired_step8，雨衣＋深綠背包套跟 hiker_rain_step8 一樣，帽子 8 格一致。 |
