@@ -20,7 +20,8 @@ const PINK_ART = /^(bush_rhodo|tree_sakura)$/;
 // 葉子細細一片的樹（2026-12-22 第 35 批步道兩旁的樹）：葉尖常常整片混到洋紅，旁邊找不到乾淨的葉子當參考色。
 // 這幾張對不上時改成假設「本來是葉子色（紅、藍都不比綠多）」：照洋紅的量扣到紅、藍不再比綠多；只動紅、藍都比綠多的點，紅褐樹幹（藍比綠少）不動
 const LEAF_ART = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple)$/;
-const NO_RED_ART = /^tree_bamboo$/;   // 整張沒有紅褐色的圖（竹叢：竹竿、葉子都是黃綠）：最後紅比綠多的點一律拉回黃綠（參考色本身被洋紅染成鮭魚粉時，上面的解混色洗不掉）
+const NO_RED_ART = /^tree_bamboo$/;
+const GREEN_ART = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir)$/;   // 5a 只取綠葉當參考色的圖（相思樹葉尖旁邊是粉褐色細枝，取到它葉尖還是粉褐）；楓香取旁邊乾淨的紅葉   // 整張沒有紅褐色的圖（竹叢：竹竿、葉子都是黃綠）：最後紅比綠多的點一律拉回黃綠（參考色本身被洋紅染成鮭魚粉時，上面的解混色洗不掉）
 const LEAF_S = 10;    // 葉子的圖：min(紅, 藍) − 綠 超過這個才當成混到洋紅
 // 參數（判斷用的門檻只寫在這裡；像素數以 Gemini 原圖尺寸算）
 const BG = 60;        // 跟洋紅底的距離小於這個：就是底，直接透明
@@ -34,7 +35,7 @@ const WARM = 0.5;     // 對不上時假設的顏色：藍比綠少的量 ≥ �
 const FIT = 40;     // 混色算出來跟實際顏色差多少以內才算對得上
 const PAD = 16;       // 透明處離圖幾像素內填圖的顏色（縮成 720 寬時，縮圖會用到原圖周圍十來個像素）
 
-function clean(d, w, h, pink, leafArt){
+function clean(d, w, h, pink, leafArt, green){
   const N = w * h;
   const sOf = i => Math.min(d[i], d[i + 2]) - d[i + 1];
   // 1. 洋紅底的實際顏色：四周邊框上像洋紅的點平均（Gemini 的洋紅常常不是純 #FF00FF）
@@ -48,6 +49,7 @@ function clean(d, w, h, pink, leafArt){
   const M = mn > 100 ? [mr / mn, mg / mn, mb / mn] : [255, 0, 255];
   const dm = i => Math.hypot(d[i] - M[0], d[i + 1] - M[1], d[i + 2] - M[2]);
   const spill = i => Math.max(0, Math.min((d[i] - d[i + 1]) / (M[0] - M[1]), (d[i + 2] - d[i + 1]) / (M[2] - M[1])));
+  const raw = leafArt ? new Float32Array(N) : null; if (raw) for (let p = 0; p < N; p++) raw[p] = spill(p * 4);   // 原圖每一點混了幾成洋紅（5a 用）
   // 2. 底：離洋紅很近的點。dist：離底幾像素（BAND＋1 以上算圖裡面）
   const dist = new Uint8Array(N), q = new Int32Array(N); let qh = 0, qt = 0;
   for (let p = 0; p < N; p++) {
@@ -165,6 +167,10 @@ function clean(d, w, h, pink, leafArt){
   // 5b. 雜點：跟圖不相連、又小又淡的一小團（Gemini 右下角浮水印、底邊壓縮痕跡去背後的殘渣）整團變透明
   //    留著的話遊戲裁透明邊（art.js bounds）會把它算進圖的範圍：2026-11-24 選中的分頁木牌右下角 1 顆雜點，整張沒裁到、木框縮小偏左上
   //    圖裡真的要的小東西（花瓣、光點）都畫得很實，最淡的也比 SPECK_A 濃，不會被清掉
+  // 5a. 葉子細的樹（LEAF_ART）：邊緣一圈的顏色往樹內側取（2026-12-22 主控：相思樹葉尖一圈粉紅褐色，夏天看起來像枯葉）
+  //    葉尖整片混到洋紅，上面解混色時參考色本身也帶粉，解出來是粉紅褐色。改成：原圖混到洋紅的點（不管在邊緣還是葉縫），
+  //    （綠樹另外：邊緣的粉橘亮邊、樹冠裡粉紅褐的墨線和細枝，也換成附近葉子的顏色）顏色換成附近原圖沒混到洋紅的點的平均顏色（亮度照原本的點），透明度不動。楓香附近乾淨的點是紅的就取紅；樹幹的紅褐（藍比綠少）不算混到洋紅
+  const inside = leafArt ? edgeFromInside(d, w, h, raw, green, dist) : 0;
   if (leafArt === 2) for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i] > d[i + 1] + 8) { d[i] = d[i + 1] + 8 + Math.round((d[i] - d[i + 1] - 8) * 0.15); if (d[i + 2] > d[i + 1]) d[i + 2] = d[i + 1]; }
   speck(d, w, h);
   // 6. 透明處的顏色：靠近圖的 PAD 像素內填成最近的圖的顏色（縮圖、webp 壓縮把透明處混進邊緣時，混進來的是圖自己的顏色，不是洋紅）；
@@ -179,12 +185,51 @@ function clean(d, w, h, pink, leafArt){
       far[p] = far[s] + 1; const i = p * 4; d[i] = d[si]; d[i + 1] = d[si + 1]; d[i + 2] = d[si + 2]; q[qt++] = p;
     }
   }
-  return { M:M.map(Math.round), K:K.map(Math.round), pink:!!pink, fit, gray };
+  return { M:M.map(Math.round), K:K.map(Math.round), pink:!!pink, fit, gray, inside };
 }
 
 const SPECK_N = 2000;   // 一團不到這麼多像素（原圖尺寸）……
 const SPECK_A = 160;    // ……而且最濃的一點也不到這個透明度：當成雜點
 // 相連（八方向）的不透明點分團，小又淡的整團清成透明；回傳清掉幾團（tools/artscan.js 用同一套判斷檢查輸出的圖）
+const IN_R = 12, IN_R2 = 32, IN_N = 6, IN_T = 0.03, IN_C = 0.02, IN_L = 85, IN_K = 70;   // 往附近找多遠（像素，找不到夠多點再放大）、至少幾點、原圖混到幾成洋紅才換、幾成以下算乾淨、比這個暗的不當參考（墨線）、比這個暗的點只取一半顏色（墨線、細枝）
+// 參考色兩層：先找附近的綠葉（green 的圖才有這層），找不到再找附近任何乾淨的點（樹幹、楓香的紅葉）。紫紅的點（藍比綠多）不當參考
+// 粉橘、鮭魚色：色相 330～30 度、紅比綠多 25 以上、夠鮮豔、夠亮
+const leafHue = (r, g, b) => { const mx = Math.max(r, g, b), c = mx - Math.min(r, g, b); if (c < 0.12 * mx || mx === b) return false; const hh = mx === r ? 60 * (g - b) / c : 120 + 60 * (b - r) / c; return hh >= 38 && hh <= 160; };   // 色相 38～160 度：黃到綠
+const mauve = (r, g, b) => r >= 90 && r - g >= 20 && b >= g - 8;   // 粉紅褐、紫褐（紅比綠多、藍跟綠差不多）：Gemini 把相思樹葉尖的墨線、細枝畫成這個色，在綠葉裡看起來粉粉的
+const IN_CROWN = 60;   // 圖裡面的粉紅褐點：附近（IN_R 內）至少這麼多葉子色的點（在樹冠裡）才換，樹幹的紅褐不動
+const salmon = (r, g, b) => { const mx = Math.max(r, g, b), c = mx - Math.min(r, g, b); return mx === r && mx >= 140 && c >= 0.25 * mx && r - g >= 25 && b >= g - 0.45 * (r - g); };
+function edgeFromInside(d, w, h, raw, green, dist){
+  const W1 = w + 1, sz = W1 * (h + 1), mk = () => [0, 1, 2, 3].map(() => new Float64Array(sz)), SG = mk(), SA = mk();
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x, i = p * 4, o = (y + 1) * W1 + x + 1;
+    const ok = raw[p] <= IN_C && d[i + 3] > 200 && 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2] > IN_L && d[i + 2] <= d[i + 1] + 4;   // 原圖沒混到洋紅、不透明、不是墨線、不紫
+    const gr = ok && green && leafHue(d[i], d[i + 1], d[i + 2]);   // 葉子色：黃到綠（向陽那一面的葉子是暖黃綠，紅比綠多一點也算）
+    for (let c = 0; c < 4; c++) {
+      const v = c < 3 ? d[i + c] : 1;
+      SA[c][o] = (ok ? v : 0) + SA[c][o - 1] + SA[c][o - W1] - SA[c][o - W1 - 1];
+      SG[c][o] = (gr ? v : 0) + SG[c][o - 1] + SG[c][o - W1] - SG[c][o - W1 - 1];
+    }
+  }
+  const box = (S, x, y, r, c) => { const x0 = Math.max(0, x - r), y0 = Math.max(0, y - r), x1 = Math.min(w, x + r + 1), y1 = Math.min(h, y + r + 1);
+    return S[c][y1 * W1 + x1] - S[c][y0 * W1 + x1] - S[c][y1 * W1 + x0] + S[c][y0 * W1 + x0]; };
+  const lum = (r, g, b) => 0.3 * r + 0.59 * g + 0.11 * b;
+  let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x, i = p * 4; if (!d[i + 3]) continue;
+    const warmEdge = green && raw[p] < IN_T && (dist[p] <= BAND ? salmon(d[i], d[i + 1], d[i + 2]) : mauve(d[i], d[i + 1], d[i + 2]));   // 綠樹邊緣畫成粉橘色的亮邊（Gemini 畫的右上方暖色亮邊，在綠葉上看起來像枯掉的粉紅褐葉尖）：只在附近有綠葉時換成葉子色
+    if (raw[p] < IN_T && !warmEdge) continue;
+    let S = null, r = 0, cnt = 0;
+    for (const [T, rr, need] of (warmEdge ? [[SG, IN_R, dist[p] <= BAND ? IN_N : IN_CROWN]] : green ? [[SG, IN_R], [SG, IN_R2], [SA, IN_R], [SA, IN_R2]] : [[SA, IN_R], [SA, IN_R2]])) { cnt = box(T, x, y, rr, 3); if (cnt >= (need || IN_N)) { S = T; r = rr; break; } }
+    if (!S) continue;
+    const ar = box(S, x, y, r, 0) / cnt, ag = box(S, x, y, r, 1) / cnt, ab = box(S, x, y, r, 2) / cnt;
+    const L0 = lum(d[i], d[i + 1], d[i + 2]), k = Math.max(0.25, Math.min(1.4, L0 / Math.max(1, lum(ar, ag, ab)))), m = L0 < IN_K ? 0.5 : 1;   // 暗的點（墨線、細枝）只取一半的顏色，另一半是同亮度的暗褐灰：綠樹變深橄欖、楓香變深紅褐，不會變成鮮綠或粉紅的線
+    const br = [L0 * 1.12, L0, L0 * 0.78];   // 暗的點另一半用暗褐灰（藍比綠少，不會偏粉紫）
+    for (let c = 0; c < 3; c++) d[i + c] = Math.min(255, Math.round([ar, ag, ab][c] * k * m + br[c] * (1 - m)));
+    n++;
+  }
+  return n;
+}
+
 function speck(d, w, h, dry){
   const N = w * h, lab = new Uint8Array(N), q = new Int32Array(N); let gone = 0;
   for (let p = 0; p < N; p++) {
@@ -218,7 +263,7 @@ function decode(f, w, h){
 function run(inp, out, max){
   const [w, h] = probe(inp), d = decode(inp, w, h);
   const name = require('path').basename(out).replace(/\.[a-z]+$/i, '');
-  const info = clean(d, w, h, PINK_ART.test(name), NO_RED_ART.test(name) ? 2 : LEAF_ART.test(name));
+  const info = clean(d, w, h, PINK_ART.test(name), NO_RED_ART.test(name) ? 2 : LEAF_ART.test(name), GREEN_ART.test(name));
   const args = ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', w + 'x' + h, '-i', '-'];
   // webp：縮圖後透明度只留 16 階（幾乎不透明的算全不透明、幾乎透明的算全透明）。邊緣是柔的，透明度一格一格的值很多，
   // webp 的透明度是無損存的，不分階的話每張大三成；16 階在手機上看不出差別
