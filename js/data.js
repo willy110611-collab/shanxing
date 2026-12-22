@@ -1768,7 +1768,7 @@ SX.BADGE_TIERS = [
 // 入門級：徽章可以多寫 starter（比銅還低的一級），第一次上山（象山走一趟）就拿得到，徽章頁才不會整片灰灰的；存檔另外記，不影響銅銀金白金
 SX.BADGE_STARTER = { name:'入門', color:'#8fbf7a' };
 SX.BADGES = [
-  { id:'walk',    name:'步行里程',   glyph:'步', stat:'walked',      unit:'km', starter:1, tiers:[40, 250, 600, 2000], desc:'累積走過的路' },
+  { id:'walk',    name:'步行里程',   glyph:'步', stat:'walked',      unit:'km', starter:0.5, tiers:[40, 250, 600, 2000], desc:'累積走過的路' },   // 入門級 0.5 公里：象山換成真實長度 748 公尺以後，第一次上山要拿得到（主人 2026-12-22）
   { id:'summit',  name:'登頂次數',   glyph:'頂', stat:'summits',     unit:'次', starter:1, tiers:[10, 50, 120, 400], desc:'所有山加起來的登頂次數' },
   { id:'fav',     name:'老朋友',     glyph:'山', stat:'favMountain', unit:'次', tiers:[3, 15, 40, 120], desc:'同一座山登頂的次數（算最常去的那座）' },
   { id:'streak',  name:'連續上山',   glyph:'日', stat:'bestStreak',  unit:'天', tiers:[7, 30, 100, 365], desc:'連續上山的天數（算最長的一次）' },

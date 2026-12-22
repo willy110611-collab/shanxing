@@ -2912,6 +2912,8 @@
   // 拿到幾級：存檔的 t 是銅銀金白金（-1 是還沒有）、d 是那一級的日期；入門級另外記在 s（日期）。拿過銅就一定算拿過入門
   const badgeGot = b => { const g = SV.badges[b.id]; return !g ? 0 : (g.t + 1) + (b.starter && (g.s || g.t >= 0) ? 1 : 0); };
   const levelDate = (b, i) => { const g = SV.badges[b.id] || {}, k = b.starter ? i - 1 : i; return k < 0 ? g.s : k === g.t ? g.d : null; };
+  // 徽章的數字：10 以下有小數就寫到小數一位（入門級步行里程 0.5 公里），其他取整數
+  const bdgNum = x => x < 10 && x % 1 ? (Math.floor(x * 10) / 10).toFixed(1) : Math.floor(x).toLocaleString('en-US');
   function checkBadges(){
     SV.stats.bestStreak = badgeValue({ stat:'bestStreak' });
     const got = [];
@@ -2956,10 +2958,10 @@
     const earned = SX.BADGES.reduce((a, b) => a + badgeGot(b), 0), all = SX.BADGES.reduce((a, b) => a + badgeLevels(b).length, 0);
     body.innerHTML = `<div class="colHead">徽章 <b>${earned}</b> / ${all} 枚・點徽章看等級</div>` + SX.BADGES.map(b => {
       const L = badgeLevels(b), n = badgeGot(b), t = n - 1, nx = n < L.length ? n : -1;
-      const v = badgeValue(b), show = x => Math.floor(x).toLocaleString('en-US');
+      const v = badgeValue(b), show = bdgNum;
       const goal = L[nx >= 0 ? nx : t].goal, f = Math.min(1, v / goal);
       return `<button class="bdgRow${t < 0 ? ' off' : ''}" data-bdg="${b.id}">${medalHtml(b, t)}<span class="bdgTxt"><span class="bdgTop"><b>${b.name}${t >= 0 ? `<em style="background:${L[t].color}">${L[t].name}</em>` : ''}</b>${tierPips(L, t)}</span>
-        <span class="dyBar"><i style="width:${f * 100}%"></i></span><small><span data-count="${Math.floor(v)}">${show(v)}</span>${nx >= 0 ? ` / ${show(goal)} ${b.unit}・下一級${L[nx].name}` : ` ${b.unit}・全部等級都拿到了`}</small></span>
+        <span class="dyBar"><i style="width:${f * 100}%"></i></span><small>${v < 10 && v % 1 ? `<span>${show(v)}</span>` : `<span data-count="${Math.floor(v)}">${show(v)}</span>`}${nx >= 0 ? ` / ${show(goal)} ${b.unit}・下一級${L[nx].name}` : ` ${b.unit}・全部等級都拿到了`}</small></span>
 </button>`;
     }).join('');
     MO.stagger(body, '.bdgRow'); MO.progress(body);
@@ -2967,8 +2969,8 @@
   }
   function openBadge(b){
     const L = badgeLevels(b), t = badgeGot(b) - 1, v = badgeValue(b);
-    modal(`<button class="cbtn sm mBack" id="bdgOk">← 返回</button><h3>${b.name}</h3><div class="bdgBig">${medalHtml(b, t)}</div><p class="summitBig" style="font-size:14px">${b.desc}：現在 ${Math.floor(v).toLocaleString('en-US')} ${b.unit}</p>
-      <ul class="quest bdgTiers">${L.map((x, i) => `<li class="${i <= t ? 'done' : 'hid'}"><span>${x.name}　${x.goal.toLocaleString('en-US')} ${b.unit}${x.all ? '（全部）' : ''}<small>${i <= t ? (levelDate(b, i) ? levelDate(b, i) + ' 拿到' : '已拿到') : '還沒拿到'}</small></span></li>`).join('')}</ul>`);
+    modal(`<button class="cbtn sm mBack" id="bdgOk">← 返回</button><h3>${b.name}</h3><div class="bdgBig">${medalHtml(b, t)}</div><p class="summitBig" style="font-size:14px">${b.desc}：現在 ${bdgNum(v)} ${b.unit}</p>
+      <ul class="quest bdgTiers">${L.map((x, i) => `<li class="${i <= t ? 'done' : 'hid'}"><span>${x.name}　${bdgNum(x.goal)} ${b.unit}${x.all ? '（全部）' : ''}<small>${i <= t ? (levelDate(b, i) ? levelDate(b, i) + ' 拿到' : '已拿到') : '還沒拿到'}</small></span></li>`).join('')}</ul>`);
     $('#bdgOk').onclick = () => { A.pop(); closeModal(); };
   }
   // 沒遇過的奇遇：從出現條件寫一句提示
@@ -3319,7 +3321,8 @@
     },
     coinAdd:n => { SV.coin = (SV.coin || 0) + n; save(); },
     applySave:txt => { resetting = true; localStorage.setItem(KEY, txt); location.reload(); } };
-  setTimeout(() => { dailyState(); updateDailyBadge(); }, 300);
+  // checkBadges：打開遊戲時補發已經達到、還沒拿到的徽章（例如入門級步行里程改成 0.5 公里以前就走超過 0.5 公里的人）；已經拿到的不變
+  setTimeout(() => { dailyState(); updateDailyBadge(); checkBadges(); }, 300);
   purgeBlackPhotos();
   window.SXG = { go, startClimb, openBag, openDaily, checkQuests, checkBadges,
     tick:(n = 30) => { for (let i=0;i<n;i++) frame(0.033); },

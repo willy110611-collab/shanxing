@@ -402,7 +402,7 @@ const RULES = [
     if (!S || !S.name || !S.color) out.push('data.js 沒有 SX.BADGE_STARTER（入門級的名字和顏色）：入門級只能寫在這一個地方');
     // 第一次上山（推薦的第一座山走一趟、領一次每日獎勵）一定拿得到的量；寶物 3 種＝登頂紀念章＋第一次登頂禮物＋第一次每日獎勵
     const first = SX.MOUNTAINS.filter(m => m.diff <= 2 && !m.by).sort((a, b) => a.diff - b.diff || a.recMin - b.recMin)[0];
-    const FIRST = { walked:Math.floor(first.dist / 1000), summits:1, rests:1, cairns:1, encKinds:1, treasureKinds:/summit\s*:\s*'稀有'/.test(g) && /daily\s*:\s*'普通'/.test(g) ? 3 : 1 };
+    const FIRST = { walked:first.dist / 1000, summits:1, rests:1, cairns:1, encKinds:1, treasureKinds:/summit\s*:\s*'稀有'/.test(g) && /daily\s*:\s*'普通'/.test(g) ? 3 : 1 };
     const starters = SX.BADGES.filter(b => b.starter != null);
     for (const b of starters) {
       const who = `徽章 ${b.id}「${b.name}」的入門級 ${b.starter}`, t0 = b.tiers[0] === 'all' ? Infinity : b.tiers[0];
