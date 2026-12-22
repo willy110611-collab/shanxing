@@ -17,6 +17,7 @@ global.window = global; global.SX = {}; require(path.join(__dirname, '../../js/d
 let ids = []; for (let i = 2; i < argv.length; i++) { const a = argv[i]; if (a === '--group') { const g = argv[++i]; ids.push(...SX.MOUNTAINS.filter(m => (m.group || '-') === g).map(m => m.id)); } else if (!a.startsWith('--')) ids.push(a); }
 ids = [...new Set(ids)];
 const RJ = path.join(__dirname, 'routes.json'), ROUTES = JSON.parse(fs.readFileSync(RJ, 'utf8'));
+const HINTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'route-hints.json'), 'utf8'));   // 依山群或 id 補充優先走的步道名字
 const osm = JSON.parse(fs.readFileSync(OSM, 'utf8')), PEAKS = osm.elements.filter(e => e.type === 'node' && e.tags && e.tags.natural === 'peak');
 const STG = path.join(REP, 'stage'); fs.mkdirSync(STG, { recursive:true });
 const dm = (a, b) => Math.hypot((a[0] - b[0]) * 110950, (a[1] - b[1]) * 111320 * Math.cos(a[0] * Math.PI / 180));
@@ -34,15 +35,15 @@ function autoCfg(m){
   const est = [end[0] - dy / 110950, end[1] + dx / (111320 * Math.cos(end[0] * Math.PI / 180))];
   const span = Math.max(Math.abs(est[0] - end[0]), Math.abs(est[1] - end[1])), pad = 0.025 + span * 0.35;
   return { end, bbox:[Math.min(est[0], end[0]) - pad, Math.min(est[1], end[1]) - pad, Math.max(est[0], end[0]) + pad, Math.max(est[1], end[1]) + pad].map(v => +v.toFixed(4)),
-    ...(named ? {} : { endHigh:800 }), pref:[[core(m.name), 1.5]], smooth:m.startAlt >= 2000 ? 15 : 4, snap:18, auto:{ est:est.map(v => +v.toFixed(5)), alt:m.startAlt, dist:m.dist } };
+    ...(named ? {} : { endHigh:800 }), ...((HINTS[m.id] || HINTS[m.group] || {}).start ? { start:(HINTS[m.id] || HINTS[m.group]).start } : {}), pref:((HINTS[m.id] || HINTS[m.group] || {}).pref || []).concat([[core(m.name), 1.5]]), smooth:m.startAlt >= 2000 ? 15 : 4, snap:18, auto:{ est:est.map(v => +v.toFixed(5)), alt:m.startAlt, dist:m.dist } };
 }
 function run(id, cfg){ const tmp = path.join(STG, id + '.cfg.json'); fs.writeFileSync(tmp, JSON.stringify({ [id]:cfg }));
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'build-route.js'), id, OSM], { env:{ ...process.env, ROUTES:tmp, OUTD:STG }, encoding:'utf8', maxBuffer:1 << 26 });
   if (r.status !== 0) return { err:(r.stderr || '').trim().split('\n').pop() || '失敗' }; return JSON.parse(r.stdout); }
 
-const rows = [];
+const rows = [];   // --redo：照自動設定重做，不用 routes.json 原本的設定
 for (const id of ids) { const m = SX.M[id]; if (!m) { rows.push({ id, fail:['data.js 沒有這座山'] }); continue; }
-  const have = !!ROUTES[id], cfg = have ? ROUTES[id] : autoCfg(m); let o = run(id, cfg), used = cfg;
+  const have = !!ROUTES[id] && !REDO, cfg = have ? ROUTES[id] : autoCfg(m); let o = run(id, cfg), used = cfg;
   if (o.err && !have && /斷點|接不到/.test(o.err)) { const c2 = { ...cfg, service:true }; const o2 = run(id, c2); if (!o2.err) { o = o2; used = c2; } }
   const row = { id, name:m.name, have, data:{ start:m.startAlt, alt:+m.alt.toFixed(1), dist:m.dist } };
   if (o.err) { row.fail = ['接不通：' + o.err]; rows.push(row); continue; }
@@ -56,7 +57,7 @@ for (const id of ids) { const m = SX.M[id]; if (!m) { rows.push({ id, fail:['dat
   if (o.gap.est > 1500) f.push(`登山口離大概位置 ${o.gap.est} 公尺`);
   if (have) { row.note = f; f.length = 0; }   // 已經做好、主人或主控核可過的山：只列出來，不算不合格
   row.fail = f; row.ok = !f.length;
-  if (WRITE && row.ok && (!have || REDO)) {
+  if (WRITE && row.ok && !have) {
     fs.copyFileSync(path.join(STG, id + '.route.json'), path.join(__dirname, id + '.route.json'));
     const c = { ...used }; delete c.auto; c.start = o.startLL; c.end = o.endLL; ROUTES[id] = c; row.written = true; }
   rows.push(row); process.stderr.write(`${id} ${row.ok ? '合格' : '不合格：' + row.fail.join('；')}\n`); }

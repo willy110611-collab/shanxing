@@ -51,7 +51,7 @@ const node = p => { const k = key(p); if (!ND.has(k)) { const t = tm2(p.lat, p.l
 const PREF = (CFG.pref || []).map(([re, c]) => [new RegExp(re), c]);
 for (const w of osm.elements) { if (!w.geometry) continue; const g = w.geometry, nm = (w.tags && w.tags.name) || '', st = w.tags && w.tags.highway === 'steps';
   let pref = 4; for (const [re, c] of PREF) if (re.test(nm)) { pref = c; break; }
-  for (let i = 1; i < g.length; i++) { const a = node(g[i - 1]), b = node(g[i]), L = Math.hypot(a.x - b.x, a.y - b.y); ED.get(a.k).push({ b:b.k, c:L * pref, st }); ED.get(b.k).push({ b:a.k, c:L * pref, st }); } }
+  for (let i = 1; i < g.length; i++) { const a = node(g[i - 1]), b = node(g[i]), L = Math.hypot(a.x - b.x, a.y - b.y); ED.get(a.k).push({ b:b.k, c:L * pref, st, nm }); ED.get(b.k).push({ b:a.k, c:L * pref, st, nm }); } }
 const nearest = ll => { const t = tm2(ll[0], ll[1]); let best = null, bd2 = 1e9; for (const n of ND.values()) { const d = Math.hypot(n.x - t[0], n.y - t[1]); if (d < bd2) { bd2 = d; best = n; } } return [best, bd2]; };
 let [S, sGap] = CFG.start ? nearest(CFG.start) : [null, 0]; let [E, eGap] = nearest(CFG.end);
 // endHigh：OSM 沒有這座山的山頂點、data.js 經緯度又只到小數兩三位時，取 endHigh 公尺內步道上地形最高的點當山頂
@@ -72,9 +72,11 @@ const heap = [], push = (d, k) => { heap.push([d, k]); let i = heap.length - 1; 
 const pop = () => { const t = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return t; };
 const dist = new Map([[S.k, 0]]), prev = new Map(), done = new Set(); push(0, S.k);
 while (heap.length) { const [ud, u] = pop(); if (done.has(u)) continue; if (u === E.k) break; done.add(u);
-  for (const e of ED.get(u)) { const nd = ud + e.c; if (nd < (dist.has(e.b) ? dist.get(e.b) : 1e18)) { dist.set(e.b, nd); prev.set(e.b, { k:u, st:e.st }); push(nd, e.b); } } }
+  for (const e of ED.get(u)) { const nd = ud + e.c; if (nd < (dist.has(e.b) ? dist.get(e.b) : 1e18)) { dist.set(e.b, nd); prev.set(e.b, { k:u, st:e.st, nm:e.nm }); push(nd, e.b); } } }
 if (!dist.has(E.k)) { console.error('OSM 步道從登山口接不到山頂（路線有斷點）'); process.exit(2); }
-const pth = []; for (let k = E.k; k; ) { const n = ND.get(k), p = prev.get(k); pth.push({ x:n.x, y:n.y, st:!!(p && p.st) }); k = p && p.k; } pth.reverse();
+const pth = []; for (let k = E.k; k; ) { const n = ND.get(k), p = prev.get(k); pth.push({ x:n.x, y:n.y, st:!!(p && p.st), nm:p ? p.nm : '' }); k = p && p.k; } pth.reverse();
+// 路線經過的步道名字（依序，核對用）
+const NAMES = []; { let acc2 = 0; for (let i = 1; i < pth.length; i++) { acc2 += Math.hypot(pth[i].x - pth[i - 1].x, pth[i].y - pth[i - 1].y); const nm = pth[i].nm || '（沒名字）'; if (!NAMES.length || NAMES[NAMES.length - 1][0] !== nm) NAMES.push([nm, Math.round(acc2)]); else NAMES[NAMES.length - 1][1] = Math.round(acc2); } }
 
 // 每 1 公尺一點，海拔沿路取平均（5 公尺格子在窄稜上會忽高忽低），一公尺最多往下 0.6（DEM 小凹洞不要變成坑）
 const pts = []; let acc = 0;
@@ -129,4 +131,4 @@ const AT = args.includes('--at') ? args[args.indexOf('--at') + 1].split(';').map
 const near = AT.map(ll => { const t = tm2(ll[0], ll[1]); let bi = 0, bd3 = 1e9; pts.forEach((p, i) => { const dd = Math.hypot(p[0] - t[0], p[1] - t[1]); if (dd < bd3) { bd3 = dd; bi = i; } }); return { at:ll, m:bi, off:Math.round(bd3), h:+hs[bi].toFixed(0), demHere:+H(t[0], t[1]).toFixed(0) }; });
 const toLL = n => { const k = n.k.split(','); return [+k[0], +k[1]]; };
 const estGap = CFG.auto ? (t => Math.round(Math.hypot(S.x - t[0], S.y - t[1])))(tm2(CFG.auto.est[0], CFG.auto.est[1])) : 0;
-console.log(JSON.stringify({ id:ID, startLL:toLL(S), endLL:toLL(E), gap:{ start:Math.round(sGap), end:Math.round(eGap), est:estGap }, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
+console.log(JSON.stringify({ id:ID, names:NAMES.filter(n => n[0] !== '（沒名字）' || true).map(n => n[0] + '→' + n[1]).join(' / '), startLL:toLL(S), endLL:toLL(E), gap:{ start:Math.round(sGap), end:Math.round(eGap), est:estGap }, near, steep20:{ up60:su, down30:sd }, snap:SNAP ? { mean:+om.toFixed(1), max:+ox.toFixed(1) } : 0, len:out.len, start:+hs[0].toFixed(1), end:+hs[hs.length - 1].toFixed(1), top:+hs[top].toFixed(1), topAt:top, up:Math.round(up), down:Math.round(dn), stairs:st.length, bytes:fs.statSync(OUT).size, warn }, null, 1));
