@@ -1040,8 +1040,12 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 #topView.tv-fog>i,#topView.tv-rain>i,#topView.tv-snow>i{background:linear-gradient(rgba(226,232,238,.72),rgba(226,232,238,.5))}
 #topView>p{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 64px);margin:0;text-align:center;color:#fff7e4;text-shadow:var(--txo);font-size:15px;pointer-events:none}
 #topView>p>b{display:block;font-family:var(--fontT,inherit);font-size:26px;letter-spacing:.08em}
-#topView>div{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 26px);display:flex;justify-content:center;gap:14px}
-#topView>div .cbtn{white-space:nowrap;min-width:112px}
+#tvShot{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 28px);width:72px;height:72px;margin-left:-36px;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--paperBg);border:4px solid var(--wood);box-shadow:0 0 0 2.5px var(--ink),0 5px 14px rgba(20,14,8,.45),inset 0 2px 0 rgba(255,255,255,.7);transition:transform .12s}
+#tvShot img{width:44px;height:44px;object-fit:contain;pointer-events:none}
+#tvShot:active{transform:scale(.92)}
+#app:has(#topView) #toast{z-index:61}   /* 山頂時刻拍照後的提示要蓋在風景上面，不然看不到 */
+#tvDone{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 40px);min-width:64px;height:48px;padding:0 10px;color:#fff7e4;font-family:var(--fontT);font-size:17px;letter-spacing:.12em;text-shadow:var(--txo);white-space:nowrap}
+#tvDone::after{content:"";display:inline-block;width:8px;height:8px;margin-left:5px;border:solid #fff7e4;border-width:2.5px 2.5px 0 0;transform:rotate(45deg);filter:drop-shadow(0 0 1px #3a2a20)}
 .mFlash{position:absolute;inset:0;background:#fff;pointer-events:none;opacity:0}
 /* 登頂紀錄卡（抵達終點視窗裡） */
 .topRec{margin:10px 0;padding:10px 12px;border:2px dashed var(--ink2);border-radius:12px;background:rgba(255,250,232,.7);text-align:left}
