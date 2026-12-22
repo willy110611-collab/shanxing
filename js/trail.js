@@ -1245,7 +1245,7 @@ const FT_KEYS = [null, 'broad', 'conifer', 'bigtree', 'sakura', 'cyathea', 'juni
 const FT_BAND = [[500, ['broad', 'acacia'], ['cyathea', 'bambooC']], [1500, ['broad'], ['cyathea', 'bambooC', 'cedar']], [2500, ['cedar', 'conifer'], ['broad']], [3100, ['hemlock'], ['redpine', 'snag']], [3500, ['fir'], ['snag']], [1e9, ['juniper'], []]];
 const FT_FALL = { acacia:'broad', cedar:'conifer', hemlock:'conifer', fir:'conifer', redpine:'conifer' };   // 圖還沒到（或沒下載）時用哪一種代替
 const FT_SNOWY = ['conifer', 'cedar', 'redpine', 'hemlock', 'fir'];   // 地上積雪時換成積雪的松樹（tree_pine_snow；沒有各自的積雪圖）
-const FT = { clump:75, sup:0.66, mix:240, edge:180, line:0.45, main:350, pine:0.86, maple:0.84, mapleTop:1800 };   // main：兩種主角時一種長多遠（公尺）；pine：霧林向陽一小片二葉松的雜訊門檻；maple：秋天楓香一叢的雜訊門檻   // clump：配角一叢多長（公尺）；sup：雜訊超過多少換配角；mix：換帶交界打散的高度（公尺）；edge：交界雜訊一塊多長（公尺）；line：樹線以上幾成的地方有圓柏
+const FT = { clump:75, sup:0.66, mix:240, edge:180, line:0.45, main:350, pine:0.86, maple:0.84, mapleP:12, mapleTop:1800 };   // main：兩種主角時一種長多遠（公尺）；pine：霧林向陽一小片二葉松的雜訊門檻；maple：秋天楓香一叢的雜訊門檻   // clump：配角一叢多長（公尺）；sup：雜訊超過多少換配角；mix：換帶交界打散的高度（公尺）；edge：交界雜訊一塊多長（公尺）；line：樹線以上幾成的地方有圓柏
 // 草坡例外（主人 2026-12-22 同意）：山的 id → 從幾公尺海拔起是草坡（0：整條路）。只放查得到可靠資料的山，查不到的照一般海拔規則。
 //   合歡主峰、合歡東峰、合歡北峰、合歡西峰、石門山（登山口都在 3000 公尺以上）：林業及自然保育署合歡山國家森林遊樂區介紹，植群以冷杉林和玉山箭竹草原為代表，
 //     箭竹長在冷杉林之上、風大土淺的稜線（https://hehuanline.forest.gov.tw/basic/?node=10198）；整條路是草坡，夾零星的冷杉林。
@@ -1278,7 +1278,7 @@ function ftBuild(){
     const c = ftNoise(z, FT.clump, 9102), n2 = ftNoise(z, FT.clump * 2.3, 9103);
     let key = !sup.length || c < FT.sup ? main : sup[Math.min(sup.length - 1, sup.length === 2 ? (n2 < 0.55 ? 0 : 1) : (n2 * sup.length) | 0)];
     if (b === 2 && has('redpine') && ftNoise(z, FT.clump * 1.7, 9107) > FT.pine) key = 'redpine';   // 霧林偶爾一小片二葉松（沒有坡向資料，照雜訊零星放）
-    if (alt < FT.mapleTop && seasonId === 'autumn' && has('maple') && ftNoise(z, FT.clump, 9108) > FT.maple) key = 'maple';   // 秋天：1800 公尺以下零星幾叢楓香紅葉（其他季節照原本的樹）
+    if (alt < FT.mapleTop && seasonId === 'autumn' && has('maple') && (key === 'broad' || key === 'acacia') && ftNoise(z, FT.mapleP, 9108) > FT.maple) key = 'maple';   // 秋天：1800 公尺以下零星幾叢楓香紅葉，只換闊葉樹、相思樹（筆筒樹、竹叢不換），一叢約 FT.mapleP 公尺（2026-12-22 主人：象山連成一大片太多，改成零星幾叢，約闊葉樹的一到兩成）
     ftK[i] = main === 'juniper' && c > FT.line ? 0 : Math.max(0, FT_KEYS.indexOf(has(key) ? key : main));
     if (gFrom != null && alt0 >= gFrom && ftNoise(z, FT_GP.patch, 9105) < FT_GP.keep) ftK[i] = 0;   // 草坡：大部分路段不長高樹
     ftV[i] = Math.min(2, (ftNoise(z, 40, 9104) * 3) | 0);
