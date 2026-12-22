@@ -1450,6 +1450,29 @@ const RULES = [
     if (!/if \(!SV\.guideGift\)/.test(g)) out.push('走完引導送山幣要用 SV.guideGift 擋：一輩子只送一次，重看不再送');
     return out;
   }],
+  ['走路加速：走路會算，坐車、騎車、搖手機、放桌上不算；停下 3 秒後才慢慢恢復', () => {
+    // tools/walk-samples 是照常見手機感應數字合成的資料（node tools/walk-samples/make.js 產生），真手機錄的資料之後可以放進同一個資料夾
+    const out = [], box = { console }; box.window = box; vm.createContext(box);
+    vm.runInContext(read('js/walk.js'), box, { filename: 'js/walk.js' });
+    const W = box.SX.WALK, dir = path.join(ROOT, 'tools/walk-samples'), files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
+    if (!files.length) out.push('tools/walk-samples 沒有測試資料');
+    for (const f of files) {
+      const s = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')), d = box.SX.walkDetector(), g = s.gps || [];
+      let gi = 0, max = 0, full = null, atStop = null, after = null;
+      for (const [t, x, y, z] of s.a) {
+        while (gi < g.length && g[gi][0] <= t) { d.gps(g[gi][0], g[gi][1]); gi++; }
+        d.feed(t, x, y, z); const lv = d.level(t); max = Math.max(max, lv);
+        if (full === null && lv >= 1) full = t;
+        if (s.stopAt != null && atStop === null && t >= s.stopAt + W.STOP_S * 1000) atStop = lv;
+        if (s.stopAt != null && t >= s.stopAt + (W.STOP_S + W.DOWN_S + 1) * 1000) after = after === null ? lv : after;
+      }
+      if (s.expect === 'walk' && (full === null || full > 6000)) out.push(`${f}（${s.note}）：6 秒內沒有加到滿（${full === null ? '一直沒有' : full / 1000 + ' 秒'}）`);
+      if (s.expect === 'none' && max > 0) out.push(`${f}（${s.note}）：不該算走路，卻加速到 ${Math.round(max * 100)}%`);
+      if (s.stopAt != null && !(atStop >= 0.9)) out.push(`${f}：停下 ${W.STOP_S} 秒時應該還在加速，只剩 ${Math.round((atStop || 0) * 100)}%`);
+      if (s.stopAt != null && after !== 0) out.push(`${f}：停下 ${W.STOP_S + W.DOWN_S + 1} 秒後應該回到平常速度`);
+    }
+    return out;
+  }],
 ];
 
 const HOOK = process.argv.includes('--hook'), ALL = process.argv.includes('--all'), DEPLOY = process.argv.includes('--deploy');

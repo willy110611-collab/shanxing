@@ -32,7 +32,7 @@
     thanks:{},   // 看大圖時按了「謝謝分享」的山友照片：{ 照片 id: 時間 }（伺服器也記，只告訴拍照的人人數；這裡記著按過就不再顯示按鈕）
     likes:{},   // 看大圖時按了「我喜歡」的照片：{ 照片代號: 時間 }（自己的記號：不會告訴拍照的人、別人看不到；有帳號時只跟著自己的雲端存檔備份）
     stats:{ walked:0, withFriends:0, notes:0, rests:0, cairns:0, fog:0, night:0, rain:0, nofast:0, away:0, deer:0, magpie:{}, fogTop:0, snowTop:0, bestStreak:0, walkSec:0 },   // walkSec：真的在走的秒數（個人紀錄用）
-    set:{ sound:true, vol:0.5, gps:false, eco:false, dev:false, devOn:false, fast:false, clean:false, hudFull:false } });   // hudFull：登山狀態面板展開成完整的（平常精簡一排）
+    set:{ sound:true, vol:0.5, walk:false, eco:false, dev:false, devOn:false, fast:false, clean:false, hudFull:false } });   // hudFull：登山狀態面板展開成完整的（平常精簡一排）
   let SV = blank();
   // 新手禮物：第一次登頂（summit）、第一次領每日獎勵（daily）、第一次連續上山 3 天簽到（streak3），各保證一件還沒有的寶物，值是稀有度
   const FIRST_GIFTS = { summit:'稀有', daily:'普通', streak3:'稀有' };
@@ -46,6 +46,7 @@
       imgDirty = true;   // 舊存檔的照片還在主 key 裡：第一次存檔時搬到 KEY_IMG
       try { const ri = JSON.parse(localStorage.getItem(KEY_IMG) || 'null'); if (ri) { if (Array.isArray(ri.photos)) SV.photos = ri.photos; if (Array.isArray(ri.userPhotos)) SV.userPhotos = ri.userPhotos; imgDirty = false; } } catch(e){}
       SV.set = Object.assign(b.set, o.set); SV.stats = Object.assign(b.stats, o.stats);
+      if ('gps' in SV.set) { if (SV.set.gps && (!o.set || o.set.walk == null)) SV.set.walk = true; delete SV.set.gps; }   // 舊的「人在山上，定位加速」換成走路加速：開著的人照樣開著
       ['photos','titles','pets','userPhotos'].forEach(k => { if (!Array.isArray(SV[k])) SV[k] = b[k]; });
       ['prog','done','stamps','bag','bagLog','quests','cairns','badges','encSeen','seenTop','pioneer'].forEach(k => { if (!SV[k] || typeof SV[k] !== 'object') SV[k] = {}; });
       // 新手禮物出來前就玩過的存檔（有寶物或登頂過）：當作都送過了，不會突然多拿稀有寶物
@@ -235,6 +236,7 @@
     if (screen === 'map') { try { WM.stop(); } catch(e){} }
     if (screen === 'lobby' && SX.social) SX.social.close();
     ptrHold = false; keyHold = false;
+    if (name !== 'climb') pocket(false);
     $$('.scr').forEach(s => s.classList.remove('on'));
     $('#scr' + name[0].toUpperCase() + name.slice(1)).classList.add('on');
     screen = name;
@@ -738,14 +740,15 @@
     if (w.m >= SX.FIT.RECOVER_M && w.rec !== t) { w.rec = t; SV.cond = SX.fitRecover(SX.fitCond(SV)); }
   }
   // 往前模擬 dt 秒，回傳走了幾公尺。offline：離線補走（不會自己登頂，留最後 2 公尺給玩家看）；dry：只是試算（不記里程、不算每日任務）
-  function simulate(p, m, dt, boost, offline, dry, pace, ts){   // pace：登山畫面的步態給的速度倍率（累了慢走、停下來喝水時 0），離線補走不用；ts：這一步是什麼時候（離線補走、試算用，裝備系統照「當時」的天氣和日夜算）
+  function simulate(p, m, dt, boost, offline, dry, pace, ts, walk){   // walk：真的在走路時的倍率（只有登山畫面開著時給，離線補走、試算不給）
+    // pace：登山畫面的步態給的速度倍率（累了慢走、停下來喝水時 0），離線補走不用；ts：這一步是什麼時候（離線補走、試算用，裝備系統照「當時」的天氣和日夜算）
     const gw = SX.gearOn ? (ts ? calcWx(m.id, ts, p.dist / m.dist) : wx) : null, gfx = gw && SX.gearFx(SX.gearSave());   // 裝備系統沒開：gw 是 null，下面每一處都照舊
     if (gw && gearCamp(p, m, dt, gw, gfx, offline, dry, ts || Date.now())) return 0;
     if (p.sleep) { p.stam = Math.min(100, p.stam + NAP * dt); p.temp = Math.min(100, p.temp + 2 * dt); if (p.stam >= 60 && p.temp >= 50) p.sleep = false; return 0; }
     if (!p.rest && p.fire) p.fire = false;   // 小營火只到這次休息結束
     if (p.rest) { p.stam = Math.min(100, p.stam + REST * dt * (gfx ? 1 + gfx.restUp : 1) * (p.fire ? SX.TWIG.fireRest : 1)); p.temp = Math.min(100, p.temp + 4 * dt); if (offline && p.stam >= 100 && p.temp >= 95) p.rest = false; return 0; }
     const dev = devX();
-    if (gw) SX.gearWx = gw; let v = SX.speedAt(m, p.dist) * dev; if (gw) SX.gearWx = wx; if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (pace != null) v *= pace;   // SX.speedAt：步速 × 這段路的坡度倍率（陡上、陡下慢，緩下坡快；整條走完的時間不變）
+    if (gw) SX.gearWx = gw; let v = SX.speedAt(m, p.dist) * dev; if (gw) SX.gearWx = wx; if (p.temp < 25) v *= 0.7; if (boost) v *= BOOST; if (walk > 1) v *= Math.max(1, walk / (boost ? BOOST : 1)); if (pace != null) v *= pace;   // SX.speedAt：步速 × 這段路的坡度倍率（陡上、陡下慢，緩下坡快；整條走完的時間不變）；長按加速和走路加速取比較大的，不相乘
     const lim = offline ? Math.max(p.dist, m.dist - 2) : m.dist;
     let d = Math.max(0, Math.min(lim - p.dist, v * dt)), stop = false;
     if (gw && p.campAt != null) d = Math.min(d, Math.max(0, p.campAt - p.dist));   // 頭燈沒電：只走到紮營的地方
@@ -2568,9 +2571,10 @@
     spotTick(dt);
     if (!paused && !arrived) {
       const wasSleep = st.sleep, wasRest = st.rest;
-      d = simulate(st, M, dt, boost, false, false, SC.pace());
+      const walkK = walkTick();
+      d = simulate(st, M, dt, boost, false, false, SC.pace(), undefined, walkK);
       if (boost) st.fast = true;
-      if (dt > 0 && !boost && !st.rest && !st.sleep) { const k = Math.min(1, dt / ETA_TAU); etaV += (d / dt / (SX.speedAt(M, st.dist) * devX()) - etaV) * (etaT ? k : 1); etaT += dt; }
+      if (dt > 0 && !boost && walkK === 1 && !st.rest && !st.sleep) { const k = Math.min(1, dt / ETA_TAU); etaV += (d / dt / (SX.speedAt(M, st.dist) * devX()) - etaV) * (etaT ? k : 1); etaT += dt; }
       if (!wasSleep && st.sleep) { say(st.temp <= 0 ? '好冷…鑽進睡袋躲一下' : pick(SX.LINES.tired)); A.yawn(); }
       if (wasSleep && !st.sleep) say('睡飽了！繼續走～');
       if (!wasRest && st.rest) { onRest(); if (LAB && labAuto && st.restType === 'view') labSit(); }
@@ -3030,7 +3034,6 @@
   }
 
   // ───────── 設定 ─────────
-  let gpsWatch = null, gpsPrev = null, gpsTotal = 0;
   const DEV_HASH = 'b1b0ff28963c4288a9c3d0bc3083610789cb0dddd6aa7ba71e4e2345446f095c';
   let devPeek = false, devTaps = 0, devTapT = 0;
   // 資料來源：全部從 SX.SOURCES 畫（網址只寫在 data.js），連結一律開新分頁
@@ -3050,8 +3053,11 @@
         <input type="range" id="sVol" min="0" max="1" step="0.05" value="${s.vol}"><p>腳步聲、鳥叫和雨聲。</p></div>
       <div class="setRow"><h4>省電模式<button class="tgl ${s.eco ? 'on' : ''}" id="sEco"></button></h4>
         <p>畫面每秒畫的次數減半，手機比較不會熱、比較省電；畫面一樣漂亮，走路動作會稍微沒那麼順。</p></div>
-      <div class="setRow"><h4>人在山上，定位加速<button class="tgl ${s.gps ? 'on' : ''}" id="sGps"></button></h4>
-        <p>開啟後用手機定位：人在這座山附近（約 3 公里內）時，真的走一公尺，步道上就多走三公尺。不在山上沒有作用；只在畫面開著時計算，比較耗電。</p></div>
+      <div class="setRow"><h4>真的走路，登山客也走快一點<button class="tgl ${s.walk ? 'on' : ''}" id="sWalk"></button></h4>
+        <p>開著遊戲走路時（在哪裡走都算，室內也可以），手機感覺到你的腳步，登山客就走快一點（${SX.WALK.MUL} 倍，不會比較累）；停下來幾秒後慢慢回到平常速度。坐車、騎車、只是搖手機都不算。</p>
+        <p>步數只在你的手機裡算，不會上傳。之前允許過這個網站用位置的話，會用來分辨是不是在坐車，位置也不會存、不會上傳。螢幕要開著才算（手機的規定），所以比較耗電。</p>
+        <p>走路時請看路，不要邊走邊看手機。登山畫面有「放口袋走」：螢幕變黑、按到也沒關係，手機放口袋照樣算。</p>
+        <p>不開也完全沒關係，登山客照樣自己走，不會比較慢。</p></div>
       <div class="setRow"><h4>通知<button class="tgl ${SX.social && SX.social.pushOn ? 'on' : ''}" id="sPush"></button></h4>
         <p>山友邀你一起爬、對方接受邀請，或關掉遊戲後快到山頂時，手機會跳通知。iPhone 要先「加入主畫面」，從主畫面打開才收得到。</p></div>
       <div class="setRow"><h4 id="tipsH">操作小抄</h4>
@@ -3079,7 +3085,7 @@
     $('#sVol').oninput = e => { s.vol = +e.target.value; A.setVol(s.vol); save(); };
     $('#sVol').onchange = () => { A.unlock(); A.pop(); };
     $('#sEco').onclick = e => { s.eco = !s.eco; save(); MO.toggle(e.currentTarget, s.eco); };
-    $('#sGps').onclick = e => { s.gps = !s.gps; save(); MO.toggle(e.currentTarget, s.gps); setGps(s.gps); };
+    $('#sWalk').onclick = async e => { const b = e.currentTarget; if (s.walk) { s.walk = false; save(); setWalk(false); } else await walkTurnOn(); MO.toggle(b, s.walk); };
     $('#sPush').onclick = async () => {
       if (!SX.social) return; const want = !SX.social.pushOn; $('#sPush').disabled = true;
       try { await SX.social.pushSet(want); toast(want ? '通知打開了' : '通知關掉了'); } catch(e){ toast(e.message, 7000); }   // 說明步驟比較長，停久一點
@@ -3107,46 +3113,101 @@
       };
     }
   }
-  // 定位加速：只有人在這座山附近（約 3 公里內）才有作用
+  // ───────── 真的走路，登山客也走快一點（數字和偵測在 js/walk.js）─────────
+  // 只在畫面開著時算；今天的步數只放這支手機（WALK_DAY_KEY，不進存檔：存檔會備份到雲端），位置只拿來排除坐車騎車，不存也不上傳
+  const WALK_DAY_KEY = 'shanxing-walk-day', WALK_SAVE_MS = 10000, POCKET_HOLD_MS = 2000;
+  let walkDet = null, walkOn = false, walkSeen = 0, walkOnAt = 0, walkGeo = null, walkGeoPrev = null, walkLv = 0, walkBase = 0, walkSavedAt = 0, walkAsked = false, walkLock = null;
   const hav = (la1, lo1, la2, lo2) => { const R = 6371000, k = Math.PI / 180, dLa = (la2 - la1) * k, dLo = (lo2 - lo1) * k;
     const a = Math.sin(dLa/2)**2 + Math.cos(la1 * k) * Math.cos(la2 * k) * Math.sin(dLo/2)**2; return 2 * R * Math.asin(Math.sqrt(a)); };
-  function setGps(on){
-    if (gpsWatch !== null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
-    $('#gpsTag').classList.toggle('on', on); gpsPrev = null;
-    if (!on) return;
-    if (!navigator.geolocation) { toast('這支手機不支援定位'); return; }
-    $('#gpsTag').textContent = '定位中…';
-    // 之前已經按過「不允許」：瀏覽器不會再問，直接說明怎麼打開
-    if (navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name:'geolocation' }).then(p => { if (p.state === 'denied' && SV.set.gps) gpsDenied(); }).catch(() => {});
-    gpsWatch = navigator.geolocation.watchPosition(pos => {
-      const c = pos.coords, tagEl = $('#gpsTag');
-      if (c.accuracy > 60) { tagEl.textContent = '定位訊號弱'; return; }
-      const near = !!M && hav(c.latitude, c.longitude, M.lat, M.lon) <= 3000;
-      if (gpsPrev) {
-        const d = hav(gpsPrev.latitude, gpsPrev.longitude, c.latitude, c.longitude);
-        if (d < 3) { if (M && !near) tagEl.textContent = '不在這座山附近，定位加速沒有作用'; return; }
-        if (d < 200 && near && st && screen === 'climb' && !arrived && !paused && !st.sleep && !st.rest) { gpsTotal += d; st.dist = Math.min(M.dist, st.dist + d * 3); }
-      }
-      gpsPrev = { latitude:c.latitude, longitude:c.longitude };
-      tagEl.textContent = !M ? '定位好了，選一座山出發吧' : near ? `人在山上！真的走了 ${Math.round(gpsTotal)} m（×3）` : '不在這座山附近，定位加速沒有作用';
-    }, err => {
-      // 玩家按「不允許」：整個關掉（停止等待、開關跟著關、說明怎麼重新打開）；只是訊號弱或逾時：繼續等，不關
-      if (err && err.code === 1) gpsDenied();
-      else $('#gpsTag').textContent = '定位訊號弱，再等一下';
-    }, { enableHighAccuracy:true, maximumAge:5000, timeout:30000 });
+  const walkDay = () => { try { const d = JSON.parse(localStorage.getItem(WALK_DAY_KEY) || 'null'); return d && d.day === SX.twDay() ? d.n : 0; } catch (_) { return 0; } };
+  const walkSteps = () => walkBase + (walkDet ? walkDet.steps : 0);
+  function walkSave(){ walkSavedAt = performance.now(); try { localStorage.setItem(WALK_DAY_KEY, JSON.stringify({ day:SX.twDay(), n:walkSteps() })); } catch (_) {} }
+  function onMotion(e){ const a = e.accelerationIncludingGravity; if (!a || a.x == null) return; walkSeen = performance.now(); walkDet.feed(walkSeen, a.x, a.y, a.z); }
+  function onWalkPos(pos){
+    const c = pos.coords, now = performance.now();
+    if (c.accuracy > 60) return;
+    let v = c.speed;
+    if (v == null && walkGeoPrev) { const dt = (now - walkGeoPrev.t) / 1000; if (dt > 0) v = hav(walkGeoPrev.la, walkGeoPrev.lo, c.latitude, c.longitude) / dt; }
+    walkGeoPrev = { la:c.latitude, lo:c.longitude, t:now };
+    if (v != null) walkDet.gps(now, v);
   }
-  function gpsDenied(){
-    if (gpsWatch !== null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
-    SV.set.gps = false; save(); $('#gpsTag').classList.remove('on');
-    if (screen === 'settings') renderSettings();
-    toast('沒有定位權限，定位加速先關掉了。想用的話，到手機設定允許這個網站使用位置，再回來打開', 5200);
+  function setWalk(on){
+    window.removeEventListener('devicemotion', onMotion);
+    if (walkGeo !== null) { navigator.geolocation.clearWatch(walkGeo); walkGeo = null; }
+    if (walkOn) walkSave();
+    walkOn = on; walkLv = 0; walkGeoPrev = null;
+    if (on) {
+      walkDet = SX.walkDetector(); walkBase = walkDay(); walkSeen = 0; walkOnAt = performance.now();
+      window.addEventListener('devicemotion', onMotion);
+      // GPS：玩家之前已經允許過這個網站用位置，才拿來排除坐車騎車；不另外跳出詢問
+      if (navigator.geolocation && navigator.permissions && navigator.permissions.query) navigator.permissions.query({ name:'geolocation' })
+        .then(p => { if (p.state === 'granted' && walkOn && walkGeo === null) walkGeo = navigator.geolocation.watchPosition(onWalkPos, () => {}, { enableHighAccuracy:false, maximumAge:5000, timeout:30000 }); }).catch(() => {});
+    } else pocket(false);
+    walkUi();
   }
-
+  // iPhone 要玩家按一下才能問「動作與方向」；Android 不用問。回傳有沒有拿到
+  async function walkAsk(){
+    const D = window.DeviceMotionEvent;
+    if (D && typeof D.requestPermission === 'function') { try { if (await D.requestPermission() !== 'granted') return false; } catch (_) { return false; } }
+    return true;
+  }
+  async function walkTurnOn(){
+    if (!await walkAsk()) { SV.set.walk = false; save(); setWalk(false); toast('手機沒有讓遊戲偵測走路。想用的話，到手機設定允許這個網站使用「動作與方向」，再回來打開', 5200); return false; }
+    SV.set.walk = true; save(); setWalk(true); return true;
+  }
+  // 登山畫面每一格：算現在的走路倍率，順便更新標籤
+  function walkTick(){
+    if (!walkOn) return 1;
+    const now = performance.now();
+    walkLv = walkDet.level(now);
+    if (now - walkSavedAt > WALK_SAVE_MS) walkSave();
+    walkUi();
+    return paused || arrived ? 1 : SX.walkMul(walkLv);
+  }
+  let walkUiKey = '';
+  function walkUi(){
+    const tag = $('#walkTag'), on = walkOn && screen === 'climb';
+    const noData = on && !walkSeen && performance.now() - walkOnAt > SX.WALK.NO_DATA_S * 1000;
+    const key = [on, noData, walkAsked, walkLv > 0, walkDet && walkDet.walking, walkSteps(), $('#pocket').classList.contains('on') && st && Math.round(st.dist / 100)].join();
+    if (key === walkUiKey) return; walkUiKey = key;   // 登山畫面每一格都會叫：有變才改畫面
+    $('#walkPerm').hidden = !(noData && !walkAsked);
+    $('#walkSteps').hidden = $('#pocketBtn').hidden = !on || noData;
+    if (on && !noData) $('#walkSteps').textContent = `今天走了 ${walkSteps().toLocaleString()} 步`;
+    const going = on && walkLv > 0, moving = going && walkDet.walking;
+    tag.hidden = !going; tag.classList.toggle('off', going && !moving);
+    if (going) $('#walkTagT').innerHTML = moving ? `你在走路，登山客也走快一點 <b>×${SX.WALK.MUL}</b>` : '停下來了，幾秒後慢慢回到平常速度';
+    if ($('#pocket').classList.contains('on')) pocketUi();
+  }
+  $('#walkPermOk').onclick = async () => { if (await walkTurnOn()) walkOnAt = performance.now(); };
+  $('#walkPermX').onclick = () => { walkAsked = true; walkUi(); };
+  // 口袋模式：螢幕變黑、保持亮著（Wake Lock），按到也不會怎樣；按住圓圈 2 秒回到遊戲
+  async function lockScreen(){
+    if (!navigator.wakeLock) return false;
+    try { walkLock = await navigator.wakeLock.request('screen'); return true; } catch (_) { return false; }
+  }
+  async function pocket(on){
+    const el = $('#pocket');
+    if (!on) { el.classList.remove('on'); if (walkLock) { walkLock.release().catch(() => {}); walkLock = null; } return; }
+    el.classList.add('on'); pocketUi();
+    $('#pkLock').hidden = await lockScreen();
+  }
+  function pocketUi(){
+    const moving = walkLv > 0 && walkDet && walkDet.walking;
+    $('#pkMul').textContent = moving ? `×${SX.WALK.MUL}` : walkLv > 0 ? '慢慢恢復' : '還沒走';
+    $('#pkNow').textContent = moving ? '你在走路，登山客也走快一點' : walkLv > 0 ? '停下來了，幾秒後回到平常速度' : '開始走路就會加速';
+    $('#pkWhere').textContent = M && st ? `${M.name}・還有 ${Math.max(0, (M.dist - st.dist) / 1000).toFixed(1)} 公里到山頂` : '';
+  }
+  $('#pocketBtn').onclick = () => pocket(true);
+  { let t = null; const ring = $('#pkRing'), stop = () => { clearTimeout(t); ring.classList.remove('hold'); };
+    ring.addEventListener('pointerdown', e => { e.preventDefault(); ring.classList.add('hold'); t = setTimeout(() => { stop(); pocket(false); }, POCKET_HOLD_MS); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => ring.addEventListener(k, stop)); }
+  // 切出去再回來：瀏覽器會自動放掉螢幕鎖，口袋模式還開著就再要一次
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (walkOn) walkSave(); } else if ($('#pocket').classList.contains('on')) lockScreen(); });
   // ───────── 啟動 ─────────
   renderMap();
   // 美術圖：只解開開場要進去的那個畫面的圖（正在爬山的人進登山畫面，其他人進山友大廳；跟下面 enterNow 同一個判斷）
   { const tr0 = onTrail(); SX.art.boot(tr0 ? 'climb' : 'lobby', artOpts(tr0 ? 'climb' : 'lobby', undefined, tr0 && SX.M[tr0])); }
-  if (SV.set.gps) setGps(true);
+  if (SV.set.walk) setWalk(true);
   // 開場讀取畫面：美術圖全部載完才收起來（玩家不會看到程式畫的備用圖）
   // 讀取進度：進度條和上面跑的小柴犬用同一個百分比
   // 讀取畫面：小柴犬一定從左跑到右。顯示的進度 = 真正的進度和「跑了多久」取比較小的那個：

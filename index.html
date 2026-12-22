@@ -54,7 +54,12 @@
     <button id="propTag" class="tag" style="display:none"></button>
     <button id="phTag" class="tag phTag" style="display:none"></button>
     <div id="tapHint" class="tapHint">長按畫面走快一點</div>
-    <div id="gpsTag" class="gpsTag"></div>
+    <div id="walkTag" class="walkTag" hidden><span class="wkShoe"><svg viewBox="0 0 24 24"><path d="M4 15c0-3 1-6 3-7l2 3c2 1 5 1 7 2s4 2 4 4v1H4z" fill="#fff7e4" stroke="#3b2a1a" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 18h16" stroke="#3b2a1a" stroke-width="1.6"/></svg></span><span id="walkTagT"></span></div>
+    <div id="walkSteps" class="walkSteps" hidden></div><button id="pocketBtn" class="pocketBtn" hidden>放口袋走</button>
+    <div id="walkPerm" class="walkPerm" hidden><button id="walkPermX" class="wpX" aria-label="關閉">✕</button><b>走路加速還不能用</b><br>手機沒有讓遊戲感覺你在走路。按下面的按鈕，跳出詢問時選「允許」。<br>不想用也沒關係，登山客照樣自己走。<br><button id="walkPermOk" class="wpOk">允許偵測走路</button></div>
+    <div id="pocket" class="pocket"><p class="pkSm">口袋模式・按到也沒關係</p><p id="pkMul" class="pkMul"></p><p id="pkNow"></p><p id="pkWhere"></p>
+      <p class="pkWarn">走路時請看路，不要邊走邊看手機</p><p id="pkLock" class="pkSm" hidden>這支手機沒辦法讓螢幕一直亮著：螢幕自己關掉以後就不會算。可以到手機設定把「自動鎖定」調長一點。</p>
+      <button id="pkRing" class="pkRing">按住 2 秒<br>回到遊戲</button></div>
     <button id="hudTog" class="hudTog" aria-label="收起畫面資訊"></button><button id="restBtn" class="cbtn sm restBtn">休息</button>
     <nav class="dock">
       <button class="dbtn" data-go="map"><i class="i-map"></i>地圖</button>
@@ -122,6 +127,7 @@
 <script src="js/hud.js?v=177"></script>
 <script src="js/mtload.js?v=177"></script>
 <script src="js/fly.js?v=177"></script>
+<script src="js/walk.js?v=177"></script>
 <script src="js/game.js?v=177"></script>
 <script src="js/config.js?v=177"></script>
 <script src="js/plaza.js?v=177"></script>
