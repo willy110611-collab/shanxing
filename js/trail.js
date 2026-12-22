@@ -3355,12 +3355,14 @@ function castGeo(sw, shh, ht, dz){
 // 投影排隊：[中心 x, 中心 y, 角度, 長, 寬, 不透明度, 要在第幾段地面畫完後畫]（畫面像素）；每次畫世界（drawWorld）開始清空、結束時剩下的全部畫掉
 const CQ = { a:new Float32Array(7 * 1024), n:0, j:0, lo:0 };
 // 腳底在畫面 (x, y)、比例 sc（每單位幾像素）、腳印 sw × shh、高 ht、不透明度 a、站在第 j 段
-function castQ(x, y, sc, sw, shh, ht, a, j, dz, hg){
+function castQ(x, y, sc, sw, shh, ht, a, j, dz, hg){   // x, y：主人的根部（腳底）在畫面上的位置
   if (!(a > 0.01) || qs.light > 0.99 || CQ.n >= 1024) return;   // 畫質最低那兩級不畫投影，只留接觸陰影
   const G = castGeo(sw, shh, ht, dz); if (G.E * sc < 2) return;
   const cx = x + G.cx * sc, cy = y + G.cy * sc, L = G.L * sc, wd = G.wd * sc, ye = cy + Math.abs(Math.sin(G.ang)) * L / 2 + Math.abs(Math.cos(G.ang)) * wd / 2;
   const ca = Math.cos(G.ang) * L / 2, hh = shRise(cx - ca, cx + ca, hg);   // hg：影子落在的地面比路高幾公尺（山腰台階、山坡）：那裡的地面在畫面上比路高，要多等幾段才畫，不然被比較近的那段地面蓋掉一角，留一條筆直的邊
   let t = j; while (t > CQ.lo && pY[t] - hh * pS[t] < ye) t--;   // 影子伸到哪一段：那段（和中間幾段）的地面畫完才畫
+  if (rootHid(x, y, j)) { const a0 = ctx.globalAlpha; ctx.save(); ctx.translate(cx, cy); ctx.rotate(G.ang); ctx.globalAlpha = a * (1 - qs.light); ctx.drawImage(CAST, -L / 2, -wd / 2, L, wd); ctx.restore(); ctx.globalAlpha = a0; SHLOG && SHLOG.push([x, y, j, 0, pZ[j]]); return; }   // 主人的根部被比較近的地面擋住：影子跟主人一起現在畫（同一個遠近），被同一塊地面擋住
+  SHLOG && SHLOG.push([x, y, j, 1, pZ[j]]);
   const o = CQ.n++ * 7, q = CQ.a;
   q[o] = cx; q[o + 1] = cy; q[o + 2] = G.ang; q[o + 3] = L; q[o + 4] = wd; q[o + 5] = a * (1 - qs.light); q[o + 6] = t;
 }
@@ -3377,11 +3379,76 @@ function shRise(xa, xb, hg){
   for (let q = 0; q < 2; q++) { const d = ((q ? xb : xa) - xc) / s, ad = Math.abs(d); if (ad > rwAt(i)) h = Math.max(h, terrH(i, d < 0 ? -1 : 1, ad)); }
   return Math.min(h, 6);
 }
-function footQ(c, x, y, w, h, a, hg){
+// 黑橢圓（2026-12-22 主人：「畫面會有很多異常黑橢圓」）：影子伸到比較近的地面上要等那段地面畫完才畫（不然被切出一條直邊），
+// 但如果主人（植物、石頭、道具）的根部本身被比較近的地面（山坡、坡頂、土坎）擋住，主人看不到、影子卻後畫蓋在近處地面上，就變成旁邊沒有東西的黑橢圓。
+// rootHid：根部 (x, y) 在畫面上有沒有被比第 j 段近的哪一段地面擋住（那段在這一直行的地面頂端比根部高 1.5 像素以上）。擋住就不排隊：影子跟主人一起畫，被同一塊地面擋住
+let SHFIX = !/[?&]shadow=old\b/.test(location.search); S.shadowTest = v => { SHFIX = !!v; };   // ?shadow=old：照舊排隊（拍改前用）
+// 立體地面的山：照這一格真的畫出來的地面網格（skyBuild 記的「比第 j 段近的地面在每一直行最高到畫面哪裡」）判斷，跟畫面完全一致；舊畫法的山照地形公式算
+let RHST = null; S.rhStats = on => { const a = RHST; RHST = on ? { n:0, ms:0, rows:0, sky:0, mesh:0 } : null; return a; };   // 測試用：量 rootHid 花多少時間
+function rootHid(x, y, j){
+  if (!SHFIX) return false;
+  if (RHST) { const t0 = performance.now(); const h = rootHid0(x, y, j); RHST.n++; RHST.ms += performance.now() - t0; return h; }
+  return rootHid0(x, y, j);
+}
+function rootHid0(x, y, j){
+  if (SKY_OK) return skyHid(x, y, j);
+  for (let r = j - 1; r >= 0; r--) {
+    const s = pS[r]; if (pZ[r] <= NEAR_Z || pY[r] - 6 * s > y) continue;   // 地形最多高出路 6 公尺（shRise 同一個上限）：這段不可能擋到
+    const d = (x - pX[r]) / s, ad = Math.abs(d), i = bG + r, h = ad > rwAt(i) ? Math.min(terrH(i, d < 0 ? -1 : 1, ad), 6) : 0;
+    if (pY[r] - h * s < y - 1.5) return true;
+  }
+  return false;
+}
+// skyBuild：這一格的地面網格每一排投影到畫面上（RHX、RHY），記每排最高到哪（RHM）、第 j 段從第幾排開始（RHR），和比第 j 段近的所有排最高到哪（RHP，大部分影子看這個就知道沒被擋）
+let SKY_OK = false, RHROWS = 0, RHNC = 0, RHX = new Float32Array(0), RHY = new Float32Array(0), RHM = new Float32Array(0), RHR = new Int32Array(DRAW + 3), RHP = new Float32Array(DRAW + 3);
+// 投影併進地面明暗那一圈（每個點本來就要讀一次，記憶體已經讀進來，幾乎不多花時間）：skyBegin → 每排 skyRow → 那排每個點寫 RHX、RHY → skyRowEnd → skyEnd
+// 另外把畫面切成 16 像素寬的直條：每排在每一條最高到哪（RHMB，用那排兩點之間的線段端點，一定不會比真的低），和比第 j 段近的所有排在每一條最高到哪（RHPB）
+const RH_BW = 16; let RHk = 0, RHm = Infinity, RHlast = -1, RHpm = Infinity, RHNB = 0, RHMB = new Float32Array(0), RHPB = new Float32Array(0), RHCB = new Float32Array(0), RHSB = new Float32Array(0), RHjr = 0;   // RHSB：每一段（同一段的幾排）在每一條最高到哪
+function skyBegin(rows, nc){ const n = rows * nc; if (RHX.length < n) { RHX = new Float32Array(n); RHY = new Float32Array(n); } if (RHM.length < rows) RHM = new Float32Array(rows); RHROWS = rows; RHNC = nc; RHlast = -1; RHpm = Infinity;
+  RHNB = Math.ceil(W / RH_BW) + 1; if (RHMB.length < rows * RHNB) RHMB = new Float32Array(rows * RHNB + 64 * RHNB); if (RHPB.length < (DRAW + 3) * RHNB) RHPB = new Float32Array((DRAW + 3) * RHNB); if (RHCB.length < RHNB) RHCB = new Float32Array(RHNB); RHCB.fill(Infinity, 0, RHNB);
+  if (RHSB.length < (DRAW + 3) * RHNB) RHSB = new Float32Array((DRAW + 3) * RHNB); RHSB.fill(Infinity, 0, (DRAW + 3) * RHNB); }
+function skyRow(V, r, nc){
+  const z = V[r * nc * G3_VS + 2], jr = Math.floor(z / SEG + offG + 1e-4);
+  if (jr > RHlast) { for (let jj = Math.max(0, RHlast + 1); jj <= Math.min(jr, DRAW + 2); jj++) { RHR[jj] = r; RHP[jj] = RHpm; RHPB.set(RHCB.subarray(0, RHNB), jj * RHNB); } RHlast = jr; }
+  RHk = z > NEAR_Z ? F / z : 0; RHm = Infinity; RHjr = Math.min(Math.max(jr, 0), DRAW + 2);
+}
+function skyRowEnd(r){
+  RHM[r] = RHm; if (RHm < RHpm) RHpm = RHm;
+  const nb = RHNB, ob = r * nb, MB = RHMB, CB = RHCB, SB = RHSB, os = RHjr * nb, X = RHX, Y = RHY, iw = 1 / RH_BW; MB.fill(Infinity, ob, ob + nb); if (!RHk) return;
+  const nc = RHNC, o = r * nc;
+  for (let c = 0; c < nc - 1; c++) {
+    const xa = X[o + c], xb = X[o + c + 1], ya = Y[o + c], yb = Y[o + c + 1], y = ya < yb ? ya : yb;
+    let b0 = ((xa < xb ? xa : xb) * iw) | 0, b1 = ((xa < xb ? xb : xa) * iw) | 0; if (xa < 0 && xb < 0) continue; if (b0 >= nb) continue;
+    if (b0 < 0) b0 = 0; if (b1 >= nb) b1 = nb - 1;
+    for (let bb = b0; bb <= b1; bb++) { if (y < MB[ob + bb]) MB[ob + bb] = y; if (y < CB[bb]) CB[bb] = y; if (y < SB[os + bb]) SB[os + bb] = y; }
+  }
+}
+function skyEnd(rows){ for (let jj = Math.max(0, RHlast + 1); jj <= DRAW + 2; jj++) { RHR[jj] = rows; RHP[jj] = RHpm; RHPB.set(RHCB.subarray(0, RHNB), jj * RHNB); } SKY_OK = true; }
+function skyBuild(V, rows, nc){ skyBegin(rows, nc); for (let r = 0; r < rows; r++) { skyRow(V, r, nc); if (RHk) for (let c = 0; c < nc; c++) { const o = (r * nc + c) * G3_VS, q = r * nc + c, yy = HOR - V[o + 1] * RHk; RHX[q] = W / 2 + V[o] * RHk; RHY[q] = yy; if (yy < RHm) RHm = yy; } skyRowEnd(r); } skyEnd(rows); }   // 測試、量時間用（正式畫面走下面併在明暗那一圈裡）
+// 根部 (x, y) 有沒有被比第 j 段近的網格擋住：那幾排在 x 這一直行的地面頂端（排上兩點之間直線內插，x 由左到右一定遞增：二分搜）比 y 高 1.5 像素以上
+function skyHid(x, y, j){
+  const jj = Math.min(Math.max(j, 0), DRAW + 2), ye = y - 1.5; if (!(RHP[jj] < ye)) return false;
+  const nb = RHNB, bb = Math.floor(x / RH_BW); if (bb < 0 || bb >= nb || !(RHPB[jj * nb + bb] < ye)) return false;
+  const nc = RHNC, SB = RHSB, MB = RHMB, X = RHX, Y = RHY;
+  for (let sg = 0; sg < jj; sg++) { if (!(SB[sg * nb + bb] < ye)) continue;   // 這一段在這一條沒有比根部高的地方：整段跳過
+  for (let r = RHR[sg], R = RHR[sg + 1]; r < R; r++) {
+    if (!(MB[r * nb + bb] < ye)) continue; if (RHST) RHST.rows++;
+    const o = r * nc; if (x < RHX[o] || x > RHX[o + nc - 1]) continue;
+    let lo = 0, hi = nc - 1; while (hi - lo > 1) { const md = (lo + hi) >> 1; if (RHX[o + md] <= x) lo = md; else hi = md; }
+    const xa = RHX[o + lo], xb = RHX[o + hi], t = xb > xa ? (x - xa) / (xb - xa) : 0;
+    if (RHY[o + lo] + (RHY[o + hi] - RHY[o + lo]) * t < ye) return true;
+  } }
+  return false;
+}
+S.skyBench = n => { const t0 = performance.now(); for (let i = 0; i < n; i++) skyBuild(G3M.v, G3ROWS, G3_NC); return (performance.now() - t0) / n; };   // 測試用：量一次 skyBuild 多久
+S.rootHidT = (x, y, j) => rootHid(x, y, j);
+let SHLOG = null; S.shadowLog = on => { const a = SHLOG; SHLOG = on ? [] : null; return a; };   // 測試用：記下這一格要排隊的影子 [根部 x, y, 第幾段, 1＝排隊、0＝根部被擋住改成現在畫]
+function footQ(c, x, y, w, h, a, hg, rx, ry){   // rx, ry：主人的根部在畫面上的位置
   if (!(a > 0.01)) return;
   const ye = y + h, hh = shRise(x, x + w, hg);
   let t = CQ.j; while (t > CQ.lo && pY[t] - hh * pS[t] < ye) t--;
-  if (t === CQ.j || FQ.n >= 512) { const k0 = GMK ? GMK.k : 0; gmk(1); ctx.globalAlpha = a; ctx.drawImage(c, x, y, w, h); gmk(k0); return; }
+  const hid = t < CQ.j && rootHid(rx, ry, CQ.j); if (t < CQ.j && SHLOG) SHLOG.push([rx, ry, CQ.j, hid ? 0 : 1, pZ[CQ.j]]);
+  if (t === CQ.j || hid || FQ.n >= 512) { const k0 = GMK ? GMK.k : 0; gmk(1); ctx.globalAlpha = a; ctx.drawImage(c, x, y, w, h); gmk(k0); return; }
   const o = FQ.n * 6, q = FQ.a; FQ.c[FQ.n++] = c;
   q[o] = x; q[o + 1] = y; q[o + 2] = w; q[o + 3] = h; q[o + 4] = a; q[o + 5] = t;
 }
@@ -3455,7 +3522,7 @@ function drawSpr(sp, x, y, sc, fq, sh, a){
     const lc = qs.light;   // 畫質最低那兩級只留接觸陰影（一張小圖），不畫腳印和投影；換級時兩種交叉淡換
     if (lc < 0.99) {
       const d = sp.sd || sprShadow(sp);
-      footQ(d.c, x + d.x * sc, y + d.y * sc, d.w * sc, d.h * sc, k * sh * (1 - lc), (gy - y) / gs);
+      footQ(d.c, x + d.x * sc, y + d.y * sc, d.w * sc, d.h * sc, k * sh * (1 - lc), (gy - y) / gs, x, y);
       castQ(x, y, sc, d.sw, d.shh, sp.hm, k * sh * SHD.cast, CQ.j, F / sc, (gy - y) / gs);
     }
     if (lc > 0.01) { const ct = sprContact(sp); ctx.globalAlpha = k * sh * lc * 0.85; ctx.drawImage(CONTACT, x + ct.x * sc, y + ct.y * sc, ct.w * sc, ct.h * sc); }
@@ -3573,13 +3640,16 @@ function meshGround(b){
   }
   row(DRAW, 0, pW[DRAW]);
   // 明暗：每個點的坡面朝向（左右、前後的高度差）對著右上來的光
-  const rows = nv / nc, Lx = 0.6, Ly = 0.8;
-  for (let r = 0; r < rows; r++) for (let c = 0; c < nc; c++) {
-    const o = (r * nc + c) * G3_VS, oL = (r * nc + Math.max(0, c - 1)) * G3_VS, oR = (r * nc + Math.min(nc - 1, c + 1)) * G3_VS, oB = (Math.max(0, r - 1) * nc + c) * G3_VS, oF = (Math.min(rows - 1, r + 1) * nc + c) * G3_VS;
+  const rows = nv / nc, Lx = 0.6, Ly = 0.8; G3ROWS = rows; if (SHFIX) skyBegin(rows, nc); const rhx = RHX, rhy = RHY, rw2 = W / 2, hor = HOR;
+  for (let r = 0; r < rows; r++) { if (SHFIX) skyRow(V, r, nc); for (let c = 0; c < nc; c++) {
+    const o = (r * nc + c) * G3_VS;
+    if (RHk && SHFIX) { const q = r * nc + c, yy = hor - V[o + 1] * RHk; rhx[q] = rw2 + V[o] * RHk; rhy[q] = yy; if (yy < RHm) RHm = yy; }
+    const oL = (r * nc + Math.max(0, c - 1)) * G3_VS, oR = (r * nc + Math.min(nc - 1, c + 1)) * G3_VS, oB = (Math.max(0, r - 1) * nc + c) * G3_VS, oF = (Math.min(rows - 1, r + 1) * nc + c) * G3_VS;
     const dx = V[oR] - V[oL], dy = V[oR + 1] - V[oL + 1], gx = Math.abs(dx) > 1e-4 ? dy / dx : 0, dz = V[oF + 2] - V[oB + 2], gz = dz > 0.02 ? (V[oF + 1] - V[oB + 1]) / dz : 0;   // 階梯立面那幾排（同一個遠近）：明暗交給著色器（立面整面暗）
     const nl = 1 / Math.sqrt(gx * gx + 1 + gz * gz), dt = (-gx * Lx + Ly) * nl;
     V[o + 6] = V[o + 5] > 2.01 ? (RZ ? (V[o + 8] * RZ.rows % 1 < 0.5 ? G3_RTOP : G3_RBOT) : G3_RISER) : clamp((1 + 0.6 * (dt - Ly)) * (1 + G3_AO * G3BV[r * nc + c]), 0.42, 1.25);   // 草地小起伏：凹下去的地方暗一點、凸起來的亮一點
-  }
+  } if (SHFIX) skyRowEnd(r); }
+  if (SHFIX) skyEnd(rows); if (RHST) RHST.sky++;
   if (g3RailOk()) { const r = g3Rails(b, V, I, nv, ni); nv = r[0]; ni = r[1]; }
   const hz = hazeRgb, RP = g3RailOk();
   for (let k = 0; k < SX.MESH_SLOTS; k++) { const T = SL[k]; G3CS[k * 2] = T ? 1 / T.m : 1; G3CS[k * 2 + 1] = T ? T.c.width / (T.m * T.c.height) : 1; }
@@ -3597,6 +3667,8 @@ function meshGround(b){
   if (yT < H) horizonBand(yT, HZB.a, SK, zT);
 }
 const G3BV = new Float32Array(120000), G3_AO = 1.5;
+// 測試用：上一格立體地面每一排在畫面上的位置 [離鏡頭幾公尺, x0, y0, x1, y1, …]（跟著色器同一套投影），檢查影子主人的根部有沒有被近處地面擋住
+let G3ROWS = 0; S.meshScreen = () => { if (!g3On()) return null; const V = G3M.v, nc = G3_NC, out = []; for (let r = 0; r < G3ROWS; r++) { const z = V[r * nc * G3_VS + 2]; if (!(z > 0.05)) continue; const a = [z], k = F / z; for (let c = 0; c < nc; c++) { const o = (r * nc + c) * G3_VS; a.push(+(W / 2 + V[o] * k).toFixed(1), +(HOR - V[o + 1] * k).toFixed(1)); } out.push(a); } return out; };
 const G3SK = new Float32Array(HZK + 1), G3PX = new Float32Array(G3_NC), G3PY = new Float32Array(G3_NC);
 // 立體欄杆（立體地面的山）：柱子、扶手、中間橫木做成真的圓木（八角柱），貼 Gemini 畫的 rail_post／rail_bar（從正面看就是原圖），跟地面一起比遠近；
 // 柱子位置、間距照 railArt（每兩段一根、欄杆起點終點一定有），RAIL_ART_J 段以內（最後 10 段淡出）；明暗照圓柱每一面朝向右上的光
@@ -5250,7 +5322,7 @@ S.render = function(s){
   if (GMK && !GMK.paint) c2d.clearRect(0, 0, W, H); else drawBG(t, dist);   // 地面遮罩（S.gmask）：天空不畫（透明）
   if (AUD.sky) { ctx.globalAlpha = 1; ctx.fillStyle = AUD.sky; ctx.fillRect(0, 0, W, H); }   // 測試用（tools/turnaudit.js）：背景換成一個純色，兩張比對就知道哪裡露出背景
   hitN = 0; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (g3On()) { meshGround(b); ctx.depth3(true); drawWorld(b, t, DRAW - 1, 0, false); ctx.depth3(false); ctx.depthAt(0); }   // 立體地面試作：先畫整片地形網格，路旁東西照遠近被前面的山坡擋住
+  SKY_OK = false; if (g3On()) { const mg0 = RHST ? performance.now() : 0; meshGround(b); if (RHST) RHST.mesh += performance.now() - mg0; ctx.depth3(true); drawWorld(b, t, DRAW - 1, 0, false); ctx.depth3(false); ctx.depthAt(0); }   // 立體地面試作：先畫整片地形網格，路旁東西照遠近被前面的山坡擋住
   else drawWorld(b, t, s.dt > 0 ? farBlit() : DRAW - 1, 0, false);   // 拍照那一格（dt = 0，鏡頭焦距不一樣）整段現場畫
   drawFlyers(t, dt, sp);
   if (isFog && !GMK) fogBands(t, dist);
