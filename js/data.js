@@ -711,7 +711,7 @@ SX.REC = {
 // ===== 資料來源（設定頁「資料來源」只從這裡畫 main 和 credit；mountain 是每座山的出處紀錄，只給維護查，不放在玩家畫面；每座山一定要有一筆，網址是官方頁面，或寫「未查到」）=====
 // 步道長度、時間、海拔以官方公布為準；官方沒寫的欄位沿用山友紀錄（見 SX.REC），note 寫清楚哪些是官方、哪些不是
 // 有真實地形檔（art/terrain/<id>.route.json）的山：上下坡和海拔照真實路線。這一行由 art/terrain/build-all.js 整批產生時改寫，手動加山也寫在這裡
-SX.TERRAIN_IDS = ['xiangshan', 'qixing', 'hehuan', 'yushan', 'qilai_n', 'xueshan', 'hh_shimen', 'hh_east', 'hh_west', 'qilai_m', 'xueshan_east', 'taoshan', 'kalaye', 'xiaoba', 'yize', 'yushan_front', 'yushan_west', 'yushan_north', 'yushan_east', 'yushan_south', 'dongxiaonan', 'nanyu', 'lushan', 'taguan', 'guanshanling', 'guan', 'xiaoguan', 'hainuo', 'beinan', 'sancha'];
+SX.TERRAIN_IDS = ['xiangshan', 'qixing', 'hehuan', 'yushan', 'qilai_n', 'xueshan', 'hh_shimen', 'hh_east', 'hh_west', 'qilai_m', 'xueshan_east', 'taoshan', 'kalaye', 'xiaoba', 'yize', 'yushan_front', 'yushan_west', 'yushan_north', 'yushan_east', 'yushan_south', 'dongxiaonan', 'nanyu', 'lushan', 'taguan', 'guanshanling', 'guan', 'xiaoguan', 'hainuo', 'beinan', 'sancha', 'nanhu', 'shenma', 'nanhu_n', 'nanhu_e', 'nanhu_s', 'mabi', 'wuming', 'taroko', 'pan', 'liwu', 'patuolu'];
 SX.NOSRC = '未查到';
 SX.SOURCES = {
   main: [
