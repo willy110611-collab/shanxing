@@ -2154,7 +2154,8 @@ S.roadAt = function(){ const out = []; for (let j = 0; j <= DRAW; j++) out.push(
 // 平常 GMK 是 null，gmk() 只多一個判斷
 let GMK = null;
 const GMK_DRAW = { fill:1, stroke:1, drawImage:1, fillRect:1, strokeRect:1, fillText:1, strokeText:1 };
-function gmk(k){ if (GMK) { GMK.k = k; if (!GMK.paint) c2d.globalCompositeOperation = GMK.g[k] ? 'source-over' : 'destination-out'; } }
+let LYR = 0;   // 現在畫的是哪一類（跟 gmk 同一套編號）
+function gmk(k){ LYR = k; if (GMK) { GMK.k = k; if (!GMK.paint) c2d.globalCompositeOperation = GMK.g[k] ? 'source-over' : 'destination-out'; } }
 S.gmask = function(as, paint){   // as：哪幾類算地面（預設 [1]；查是誰擋住地面時用 [1, 2]、[0, 1, 2]）
   if (!curS || !cv) return null;
   const gl0 = !!(ctx && ctx.gpu);
@@ -3638,6 +3639,7 @@ function seatAt(i, side, xo, hw){
 // fadeNear：伸進路面的植物走到登山客旁邊時要不要變透明（intrA）；用挪到平台上以後的位置算（挪出路面的就不用透明）
 function plantAt(sp, i, side, xo, m, fq, sh, a, fadeNear){ const P = seatAt(i, side, xo, sp.w * m * 0.5); drawSpr(sp, P.x, P.y, gs * m, fq, sh, fadeNear ? a * intrA(rwAt(i), P.xo, sp.w * m) : a); }
 function drawSpr(sp, x, y, sc, fq, sh, a){
+  if (AUD.bare && LYR === 3) return;
   // 只有在鏡頭後面（真正的距離被 proj 壓到下限）才不畫；鏡頭前再近都照原本大小畫，自己滑出畫面（以前離鏡頭 1.5 公尺內慢慢變透明，畫面邊緣的東西會提早不見）
   const dw = sp.w * sc, dh = sp.hm * sc; let k = a * clamp((dh - 2) / 2.5, 0, 1) * (gz > NEAR_GZ ? 1 : 0); if (k < 0.01) return;
   const x0 = x - dw * 0.5; if (offView(x0, y - dh, dw, dh)) return;
@@ -3774,7 +3776,7 @@ function meshGround(b){
     V[o + 6] = V[o + 5] > 2.01 ? (RZ ? (V[o + 8] * RZ.rows % 1 < 0.5 ? G3_RTOP : G3_RBOT) : G3_RISER) : clamp((1 + 0.6 * (dt - Ly)) * (1 + G3_AO * G3BV[r * nc + c]), 0.42, 1.25);   // 草地小起伏：凹下去的地方暗一點、凸起來的亮一點
   } if (SHFIX) skyRowEnd(r); }
   if (SHFIX) skyEnd(rows); if (RHST) RHST.sky++;
-  if (g3RailOk()) { const r = g3Rails(b, V, I, nv, ni); nv = r[0]; ni = r[1]; }
+  if (!AUD.bare && g3RailOk()) { const r = g3Rails(b, V, I, nv, ni); nv = r[0]; ni = r[1]; }
   const hz = hazeRgb, RP = g3RailOk();
   for (let k = 0; k < SX.MESH_SLOTS; k++) { const T = SL[k]; G3CS[k * 2] = T ? 1 / T.m : 1; G3CS[k * 2 + 1] = T ? T.c.width / (T.m * T.c.height) : 1; }
   ctx.mesh({ v:V, nv, idx:I, ni, road:RT.c, grass:GT.c, ct:SL, cs:G3CS, riser:RZ ? RZ.c : null, ss:RZ ? 1 / (RZ.m * RZ.hx) : 1, post:RP ? SPR.railPost[0].c : null, bar:RP ? SPR.railBar[0].c : null, rs:[1 / RT.m, RT.c.width / (RT.m * RT.c.height), 1 / GT.m, GT.c.width / (GT.m * GT.c.height)],
@@ -4988,7 +4990,7 @@ function drawWorld(b, t, jHi, jLo, far){
       if (ta > 0.01) drawSpr(sp, P.x, P.y, gs * m, fq, farA(j, 50, 8), hA * ta);
     }
     if (chainOn(i)) drawChain(i, j, fade, fq);
-    if (farA(j, RAIL_J, 10) > 0 && railOn(i)) drawRail(i, j, fi, fade, fq, G3 && g3RailOk());   // 欄杆有一公尺多高：這段地面在畫面下面時欄杆可能還看得到，照畫（畫面外判斷在 drawRail 裡）
+    if (farA(j, RAIL_J, 10) > 0 && railOn(i) && !AUD.bare) drawRail(i, j, fi, fade, fq, G3 && g3RailOk());   // 欄杆有一公尺多高：這段地面在畫面下面時欄杆可能還看得到，照畫（畫面外判斷在 drawRail 裡）
     // 路緣的草叢／蕨類：故意往路面內側蓋過路緣 15～25% 的寬度，路邊才不會是一條筆直的線
     const eA = cleared(i, 0) && z0 > total ? 0 : fade * farA(j, EDGE_J, 8);   // 路緣草叢：最遠 8 段慢慢淡入；山頂再過去沒有
     if (eA > 0.005) for (let side = -1; side <= 1; side += 2) {
@@ -5138,6 +5140,7 @@ function farStep(t, dt){
   }
 }
 const AUD = { sky:null, geo:null };
+S.auditBare = function(on){ AUD.bare = !!on; };   // 測試掛鉤（tools/turnaudit.js）：路邊的樹、道具和欄杆先不畫，只留地面，用來分辨硬邊、細縫是地面的還是樹和欄杆的
 S.auditSky = function(col){ AUD.sky = col || null; };   // 測試掛鉤（tools/turnaudit.js 找地形破圖）：背景（天空、遠山、雲海）整片換成一個純色；null 恢復
 S.auditCov = function(){ return heroCov; };   // 測試掛鉤：上一格擋在登山客前面的東西還蓋住他幾成（0～1）
 S.auditGeo = function(on){ const g = AUD.geo; AUD.geo = on ? [] : null; return g; };   // 測試掛鉤：開始記錄下一次畫的路面、每一階階梯的形狀（true），或收回記錄（false）

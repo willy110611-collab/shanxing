@@ -20,6 +20,7 @@
   let cv = document.getElementById('cv'), W = 0, H = 0;   // 畫布要每次重抓：換山／剛開機時遊戲可能換掉 #cv，抓舊的會量到 0 寬
   const tmp = document.createElement('canvas'), tg = tmp.getContext('2d', { willReadFrequently:true });
   const size = () => { cv = (S.gl().on && [...document.querySelectorAll('canvas.cvgl')].find(c => c.style.display !== 'none' && c.width > 1)) || document.getElementById('cv'); W = cv.clientWidth; H = cv.clientHeight; if (tmp.width !== W || tmp.height !== H) { tmp.width = msk.width = W; tmp.height = msk.height = H; } };   // 登山畫面打開以後才量得到大小
+  const SAME = { deg:12, off:6, along:0.75 };   // 兩張「同一個位置」：方向差幾度內、垂直離幾像素內、沿著線離多遠（線長的幾倍）內
   const grab = () => { tg.clearRect(0, 0, W, H); tg.drawImage(cv, 0, 0, W, H); return tg.getImageData(0, 0, W, H).data; };
   const deg = 180 / Math.PI;
   function corners(m) {
@@ -141,6 +142,12 @@
     S.auditSky('#ffffff'); S.render(s); const b = grab();
     S.auditSky(null); const sprite = spriteMask(); S.render(s);
     const r = TurnDetect.detect(n, a, b, W, H, { sprite }), g = geoCheck(geo || []), gm = gmk;
+    // 硬邊、細縫：路邊的樹、道具和欄杆拿掉再拍一次，同一個位置還判得到才算（樹幹之間的縫、欄杆的直邊不是地面破圖）
+    if (r.edges.length || r.seams.length) {
+      S.auditBare(true); S.auditSky(null); S.render(s); const n2 = grab(); S.auditSky('#000000'); S.render(s); const a2 = grab(); S.auditSky('#ffffff'); S.render(s); const b2 = grab(); S.auditSky(null); S.auditBare(false); S.render(s);
+      const r2 = TurnDetect.detect(n2, a2, b2, W, H, {}), same = (L, l) => L.some(q => { const da = Math.min(Math.abs(q.deg - l.deg), 180 - Math.abs(q.deg - l.deg)), an = l.deg * Math.PI / 180, dx = q.x - l.x, dy = q.y - l.y; return da <= SAME.deg && Math.abs(-dx * Math.sin(an) + dy * Math.cos(an)) <= SAME.off && Math.hypot(dx, dy) <= SAME.along * Math.max(l.len, q.len); });
+      r.edges = r.edges.filter(l => same(r2.edges, l)); r.seams = r.seams.filter(l => same(r2.seams, l));
+    }
     const se = stepEdges(pos); r.jags = r.jags.filter(q => !onStepEdge(q, se));
     if (r.jags.length) { const hs = heroSpan(); S.render(s); if (hs) r.jags = r.jags.filter(q => !onHero(q, hs)); }
     const fail = [], marks = [];
