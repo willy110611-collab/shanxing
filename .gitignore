@@ -15,6 +15,7 @@ tools/*
 !tools/thumbs.js
 !tools/turnaudit.js
 !tools/turnaudit.page.js
+!tools/shadowaudit.js
 !tools/turnaudit.detect.js
 .claude/
 HANDOFF.md
