@@ -207,13 +207,13 @@
   }
   function featCard(mine){
     const p = feat.photo, sh = p.shot && SX.social.shotTxt ? `<br>${SX.social.shotTxt(p.shot)}` : '';
-    modal(`<h3>${mine ? '你的照片被選為本週山景' : '本週山景'}</h3><p class="ftTag">主人精選</p>
+    modal(`<h3>${mine ? '你的照片被選為本週山景' : '本週山景'}</h3><p class="ftTag">製作者精選</p>
       <div class="ftPol"><img src="${SX.social.photoUrl(p.id)}" alt=""><p>${p.caption ? `「${escH(p.caption)}」<br>` : ''}山友${escH(p.by || '')}・${escH(mtName(p.mountain))}${p.alt ? `・${p.alt} m` : ''}${sh}</p></div>
-      <p class="tiny spTip">${mine ? '這一週，打開地圖的山友都會看到你拍的這張。' : '主人每週挑一張山友的照片，放在這裡一週。'}</p>
+      <p class="tiny spTip">${mine ? '這一週，打開地圖的山友都會看到你拍的這張。' : '製作者每週挑一張山友的照片，放在這裡一週。'}</p>
       <div class="mBtns"><button class="cbtn go" id="ftOk">知道了</button></div>`, true);
     $('#ftOk').onclick = () => { A.pop(); closeModal(); photoCheck(); };
   }
-  $('#featBtn').addEventListener('click', () => { if (!feat) return; A.unlock(); A.pop(); menuSet(false); featCard(false); });
+  $('#featBtn').addEventListener('click', () => { if (!feat) return; A.unlock(); A.pop(); featCard(false); });
   const pioKey = p => `${p.mountain}:${p.slot}:${p.season}`;
   const mtName = id => SX.M[id] ? SX.M[id].name : id;
   function helpCard(d){
