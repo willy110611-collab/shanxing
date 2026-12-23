@@ -51,7 +51,34 @@ const SHEETS = [
   [/_stairs16$/, 8, 2, { order:STAIRS16 }], // hiker_stairs16、hiker_rain_stairs16（兩張姿勢相同）
   [/_turn16$/, 8, 2]   // hiker_turn16、hiker_rain_turn16：斜後方往右前方走，16 格就是完整的左右兩步，照原順序播（左彎整張鏡射）
 ];
-const POSE = /^hiker_/;   // 登山客的圖：單張動作也用上半身置中（見 prep）
+const POSE = /^hiker_/;
+// STRAY：Gemini 畫的格子太擠，隔壁那格的手、登山杖越過格線伸進這格（hiker_turn16 第 3～7、10～15 格的左邊緣），切格時會跟著這格一起畫出來，
+// 登山客轉彎時旁邊浮著一截手（主人 2026-12-23 同意「清掉」）。符合的圖在量格子時把這種碎片擦掉（原圖不動）
+const STRAY = /_turn16$/;
+// 每格找不透明的相連團（8 方向）：最大那團是人；碰到格子邊、又比人的 1/10 小的團是隔壁漏進來的，清掉。
+// 本來就跟身體分開、但沒碰到格線的小東西（杖尖、甩出去的水滴）不動。d 會被改（擦掉的 alpha 歸零），回傳擦掉的橫條 [x, y, 長度]
+function stray(d, W, H, cols, rows){
+  const cw = Math.floor(W / cols), ch = Math.floor(H / rows), runs = [], lab = new Int32Array(cw * ch), q = new Int32Array(cw * ch);
+  for (let i = 0; i < cols * rows; i++) {
+    const x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch, cs = []; let qt = 0; lab.fill(0);
+    for (let p = 0; p < cw * ch; p++) {
+      if (lab[p] || !d[((y0 + (p / cw | 0)) * W + x0 + p % cw) * 4 + 3]) continue;
+      const s0 = qt; let qh = qt, edge = false; q[qt++] = p; lab[p] = cs.length + 1;
+      while (qh < qt) { const s = q[qh++], x = s % cw, y = (s - x) / cw; if (x === 0 || y === 0 || x === cw - 1 || y === ch - 1) edge = true;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= cw || Y >= ch) continue; const t = Y * cw + X; if (!lab[t] && d[((y0 + Y) * W + x0 + X) * 4 + 3]) { lab[t] = cs.length + 1; q[qt++] = t; } } }
+      cs.push({ a:s0, b:qt, edge });
+    }
+    if (cs.length < 2) continue;
+    const big = cs.reduce((m, c) => c.b - c.a > m.b - m.a ? c : m);
+    for (const c of cs) { if (c === big || !c.edge || (c.b - c.a) * 10 >= big.b - big.a) continue;
+      for (let k = c.a; k < c.b; k++) { const x = q[k] % cw, y = (q[k] - x) / cw; d[((y0 + y) * W + x0 + x) * 4 + 3] = 0; runs.push([x0 + x, y0 + y, 1]); } }
+  }
+  runs.sort((a, b) => a[1] - b[1] || a[0] - b[0]); const out = [];
+  for (const r of runs) { const l = out[out.length - 1]; if (l && l[1] === r[1] && l[0] + l[2] === r[0]) l[2]++; else out.push(r); }
+  return out;
+}
+// 把擦掉的橫條在畫布上擦掉（destination-out，只擦不改顏色）
+function erase(g, runs){ g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; for (const r of runs) g.fillRect(r[0], r[1], r[2], 1); g.globalCompositeOperation = 'source-over'; }   // 登山客的圖：單張動作也用上半身置中（見 prep）
 function sheetOf(id){ for (let i = 0; i < SHEETS.length; i++) if (SHEETS[i][0].test(id)) return SHEETS[i]; return null; }
 
 // 掃描不透明範圍（alpha > 24）：d 是整張圖（寬 W）的像素，掃 (x0, y0) 起 w×h 這一塊（直接用去背時讀出來的像素，不再讀一次畫布）
@@ -84,6 +111,7 @@ function prep(name, img){
   // 洋紅底在轉檔時（art/despill.js）就清乾淨了，這裡只讀像素來找每格的範圍
   const px = g.getImageData(0, 0, c.width, c.height).data;
   const sh = sheetOf(name.id), cols = sh ? sh[1] : 1, rows = sh ? sh[2] : 1, n = cols * rows, air = !!(sh && sh[3] && sh[3].air);
+  if (STRAY.test(name.id)) { const er = stray(px, c.width, c.height, cols, rows); if (er.length) { erase(g, er); e.er = er; } }   // 隔壁漏進來的碎片：先擦掉再量格子
   const cw = Math.floor(c.width / cols), ch = Math.floor(c.height / rows), fr = [];
   for (let i = 0; i < n; i++) { const x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch; fr.push(bounds(px, c.width, x0, y0, cw, ch) || { x:x0, y:y0, w:cw, h:ch }); }
   // 多格動作：每格用同樣的寬高，腳底對齊；左右用「身體（上半身那一段）的重心」對齊，不用整格外框的中心：
@@ -107,7 +135,7 @@ function prep(name, img){
   e.frames = sh && sh[3] && sh[3].order ? sh[3].order.map(i => i < 0 ? Object.assign({}, fr[~i], { mx:true }) : fr[i]) : fr;
   const m = RELIT.test(name.id) ? relit(c, px, c.width, c.height, fr) : null;
   const mb = m ? pngOf(m).then(p => { e.relitPng = p; return toBitmap(m); }) : null;
-  const b0 = bmp ? (c.width = c.height = 0, img) : toBitmap(c);   // 已經是 ImageBitmap：直接用（量完的畫布馬上釋放）
+  const b0 = bmp && !e.er ? (c.width = c.height = 0, img) : toBitmap(c);   // 有擦過的要用擦過的畫布   // 已經是 ImageBitmap：直接用（量完的畫布馬上釋放）
   return Promise.all([b0, mb]).then(([b, bm]) => { e.img = b; if (bm) e.imgM = bm; return e; });
 }
 // 鏡射畫的時候光要照樣從右上來：Gemini 的人物、寵物光都從右上照，背影右半邊比左半邊亮（約一成，階梯圖約三成）。
@@ -175,6 +203,7 @@ function applyAdj(id, fr, a){
 }
 
 // 解開的圖（e.live）才拿得到；離開畫面一分鐘後放掉的圖拿不到（跟還沒載到一樣），回到那個畫面前會先解開（js/game.js 的 go）
+A.prepTest = prep;   // 測試用（tools/check.js 的「每格只有一個人」）：照遊戲量格子的流程跑一張圖
 A.get = function(id){ const e = lib[id]; return e && e.live ? e : null; };
 // 給 HTML 用的圖片網址（背包、寵物選擇等）；沒有這張圖回 null
 // 去背圖用「裁掉透明邊」的版本，不然格子裡的圖會很小。js/artgroups.js 的 HTML 那些圖第一次做好就存起來（見「存起來」），
@@ -277,8 +306,8 @@ A.crop = function(id, i){
 // 圖的指紋是 manifest 的 v，兩個都一樣才用存起來的結果；不一樣就重新量（照樣是 prep、relit 這一套，沒有第二份算法）
 const STORE = 'shanxing-prep';
 const KEY = (() => {
-  const src = [prep, relit, torsoX, bounds, sheetOf, A.crop].map(String).join('\n') + JSON.stringify(SHEETS.map(s => [s[0].source, s[1], s[2], s[3]]))
-    + POSE.source + RELIT.source + RELIT_S + OUT + (navigator.userAgent || '');
+  const src = [prep, relit, torsoX, bounds, sheetOf, stray, erase, decode1, A.crop].map(String).join('\n') + JSON.stringify(SHEETS.map(s => [s[0].source, s[1], s[2], s[3]]))
+    + POSE.source + STRAY.source + RELIT.source + RELIT_S + OUT + (navigator.userAgent || '');
   let h = 0x811c9dc5; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16);
 })();
@@ -326,7 +355,10 @@ function decode1(id){
     st.decodes++;
     if (m0 && bmpOK && (!wantM || m0.rel)) {
       const mp = wantM ? sGet(sk('relit', id, it.v)).then(b => b ? decodeBlob(b) : null) : Promise.resolve(null);
-      return mp.then(imgM => { if (wantM && !imgM) return measure(id, it, img); st.hits++; install(id, m0, img, imgM); });
+      return mp.then(imgM => { if (wantM && !imgM) return measure(id, it, img); st.hits++;
+        if (!m0.er) return install(id, m0, img, imgM);
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0); erase(g, m0.er);   // 存起來的是原圖：量格子時擦掉的碎片再擦一次
+        return toBitmap(c).then(b => install(id, m0, b, imgM)); });
     }
     return measure(id, it, img);
   }).then(() => trimFor(id), () => { failed[id] = 1; });
@@ -336,7 +368,7 @@ function measure(id, it, img){
   try { p = prep({ id, file:it.file }, img); } finally { st.prepMs += performance.now() - t0; }
   st.miss++;
   return p.then(e => {
-    const m = { v:it.v, w:e.w, h:e.h, frames:e.frames, opaque:e.opaque }; if (e.hk) m.hk = e.hk;
+    const m = { v:it.v, w:e.w, h:e.h, frames:e.frames, opaque:e.opaque }; if (e.hk) m.hk = e.hk; if (e.er) m.er = e.er;
     if (e.relitPng) { m.rel = 1; sPut(sk('relit', id, it.v), e.relitPng, 'image/png'); }
     meta[id] = m; saveMeta(); install(id, m, e.img, e.imgM);
   });
