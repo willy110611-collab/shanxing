@@ -2122,7 +2122,6 @@ SX.altLoad = m => SX.altReady(m) || !SX.full3d || !SX.full3d.loadReal ? Promise.
 SX.altAt = (m, f) => { const X = XSR_P && XSR[m.id]; if (!X) return SX.altLin(m, f); f = clamp(f, 0, 1);
   const h0 = X.route[0][0], h1 = X.route[X.len][0]; return xsrP(X, f * X.len)[0] + (m.startAlt - h0) * (1 - f) + (m.alt - h1) * f; };
 S.realFail = id => { XSF[id] = 1; };
-const H3D_P = !/[?&](hero2d|g3d=full)\b/.test(location.search);   // 象山的人畫成 3D 模型（js/full3d.js 的 F3.hero）；測試網址 ?hero2d 照舊畫手繪的人
 // 路線資料由 js/full3d.js 讀進來交給 S.realXS（這個檔每格都在跑，不自己連線）。檔案：h0 起點高度、d 每公尺高度差（公分）、st 石階區段
 S.realXS = function(id, j){ const n = j.len + 1, r = new Array(n), st = new Uint8Array(n); let h = j.h0;
   for (const s of j.st) for (let i = s[0]; i <= s[1]; i++) st[i] = 1;
@@ -2874,7 +2873,7 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   if (!sit) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u * (1 - 0.05 * hero.stair * hero.mv));   // 爬階梯：身體往前傾，從背後看起來矮一點點
   heroDapUpd(t);   // 森林裡地上的光斑走到身上（只有自己）
-  if (H3D_P && !onB && !sit && SX.full3d && SX.full3d.heroOn && SX.full3d.heroOn()) { /* 象山：人改由 js/full3d.js 的 F3.hero 畫（3D 模型），影子、寵物照舊；坐下、躺下、模型還沒載好照舊畫手繪的人 */ }
+  if (!onB && !sit && SX.full3d && SX.full3d.heroOn && SX.full3d.heroOn()) { /* 測試網址開了 3D 登山客（開關在 js/full3d.js）的象山：人改由 F3.hero 畫（3D 模型），影子、寵物照舊；坐下、躺下、模型還沒載好照舊畫手繪的人 */ }
   else if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
   ctx.restore();
   LIT.on = false; LIT.dap = 0; benchArt = false;
@@ -5538,7 +5537,7 @@ S.render = function(s){
 
 // ═════════ 對外：查詢與互動 ═════════
 // 象山的 3D 登山客：整個畫面照原本的畫法畫完，再把 3D 登山客畫在上面一層（站的位置、大小照原本的人）
-if (H3D_P) { const R0 = S.render; S.render = function(s){ R0(s); if (SX.full3d && SX.full3d.hero) SX.full3d.hero(s, !!M && M.id === 'xiangshan'); }; }
+{ const R0 = S.render; S.render = function(s){ R0(s); if (SX.full3d && SX.full3d.hero) SX.full3d.hero(s, !!M && M.id === 'xiangshan'); }; }
 S.hitTest = function(x, y){
   // 同山遇見的山友：點他（身體到名牌）→ 打招呼、加好友的小卡
   for (const mt of mates) if (mt.ghost && onScr(mt) && Math.abs(x - mt.sx) < Math.max(22, 40 * mt.u) && y > mt.ty - 6 && y < mt.sy + 6) return { who:{ id:mt.id, name:mt.name } };
@@ -5589,7 +5588,7 @@ S.snapshot = function(dist, duo){
     const left = clamp(Math.round(fx - comp.fx * cw), 0, sw - cw), top = clamp(Math.round(fy - comp.fy * ch), 0, sh - ch);
     const ow = Math.min(600, cw), oh = Math.round(ow / PHOTO_AR), c = mk(ow, oh), g = c.getContext('2d');
     g.drawImage(ocv, left, top, cw, ch, 0, 0, ow, oh);   // WebGL 畫布：同一段程式裡剛畫完、還沒交給螢幕，讀得到這一格
-    { const h3 = H3D_P && SX.full3d && SX.full3d.heroCanvas && SX.full3d.heroCanvas(); if (h3 && h3.width) { const k = h3.width / sw; g.drawImage(h3, left * k, top * k, cw * k, ch * k, 0, 0, ow, oh); } }   // 象山的 3D 登山客在另一張畫布，疊進照片
+    { const h3 = SX.full3d && SX.full3d.heroCanvas && SX.full3d.heroCanvas(); if (h3 && h3.width) { const k = h3.width / sw; g.drawImage(h3, left * k, top * k, cw * k, ch * k, 0, 0, ow, oh); } }   // 象山的 3D 登山客在另一張畫布，疊進照片
     // 檢查有沒有畫出東西改讀這張小照片，不讀登山畫面本身：一直從主畫布讀像素，瀏覽器可能把它改成較慢的繪製方式
     const px = g.getImageData(ow >> 1, oh >> 2, 1, 1).data;
     const url = px[3] === 0 ? '' : c.toDataURL('image/jpeg', 0.74);   // 還是沒畫出東西：不要存一張黑照片

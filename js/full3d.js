@@ -7,9 +7,9 @@
 'use strict';
 const SX = window.SX = window.SX || {};
 const FULL = /[?&]g3d=full\b/.test(location.search);
-// 象山的 3D 登山客（主人 2026-12-21：做進實際遊戲）：畫面照原本的畫法，只有人換成 3D 模型（F3.hero）。測試網址 ?hero2d 照舊畫手繪的人
-// 爬象山的時候才下載 three.js 和模型（libLoad），別座山、別的畫面什麼都不載
-const HERO = !FULL && !/[?&]hero2d\b/.test(location.search);
+// 象山的 3D 登山客：畫面照原本的畫法，只有人換成 3D 模型（F3.hero）。主人 2026-12-23「先用手繪的」（這版模型還有破洞，要重做）：平常關著，只有測試網址 ?hero3d 才開。開關只有這一處，trail.js 只問 F3.heroOn／F3.hero／F3.heroCanvas
+// 開著的時候，爬象山才下載 three.js 和模型（libLoad）；關著什麼都不載
+const HERO = !FULL && /[?&]hero3d\b/.test(location.search);
 const ON = FULL || HERO;
 // tris：每格最多幾個三角形；calls：每格最多送顯示卡幾次；texMB：貼圖記憶體上限（石頭路、草地、花草欄杆合圖、筆觸合圖、登山客、表情；主人 2026-12-21 從 8 調到 10）；
 // ms：連續 FRAMES 格平均每格超過這麼多毫秒算太慢；far：看得到多遠（公尺），太慢時一級一級縮短
