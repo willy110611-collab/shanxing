@@ -55,6 +55,8 @@ const POSE = /^hiker_/;
 // STRAY：Gemini 畫的格子太擠，隔壁那格的手、登山杖越過格線伸進這格（hiker_turn16 第 3～7、10～15 格的左邊緣），切格時會跟著這格一起畫出來，
 // 登山客轉彎時旁邊浮著一截手（主人 2026-12-23 同意「清掉」）。符合的圖在量格子時把這種碎片擦掉（原圖不動）
 const STRAY = /_turn16$/;
+// STRAY_BOX：小跳、跳一下（hop4、jump4）也有隔壁格的登山杖伸進第 2、3 格。只擦掉畫出來的碎片，格子外框、大小、位置照擦之前量（主控 2026-12-23：左右一個像素都不能移）
+const STRAY_BOX = /_(hop4|jump4)$/;
 // 每格找不透明的相連團（8 方向）：最大那團是人；碰到格子邊、又比人的 1/10 小的團是隔壁漏進來的，清掉。
 // 本來就跟身體分開、但沒碰到格線的小東西（杖尖、甩出去的水滴）不動。d 會被改（擦掉的 alpha 歸零），回傳擦掉的橫條 [x, y, 長度]
 function stray(d, W, H, cols, rows){
@@ -111,7 +113,7 @@ function prep(name, img){
   // 洋紅底在轉檔時（art/despill.js）就清乾淨了，這裡只讀像素來找每格的範圍
   const px = g.getImageData(0, 0, c.width, c.height).data;
   const sh = sheetOf(name.id), cols = sh ? sh[1] : 1, rows = sh ? sh[2] : 1, n = cols * rows, air = !!(sh && sh[3] && sh[3].air);
-  if (STRAY.test(name.id)) { const er = stray(px, c.width, c.height, cols, rows); if (er.length) { erase(g, er); e.er = er; } }   // 隔壁漏進來的碎片：先擦掉再量格子
+  if (STRAY.test(name.id) || STRAY_BOX.test(name.id)) { const er = stray(STRAY_BOX.test(name.id) ? px.slice() : px, c.width, c.height, cols, rows); if (er.length) { erase(g, er); e.er = er; } }   // 隔壁漏進來的碎片：先擦掉再量格子
   const cw = Math.floor(c.width / cols), ch = Math.floor(c.height / rows), fr = [];
   for (let i = 0; i < n; i++) { const x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch; fr.push(bounds(px, c.width, x0, y0, cw, ch) || { x:x0, y:y0, w:cw, h:ch }); }
   // 多格動作：每格用同樣的寬高，腳底對齊；左右用「身體（上半身那一段）的重心」對齊，不用整格外框的中心：
@@ -307,7 +309,7 @@ A.crop = function(id, i){
 const STORE = 'shanxing-prep';
 const KEY = (() => {
   const src = [prep, relit, torsoX, bounds, sheetOf, stray, erase, decode1, A.crop].map(String).join('\n') + JSON.stringify(SHEETS.map(s => [s[0].source, s[1], s[2], s[3]]))
-    + POSE.source + STRAY.source + RELIT.source + RELIT_S + OUT + (navigator.userAgent || '');
+    + POSE.source + STRAY.source + STRAY_BOX.source + RELIT.source + RELIT_S + OUT + (navigator.userAgent || '');
   let h = 0x811c9dc5; for (let i = 0; i < src.length; i++) { h ^= src.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(16);
 })();
