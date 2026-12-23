@@ -1810,6 +1810,22 @@ SX.TW_COAST = [[121.54,25.30],[121.74,25.15],[122.0,25.01],[121.85,24.85],[121.8
 // 四季登頂（2026-12-16 主人照兩年模擬推薦：完百以後的第二輪）：每座山在春夏秋冬各登頂一次，百岳帳那座山蓋上季節章
 SX.QSEASONS = [{ id:'spring', name:'春', mon:[3, 4, 5] }, { id:'summer', name:'夏', mon:[6, 7, 8] }, { id:'autumn', name:'秋', mon:[9, 10, 11] }, { id:'winter', name:'冬', mon:[12, 1, 2] }];
 SX.qseasonOfMonth = mon => SX.QSEASONS.find(q => q.mon.includes(mon)).id;
+// 路旁的花草（主人 2026-12-22「可，照你建議」，第 38 批）：js/trail.js 照每段路的海拔、地面（樹林／開闊草坡／岩石碎石）和遊戲的月份種，
+//   一段路最多一到兩種、一小叢一小叢；花只在開花的月份出現（虎杖用秋天）。js/artgroups.js 照同一張表決定哪座山、哪個月才下載。
+//   k：圖 plant_<k>、h：公尺高、lo～hi：海拔（公尺）、m：出現的月份（null＝整年；函式＝照海拔不同）、hab：長在哪種地面。資料出處在 docs/路旁花草.md
+SX.FLORA = [
+  { k:'shellginger', name:'月桃', h:1.6, lo:0, hi:1200, m:[4, 5, 6], hab:['forest', 'open'] },
+  { k:'birdnest', name:'山蘇花', h:0.8, lo:0, hi:1500, m:null, hab:['forest', 'rock'] },
+  { k:'hydrangea', name:'華八仙', h:1.4, lo:200, hi:2400, m:[3, 4, 5], hab:['forest'] },
+  { k:'lily', name:'台灣百合', h:1.0, lo:0, hi:3500, m:a => a < 1500 ? [4, 5] : a < 2500 ? [5, 6, 7] : [7, 8], hab:['open', 'rock'] },
+  { k:'melastoma', name:'野牡丹', h:1.0, lo:0, hi:1000, m:[4, 5, 6], hab:['open'] },
+  { k:'rose', name:'高山薔薇', h:1.2, lo:2400, hi:3100, m:[5, 6, 7], hab:['forest', 'open'] },
+  { k:'knotweed', name:'虎杖', h:0.9, lo:2400, hi:3800, m:[9, 10, 11], hab:['rock', 'open'] },
+  { k:'edelweiss', name:'玉山薄雪草', h:0.3, lo:3100, hi:3900, m:[6, 7, 8], hab:['rock'] },
+  { k:'bluebell', name:'高山沙參', h:0.5, lo:3000, hi:3900, m:[7, 8, 9], hab:['rock', 'open'] },
+];
+// 這種花草在海拔 alt、第 mon 月會不會出現
+SX.floraOn = (F, alt, mon) => alt >= F.lo && alt <= F.hi && (!F.m || (typeof F.m === 'function' ? F.m(alt) : F.m).includes(mon));
 // 我的山屋（相簿「山屋」分頁，2026-12-16 主人照兩年模擬推薦：收集要有地方擺、山幣要有地方花）：牆上的展示格一開始 BASE 格，每次花 PRICE 山幣多 ADD 格，最多 MAX 格
 SX.HUT = { BASE:6, ADD:3, MAX:15, PRICE:1500 };
 // 賣東西換山幣的價錢全部只寫在這裡（背包「收集品」頁）：SELL 重複寶物照稀有度（主人 2026-12-16 核准，傳說不能賣）；ITEM 樹枝、紅檜香枝（主人 2026-12-16 核准）；ZUKAN 圖鑑重複看到的動物植物昆蟲（建議價，等主人定）

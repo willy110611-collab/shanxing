@@ -16,12 +16,14 @@ const { execFileSync } = require('child_process');
 
 // 真的有粉紅花的圖：圖裡面的粉紅是花，不洗；邊緣照樣解混色（花瓣邊的參考色就是旁邊的花瓣）
 // 其他圖裡面的粉紅、紫紅一律當成洋紅染到的洗掉（2026-11-24：草叢的粉紫葉尖是洋紅滲進去的，用「粉紅多不多」自動判斷會把它當成花）
-const PINK_ART = /^(bush_rhodo|tree_sakura)$/;
+const PINK_ART = /^(bush_rhodo|tree_sakura|plant_melastoma)$/;   // 第 38 批：野牡丹是綠底圖（art/greenkey.js 去背），粉紫花瓣不算洋紅
+// 第 38 批最後再洗一次：blue＝藍紫的花留著（藍比紅多 45 以上），紅藍差不多的粉紫（莖、葉縫）拉回灰綠；warm＝紅、橙留著，藍比綠多的一律扣回（虎杖的莖、月桃的莖本來是紅褐、綠）
+const POST_WASH = { plant_bluebell:'blue', plant_knotweed:'warm', plant_shellginger:'warm' };
 // 葉子細細一片的樹（2026-12-22 第 35 批步道兩旁的樹）：葉尖常常整片混到洋紅，旁邊找不到乾淨的葉子當參考色。
 // 這幾張對不上時改成假設「本來是葉子色（紅、藍都不比綠多）」：照洋紅的量扣到紅、藍不再比綠多；只動紅、藍都比綠多的點，紅褐樹幹（藍比綠少）不動
-const LEAF_ART = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple)$/;
+const LEAF_ART = /^(tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple|trochodendron|hemlock_snow|fir_snow|juniper_snow)|plant_(birdnest|hydrangea|lily|rose|edelweiss|knotweed|shellginger))$/;
 const NO_RED_ART = /^tree_bamboo$/;
-const GREEN_ART = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir)$/;   // 5a 只取綠葉當參考色的圖（相思樹葉尖旁邊是粉褐色細枝，取到它葉尖還是粉褐）；楓香取旁邊乾淨的紅葉   // 整張沒有紅褐色的圖（竹叢：竹竿、葉子都是黃綠）：最後紅比綠多的點一律拉回黃綠（參考色本身被洋紅染成鮭魚粉時，上面的解混色洗不掉）
+const GREEN_ART = /^(tree_(acacia|bamboo|cedar|redpine|hemlock|fir|trochodendron|hemlock_snow|fir_snow)|plant_birdnest)$/;   // 5a 只取綠葉當參考色的圖（相思樹葉尖旁邊是粉褐色細枝，取到它葉尖還是粉褐）；楓香取旁邊乾淨的紅葉   // 整張沒有紅褐色的圖（竹叢：竹竿、葉子都是黃綠）：最後紅比綠多的點一律拉回黃綠（參考色本身被洋紅染成鮭魚粉時，上面的解混色洗不掉）
 const LEAF_S = 10;    // 葉子的圖：min(紅, 藍) − 綠 超過這個才當成混到洋紅
 // 參數（判斷用的門檻只寫在這裡；像素數以 Gemini 原圖尺寸算）
 const BG = 60;        // 跟洋紅底的距離小於這個：就是底，直接透明
@@ -264,6 +266,9 @@ function run(inp, out, max){
   const [w, h] = probe(inp), d = decode(inp, w, h);
   const name = require('path').basename(out).replace(/\.[a-z]+$/i, '');
   const info = clean(d, w, h, PINK_ART.test(name), NO_RED_ART.test(name) ? 2 : LEAF_ART.test(name), GREEN_ART.test(name));
+  const pw = POST_WASH[name]; if (pw) for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; const r = d[i], g = d[i + 1], b = d[i + 2];
+    if (pw === 'blue') { if (r > g + 6 && b > g + 6 && b < r + 45) { d[i] = g + Math.round((r - g) * 0.15); d[i + 2] = g + Math.round((b - g) * 0.15); } }
+    else if (b > g) { d[i + 2] = g; if (r > g + 6 && r - g < (b - g) * 2.2) d[i] = g + Math.round((r - g) * 0.6); } }
   const args = ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', w + 'x' + h, '-i', '-'];
   // webp：縮圖後透明度只留 16 階（幾乎不透明的算全不透明、幾乎透明的算全透明）。邊緣是柔的，透明度一格一格的值很多，
   // webp 的透明度是無損存的，不分階的話每張大三成；16 階在手機上看不出差別

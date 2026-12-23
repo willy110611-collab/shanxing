@@ -49,7 +49,7 @@ const SCALE = {
   rhodo:1.5, bamboo:1.3, fern:0.75, grass:0.55,   // 2026-11-24 回報石頭、蕨類比例跟登山客對不上：路旁的長苔石頭 1.1 → 0.9 公尺（check 規定 0.9～1.3）、蕨類 0.9 → 0.75 公尺
   flower:0.5, silver:1.9,
   taro:1.2, cyathea:5.5, mound:0.8, sulfur:1.0, mosslog:0.7, stump:1.3, juniper:3.2, snag:6.5,   // 照海拔帶的招牌植物（公尺高）：姑婆芋、筆筒樹／草丘、硫磺岩／長苔倒木、樹樁／玉山圓柏、白木林
-  acacia:5.2, bambooC:6.5, cedar:10.5, redpine:9, hemlock:10, fir:9.5, maple:7.5,   // 林相的樹（第 35 批，公尺高）：相思樹、竹叢、柳杉、台灣二葉松、鐵杉、冷杉、楓香（比闊葉樹 6.4、松樹 8.2 高一點的照真實比例，神木 12.5 還是最高；相思樹樹冠跟高一樣寬，5.2 公尺高時寬約 5.25 公尺，跟闊葉樹（6.4 公尺高、5.25 公尺寬）一樣寬：2026-12-22 主控看到 7 公尺時路旁的相思樹伸到登山客身上，被淡成一大片灰霧）
+  trocho:8, acacia:5.2, bambooC:6.5, cedar:10.5, redpine:9, hemlock:10, fir:9.5, maple:7.5,   // 林相的樹（第 35 批，公尺高）：相思樹、竹叢、柳杉、台灣二葉松、鐵杉、冷杉、楓香（比闊葉樹 6.4、松樹 8.2 高一點的照真實比例，神木 12.5 還是最高；相思樹樹冠跟高一樣寬，5.2 公尺高時寬約 5.25 公尺，跟闊葉樹（6.4 公尺高、5.25 公尺寬）一樣寬：2026-12-22 主控看到 7 公尺時路旁的相思樹伸到登山客身上，被淡成一大片灰霧）
   ridgerock:0.95,                           // 稜線步道路邊的岩石（公尺高）
   boulderA:1.15, boulderB:1.0, boulderC:0.6, streamrock:0.8, streamhead:2.3, susptower:4.2, log:0.85,   // 石瀑的三種大石、小溪裡的石頭、吊橋的橋塔、橫在路上的倒木（公尺高）
   axle:0.62, railend:0.5,                   // 舊鐵道枕木路路邊：台車輪軸、岔出去的舊軌道（公尺高）
@@ -1222,6 +1222,8 @@ function buildSprites(){
   if (zone === 'meadow') { zAdd(zs, 'grass_mound', SCALE.mound, 2.5); if (th.steam) zAdd(zs, 'rock_sulfur', SCALE.sulfur, 1.2); }
   if (zone === 'cloud') { zAdd(zw, 'log_moss', SCALE.mosslog, 1.1); zAdd(zs, 'stump_moss', SCALE.stump, 1.1); }
   if (zone === 'alpine') { zAdd(zt, 'tree_juniper', SCALE.juniper, 1.2); zAdd(zt, 'tree_snag', SCALE.snag, 0.7); }
+  (SX.FLORA || []).forEach(F => { SPR['fl_' + F.k] = artOr('plant_' + F.k, F.h, null); });   // 路旁的花草：只有美術圖（js/artgroups.js 照海拔、月份才下載）
+  if (FT_P) { SPR.trocho = artOr('tree_trochodendron', SCALE.trocho, null); if (th.snow) [['hemlock', 'hemlock'], ['fir', 'fir'], ['juniper', 'juniper']].forEach(e => { SPR[e[0] + 'S'] = artOr('tree_' + e[1] + '_snow', SCALE[e[0]], null); }); }   // 昆欄樹；鐵杉、冷杉、圓柏各自的積雪圖
   if (FT_P) { SPR.cyathea = artOr('tree_cyathea', SCALE.cyathea, null); SPR.juniper = artOr('tree_juniper', SCALE.juniper, null); SPR.snag = artOr('tree_snag', SCALE.snag, null); [['acacia', 'acacia'], ['bambooC', 'bamboo'], ['cedar', 'cedar'], ['redpine', 'redpine'], ['hemlock', 'hemlock'], ['fir', 'fir'], ['maple', 'maple']].forEach(e => { SPR[e[0]] = artOr('tree_' + e[1], SCALE[e[0]], null); }); }   // 林相整理：筆筒樹、圓柏、白木林、第 35 批的樹照海拔挑，不分山的主題（竹叢叫 bambooC：SPR.bamboo 是原本的矮箭竹）
   if (zs.length || zw.length) smallTab = mkTab(smallL.concat(zs, zw));   // zw：橫著很寬的（倒木），不排進貼著步道的植物牆，才不會壓到路
   hedgeTab = mkTab(hedgeL.concat(zs));   // 招牌的矮植物也排進貼著步道的那道植物牆，走過去才看得到
@@ -1243,15 +1245,15 @@ function buildSprites(){
 //   5. 以箭竹草坡出名的山（FT_GRASS）草坡段維持開闊：只有零星一小片樹，其餘只長矮灌木和草。
 // 建世界時每段算一次存起來（ftK 樹種、ftV 深淺），畫的時候只查表，不多花力氣
 const FT_P = !/[?&]forest=old\b/.test(location.search);
-const FT_KEYS = [null, 'broad', 'conifer', 'bigtree', 'sakura', 'cyathea', 'juniper', 'snag', 'acacia', 'bambooC', 'cedar', 'redpine', 'hemlock', 'fir', 'maple'];   // ftK 的編號；0：這段不長高樹
+const FT_KEYS = [null, 'broad', 'conifer', 'bigtree', 'sakura', 'cyathea', 'juniper', 'snag', 'acacia', 'bambooC', 'cedar', 'redpine', 'hemlock', 'fir', 'maple', 'trocho'];   // ftK 的編號；0：這段不長高樹
 // 海拔上限（公尺）、主角、配角：低海拔榕楠林帶 / 楠櫧林帶（闊葉樹＋筆筒樹，偶爾一片柳杉造林）/ 櫟林帶＝霧林（柳杉、檜木）/ 鐵杉雲杉林帶 / 冷杉林帶（白木林）/ 樹線以上
 // 海拔上限（公尺）、主角（一段路一種；有兩種時照很慢的雜訊一大段換一種）、配角（一叢一叢）。js/artgroups.js 的 FOREST 照這張表決定哪座山要下載哪幾張樹（改這裡要一起改）
 //   榕楠林帶：闊葉樹、相思樹，筆筒樹、竹叢 / 楠櫧林帶：闊葉樹，筆筒樹、竹叢、偶爾一片柳杉造林 / 櫟林帶＝霧林：柳杉、針葉樹，闊葉樹（向陽一小片二葉松，在 ftBuild）
 //   鐵杉雲杉林帶：鐵杉，二葉松、白木林 / 冷杉林帶：冷杉，白木林 / 樹線以上：稀疏圓柏
 const FT_BAND = [[500, ['broad', 'acacia'], ['cyathea', 'bambooC']], [1500, ['broad'], ['cyathea', 'bambooC', 'cedar']], [2500, ['cedar', 'conifer'], ['broad']], [3100, ['hemlock'], ['redpine', 'snag']], [3500, ['fir'], ['snag']], [1e9, ['juniper'], []]];
-const FT_FALL = { acacia:'broad', cedar:'conifer', hemlock:'conifer', fir:'conifer', redpine:'conifer' };   // 圖還沒到（或沒下載）時用哪一種代替
+const FT_FALL = { trocho:'broad', acacia:'broad', cedar:'conifer', hemlock:'conifer', fir:'conifer', redpine:'conifer' };   // 圖還沒到（或沒下載）時用哪一種代替
 const FT_SNOWY = ['conifer', 'cedar', 'redpine', 'hemlock', 'fir'];   // 地上積雪時換成積雪的松樹（tree_pine_snow；沒有各自的積雪圖）
-const FT = { clump:75, sup:0.66, mix:240, edge:180, line:0.45, main:350, pine:0.86, maple:0.84, mapleP:12, mapleTop:1800 };   // main：兩種主角時一種長多遠（公尺）；pine：霧林向陽一小片二葉松的雜訊門檻；maple：秋天楓香一叢的雜訊門檻   // clump：配角一叢多長（公尺）；sup：雜訊超過多少換配角；mix：換帶交界打散的高度（公尺）；edge：交界雜訊一塊多長（公尺）；line：樹線以上幾成的地方有圓柏
+const FT = { trocho:0.87, clump:75, sup:0.66, mix:240, edge:180, line:0.45, main:350, pine:0.86, maple:0.84, mapleP:12, mapleTop:1800 };   // main：兩種主角時一種長多遠（公尺）；pine：霧林向陽一小片二葉松的雜訊門檻；maple：秋天楓香一叢的雜訊門檻   // clump：配角一叢多長（公尺）；sup：雜訊超過多少換配角；mix：換帶交界打散的高度（公尺）；edge：交界雜訊一塊多長（公尺）；line：樹線以上幾成的地方有圓柏
 // 草坡例外（主人 2026-12-22 同意）：山的 id → 從幾公尺海拔起是草坡（0：整條路）。只放查得到可靠資料的山，查不到的照一般海拔規則。
 //   合歡主峰、合歡東峰、合歡北峰、合歡西峰、石門山（登山口都在 3000 公尺以上）：林業及自然保育署合歡山國家森林遊樂區介紹，植群以冷杉林和玉山箭竹草原為代表，
 //     箭竹長在冷杉林之上、風大土淺的稜線（https://hehuanline.forest.gov.tw/basic/?node=10198）；整條路是草坡，夾零星的冷杉林。
@@ -1260,6 +1262,10 @@ const FT = { clump:75, sup:0.66, mix:240, edge:180, line:0.45, main:350, pine:0.
 //     （https://www.taiwan.nps.gov.tw/upload/file/2026-02-26/55126cfa-cf8c-4dc7-beb3-103838142277/永續草山保育前瞻簡報.pdf）。
 //   奇萊南峰、南華山：只查到遊記，沒有寫出草坡從哪裡開始的可靠資料，照一般規則。
 const FT_GRASS = { hehuan:0, hh_east:0, hh_north:0, hh_west:0, hh_shimen:0, qixing:0 };
+// 昆欄樹（第 38 批）：陽明山國家公園管理處介紹昆欄樹在陽明山很常見、長得比別處低（https://www.ymsnp.gov.tw/cp.aspx?n=18110）；
+//   林業及自然保育署太平山國家森林遊樂區介紹 1000～1800 公尺有昆欄樹（https://tps.forest.gov.tw/TPSWeb/wSite/ct?xItem=3016&ctNode=236）；一般長在 1000～2500 公尺的霧林帶。
+//   七星山：草坡上零星的小片樹約一半是昆欄樹；霧林的山（theme.bigtree）在櫟林帶偶爾一小群（FT.trocho 雜訊門檻）
+const FT_TROCHO = { qixing:0.5 };
 const FT_GP = { patch:90, keep:0.72 };   // 草坡上的零星小片樹：雜訊一塊約 90 公尺，超過 keep 的地方才有樹（約一兩成的路段）
 let ftK = null, ftV = null, ftRdy = null;
 // 第 z 公尺的海拔：全遊戲統一用 SX.altAt（有地形檔的山照真實高度；開新山視窗 claude/terrain-5 加的），還沒有這個函式時照登山口到山頂的直線
@@ -1272,6 +1278,7 @@ function ftBuild(){
   ftK = new Uint8Array(N + 1); ftV = new Uint8Array(N + 1); ftRdy = ftRdyNow();
   FT_KEYS.forEach(k => { if (k && SPR[k]) SPR[k].ft = 1; });   // 這幾種樹的深淺跟著一叢一叢變（treeVar）
   FT_SNOWY.forEach(k => { if (SPR[k]) SPR[k].snowy = 1; });
+  ['hemlock', 'fir', 'juniper'].forEach(k => { if (SPR[k] && SPR[k + 'S']) SPR[k].snowS = SPR[k + 'S']; });   // 積雪時換成自己的積雪圖（沒有的照舊換 tree_pine_snow）
   const has = k => !!(SPR[k] && SPR[k].length), use = k => has(k) ? k : FT_FALL[k] && has(FT_FALL[k]) ? FT_FALL[k] : null;
   const a0 = (M && M.startAlt) || 0, a1 = (M && M.alt) || a0, gFrom = M && FT_GRASS[M.id];
   for (let i = 0; i <= N; i++) {
@@ -1285,11 +1292,39 @@ function ftBuild(){
     let key = !sup.length || c < FT.sup ? main : sup[Math.min(sup.length - 1, sup.length === 2 ? (n2 < 0.55 ? 0 : 1) : (n2 * sup.length) | 0)];
     if (b === 2 && has('redpine') && ftNoise(z, FT.clump * 1.7, 9107) > FT.pine) key = 'redpine';   // 霧林偶爾一小片二葉松（沒有坡向資料，照雜訊零星放）
     if (alt < FT.mapleTop && seasonId === 'autumn' && has('maple') && (key === 'broad' || key === 'acacia') && ftNoise(z, FT.mapleP, 9108) > FT.maple) key = 'maple';   // 秋天：1800 公尺以下零星幾叢楓香紅葉，只換闊葉樹、相思樹（筆筒樹、竹叢不換），一叢約 FT.mapleP 公尺（2026-12-22 主人：象山連成一大片太多，改成零星幾叢，約闊葉樹的一到兩成）
+    if (b === 2 && TH.bigtree && has('trocho') && ftNoise(z, FT.clump * 1.3, 9109) > FT.trocho) key = 'trocho';   // 霧林：偶爾一小群昆欄樹
+    if (M && FT_TROCHO[M.id] && has('trocho') && ftNoise(z, 60, 9110) < FT_TROCHO[M.id]) key = 'trocho';   // 七星山：草坡上的小片樹一半是昆欄樹
     ftK[i] = main === 'juniper' && c > FT.line ? 0 : Math.max(0, FT_KEYS.indexOf(has(key) ? key : main));
     if (gFrom != null && alt0 >= gFrom && ftNoise(z, FT_GP.patch, 9105) < FT_GP.keep) ftK[i] = 0;   // 草坡：大部分路段不長高樹
     ftV[i] = Math.min(2, (ftNoise(z, 40, 9104) * 3) | 0);
   }
+  flBuild(a0, a1);
 }
+// ═════════ 路旁的花草（主人 2026-12-22「可，照你建議」，第 38 批；表在 js/data.js SX.FLORA） ═════════
+// 每段路照海拔、地面、遊戲的月份，先列出可以長的花草；每 FLC.sec 公尺一大段最多挑兩種（照雜訊），一小叢一小叢長（約 FLC.clump 公尺一叢、雜訊超過 FLC.on 才有）。
+// 地面：碎石坡、鐵鍊岩石段、3600 公尺以上算岩石；不長高樹的地方（草坡、樹線以上）算開闊草坡；其他算樹林。建世界時算一次存成 flK（0：沒有），畫的時候只查表
+const FLC = { sec:260, skip:0.35, clump:6, on:0.84, n:3, near:0.15, spread:1.2, lead:5 };   // lead：花草前面（靠近登山客那邊）幾段的植物牆也讓開，不然近處的草叢會把花擋掉   // skip：每一大段有幾成整段不長花草（留空，才不會一路都是）
+let flK = null, flC = null;   // flC：這一段哪一邊要讓給花草（1 左、2 右）
+function flShow(){ return !isSnow && snowAmt < 0.9; }   // 正在下雪或整片蓋滿雪時不畫花草（高山平常的殘雪照樣開花）
+function flSide(i){ return ftNoise(i * SEG, FLC.clump, 9203) < 0.5 ? -1 : 1; }   // 這一叢長在路的哪一邊（植物牆在這一邊讓開，花草才看得到）
+function flHab(i, alt){ return TH.trail === 'scree' || chainOn(i) || alt > 3600 ? 'rock' : (ftK && ftK[i] === 0) || TH.grass ? 'open' : 'forest'; }
+function flBuild(a0, a1){
+  flK = new Uint8Array(N + 1); flC = new Uint8Array(N + 1); const FL = SX.FLORA || [];
+  for (let i = 0; i <= N; i++) {
+    const z = i * SEG; if (ftNoise(z, FLC.clump, 9201) < FLC.on) continue;
+    const sec = Math.floor(z / FLC.sec); if (Hh(sec, 9299) < FLC.skip) continue;
+    const alt = ftAlt(z, a0, a1), hab = flHab(i, alt);
+    const can = FL.map((F, n) => n).filter(n => SPR['fl_' + FL[n].k] && FL[n].hab.includes(hab) && SX.floraOn(FL[n], alt, monthNow));
+    if (!can.length) continue;
+    can.sort((p, q) => Hh(sec, 9300 + p) - Hh(sec, 9300 + q));   // 這一大段挑哪兩種：每段固定的亂數排序，取前兩個
+    const two = can.slice(0, 2); flK[i] = two[two.length > 1 && ftNoise(z, FLC.clump * 3, 9202) > 0.5 ? 1 : 0] + 1;
+    const b = flSide(i) < 0 ? 1 : 2; for (let q = Math.max(0, i - FLC.lead); q <= i; q++) flC[q] |= b;
+  }
+}
+// 測試掛鉤：整條路每種花草有幾段；flNext(m)：第 m 公尺以後下一叢花草在第幾公尺、是哪一種
+S.flCfg = FLC;   // 測試掛鉤
+S.flNext = function(m, name){ if (flK) for (let i = Math.max(0, Math.floor(m / SEG)); i <= N; i++) if (flK[i] && (!name || SX.FLORA[flK[i] - 1].name === name)) return { m:i * SEG, name:SX.FLORA[flK[i] - 1].name }; return null; };
+S.flStat = function(){ const o = {}; if (flK) for (let i = 0; i <= N; i++) if (flK[i]) { const k = SX.FLORA[flK[i] - 1].name; o[k] = (o[k] || 0) + 1; } return o; };
 function ftOk(i){ return !ftK || ftK[i] > 0; }
 // 測試掛鉤：從第 a 公尺起往前 len 公尺（約一個畫面看得到的路旁樹）照路旁植物的固定亂數數樹種，回傳 改前／改後 各種幾棵
 S.ftStat = function(a, len){
@@ -2033,7 +2068,7 @@ let rhodoOn = false;
 const EDGE_SEASON = { spring:{ n:1, s:0.95, fl:3, dry:0 }, summer:{ n:1.2, s:1.1, fl:1, dry:0 }, autumn:{ n:0.8, s:1, fl:0.3, dry:0.4 }, winter:{ n:0.6, s:0.85, fl:0, dry:0.7 } };
 const EDGE_DRY = '#c9b46a', EDGE_DRY_A = 0.6, EDGE_FROST = '#eef2f4', EDGE_FROST_A = 0.3;
 const EDGE_SCREE = 0.35, EDGE_CHAIN = 0.3, EDGE_ALP_FERN = 0.3;   // 碎石坡的山、鐵鍊岩石段草叢剩幾成；高山蕨類剩幾成
-let seasonId = 'summer', ES = EDGE_SEASON.summer;
+let seasonId = 'summer', ES = EDGE_SEASON.summer, monthNow = 7;   // monthNow：遊戲的月份（台灣時間；路旁花草照這個開花）
 // 地面草皮和樹也跟著四季變（2026-12-17 主人決定「一起變」）：[染成什麼顏色, 染幾成]；夏天不染。高山冬天草地帶霜色（SEASON_GROUND_ALP）
 const SEASON_GROUND = { spring:['#a8e070', 0.15], autumn:['#c9b46a', 0.3], winter:['#b9ad7c', 0.5] }, SEASON_GROUND_ALP = ['#cfd3c0', 0.55];
 const SEASON_VEG = { spring:['#b8e07a', 0.12], autumn:['#d9a441', 0.28], winter:['#b7a878', 0.4] };
@@ -2057,10 +2092,10 @@ function seasonCol(col){ const s = seasonGround(); return s ? mixs(col, s[0], s[
 function grassCrop(){ const c = ART.crop('ground_grass'), s = seasonGround(); return c && s ? seasonTint(c, s[0], s[1]) : c; }   // 草地美術圖：照季節染過的
 function edgeDens(i){ return ES.n * (1 - sfOf(i, 'dip')) * (TH.trail === 'scree' ? EDGE_SCREE : 1) * (chainOn(i) ? EDGE_CHAIN : 1); }   // 這一段路邊草叢多密：季節 × 橋上沒有 × 碎石坡、岩石段少
 S.setMountain = function(m, o){
-  const ro = !!(o && o.rhodo), sn = (o && EDGE_SEASON[o.season]) ? o.season : 'summer';
+  const ro = !!(o && o.rhodo), sn = (o && EDGE_SEASON[o.season]) ? o.season : 'summer', mo = (o && o.month >= 1 && o.month <= 12) ? o.month | 0 : 7;
   EXTRA = []; extraKey = '';   // 路上的小東西跟著山換（遊戲端下一次 S.extras 再放）
-  if (M === m && ro === rhodoOn && sn === seasonId && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
-  M = m; rhodoOn = ro; seasonId = sn; ES = EDGE_SEASON[sn]; TH = m.theme || {}; if (seasonGround()) TH = Object.assign({}, TH, { near:seasonCol(TH.near || '#86c06a'), mid:seasonCol(TH.mid || '#5a8a5f') }); seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
+  if (M === m && ro === rhodoOn && sn === seasonId && mo === monthNow && curve && PAL && SPR.conifer) { cairns = []; mergeProps(); hero.st = -1; hitN = 0; gaitReset(); return; }   // 同一座山：不重畫貼圖和背景
+  M = m; rhodoOn = ro; seasonId = sn; monthNow = mo; ES = EDGE_SEASON[sn]; TH = m.theme || {}; if (seasonGround()) TH = Object.assign({}, TH, { near:seasonCol(TH.near || '#86c06a'), mid:seasonCol(TH.mid || '#5a8a5f') }); seed = hashStr(String(m.id || m.name || 'x')); total = Math.max(50, m.dist || 1000);
   N = Math.ceil((total + 320) / SEG);
   curve = new Float32Array(N + 1); elev = new Float32Array(N + 2); head = new Float64Array(N + 2); stepF = new Uint8Array(N + 1);
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
@@ -4540,7 +4575,7 @@ function sparkle(x, y, sc, t, m){
 function drawBend(o, i, j, fq, fade, snowTrees){
   if (ftK && BEND_TREE[o.key] && !ftK[i]) return;   // 林相整理：這段不長高樹（樹線以上、草坡），彎道也不放樹
   let arr = o.key === 'hedge' ? pick(hedgeTab, o.r) : (ftK && BEND_TREE[o.key] ? treePick(i, o.r) : SPR[o.key]) || SPR.rock;   // 彎道的樹也照這段的林相
-  if (snowTrees && (arr === SPR.conifer || arr.snowy)) arr = SPR.coniferS;
+  if (snowTrees && (arr.snowS || arr === SPR.conifer || arr.snowy)) arr = arr.snowS || SPR.coniferS;
   if (!arr || !arr.length) return;
   const sp = arr[((o.r * 9.7) % 1 * arr.length) | 0], rw = rwF(i, o.f), tree = BEND_TREE[o.key];
   const xo = rw + o.gap + (tree ? BEND_TRUNK : sp.w * o.sc * 0.42);
@@ -4910,7 +4945,7 @@ function drawWorld(b, t, jHi, jLo, far){
       if (side === -cU && xo > rw + CT.rim + 0.3 && Hh(i, k * 8 + 9) < cA) continue;   // 山腰步道陡降那一邊：只留路緣的矮植物，山谷看得開
       const ea = clamp((ctGw(gwAt(pZ[j]), i, side) - 0.6 - xo) / 1.5, 0, 1);   // 稜線越遠越窄：快超出稜線邊的植物跟著稜線寬度慢慢淡入（山腰步道陡降那一邊更窄），不是寬度一到就冒出來
       if (ea <= 0) continue;
-      if (snowTrees && (arr === SPR.conifer || arr.snowy)) arr = SPR.coniferS;
+      if (snowTrees && (arr.snowS || arr === SPR.conifer || arr.snowy)) arr = arr.snowS || SPR.coniferS;
       const sp = arr[treeVar(arr, i, Hh(i, k * 8 + 7))];
       if (!heroDone && !benchO && j === jhG && f <= fhG) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
       proj(j, f, false);
@@ -4926,6 +4961,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const tree = !al && u > 0.5 && Hh(i, h0 + 4) < 0.45 * wl && ftOk(i);   // 是樹還是灌木只看這個位置本身，不看它離登山客幾段（以前走近時樹會突然換成蕨類）
       const xo = tree ? rw + 1.1 + u * 2.6 : rw + 0.35 + u * u * 3.6, arr = tree ? treePick(i, Hh(i, h0 + 5)) : pick(hedgeTab, Hh(i, h0 + 5));
       if (side === -cU && Hh(i, h0 + 8) < cA) continue;   // 山腰步道陡降那一邊沒有植物牆（路緣有一排高草）
+      if (flC && (flC[i] & (side < 0 ? 1 : 2)) && (!tree || xo < rw + 2.2) && flShow()) continue;   // 這裡（或前面幾段）有一叢花草：同一邊的植物牆和貼著路的樹讓開
       const sp = arr[tree ? treeVar(arr, i, Hh(i, h0 + 6)) : (Hh(i, h0 + 6) * arr.length) | 0], sc = tree ? 0.85 + 0.4 * Hh(i, h0 + 7) : (al ? 0.85 : 1.05) + 0.6 * Hh(i, h0 + 7);
       const front = j < jhG || (j === jhG && f <= fhG);
       if (!heroDone && !benchO && front) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
@@ -4934,6 +4970,13 @@ function drawWorld(b, t, jHi, jLo, far){
 
       plantAt(sp, i, side, xo, sc, fq, farA(j, 50, 8), hA, true);
     }
+    const fk = flK ? flK[i] : 0, flS = fk && SPR['fl_' + SX.FLORA[fk - 1].k];   // 路旁的花草：一叢在路的同一邊，貼著路緣
+    if (flS && hA > 0.005 && flShow()) { const fs = flSide(i);
+      for (k = FLC.n - 1; k >= 0; k--) { const h0 = 1400 + k * 7, side = Hh(i, h0) < 0.8 ? fs : -fs, f = (k + Hh(i, h0 + 1)) / FLC.n;
+        if (cleared(i, side) || (side === -cU && Hh(i, h0 + 2) < cA)) continue;
+        if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
+        proj(j, f, false);
+        plantAt(flS[(Hh(i, h0 + 3) * flS.length) | 0], i, side, rw + FLC.near + Hh(i, h0 + 4) * FLC.spread, (0.8 + 0.4 * Hh(i, h0 + 5)) * (FLC.big || 1), fq, farA(j, 50, 8), hA, true); } }
     const tn = tnAt(i);   // 箭竹隧道：兩邊貼著路緣一叢叢高箭竹（比人高），頭尾慢慢變密
     if (tn > 0.02 && SPR.bambooT && hA > 0.005) for (k = TUNNEL.n * 2 - 1; k >= 0; k--) {
       const h0 = 1200 + k * 7, side = k & 1 ? 1 : -1, f = ((k >> 1) + Hh(i, h0)) / TUNNEL.n;

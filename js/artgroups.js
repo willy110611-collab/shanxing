@@ -40,9 +40,15 @@ const lmArt = (m, id) => { const LM = TR('LANDMARK'); for (const k in LM) if (LM
 const FOREST_MIX = 240, FOREST = { acacia:[0, 500], bamboo:[0, 1500], cedar:[500, 2500], redpine:[1500, 3100], hemlock:[2500, 3100], fir:[3100, 3500], maple:[0, 1800], cyathea:[0, 1500], snag:[2500, 3500], juniper:[3500, 1e9] };   // 筆筒樹、白木林、圓柏原本每座山都解開，林相照海拔分帶後也只有碰得到那一帶的山才用（省下的記憶體抵掉新的樹）
 const forestOn = (m, id) => { const r = FOREST[id.slice(5)], lo = Math.min(m.startAlt || 0, m.alt || 0), hi = Math.max(m.startAlt || 0, m.alt || 0); return !!r && lo < r[1] + FOREST_MIX && hi > r[0] - FOREST_MIX; };
 // 只在用得到的山才下載（進遊戲後背景先下載別的畫面的圖時跳過這幾張，js/art.js idleWork）
-G.ONDEMAND = /^tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple)$/;
+G.ONDEMAND = /^(tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple|trochodendron|hemlock_snow|fir_snow|juniper_snow)|plant_[a-z]+)$/;
+// 第 38 批：路旁的花草（js/data.js SX.FLORA）只在登山口到山頂碰得到那個海拔、而且這個月會開（SX.nowMonth，遊戲的月份）才下載；
+//   鐵杉、冷杉、圓柏的積雪圖：會積雪的山（theme.snow）而且碰得到那種樹；昆欄樹：七星山和霧林的山（theme.bigtree）碰得到 1500～2500 公尺
+const floraOn = (m, id) => { const F = (SX.FLORA || []).find(f => 'plant_' + f.k === id); if (!F) return false; const lo = Math.min(m.startAlt || 0, m.alt || 0), hi = Math.max(m.startAlt || 0, m.alt || 0), mon = SX.nowMonth ? SX.nowMonth() : new Date().getMonth() + 1;
+  for (let a = Math.max(lo, F.lo); a <= Math.min(hi, F.hi); a += 50) if (SX.floraOn(F, a, mon)) return true; return SX.floraOn(F, Math.min(hi, F.hi), mon) && hi >= F.lo && lo <= F.hi; };
 const MT = [
-  [G.ONDEMAND, forestOn], [/^tree_(cyathea|snag|juniper)$/, forestOn],
+  [/^plant_[a-z]+$/, floraOn], [/^tree_(hemlock|fir|juniper)_snow$/, (m, id) => th(m, 'snow') && forestOn(m, id.replace('_snow', ''))],
+  [/^tree_trochodendron$/, m => m.id === 'qixing' || (th(m, 'bigtree') && Math.min(m.startAlt || 0, m.alt || 0) < 2500 + FOREST_MIX && Math.max(m.startAlt || 0, m.alt || 0) > 1500 - FOREST_MIX)],
+  [/^tree_(acacia|bamboo|cedar|redpine|hemlock|fir|maple)$/, forestOn], [/^tree_(cyathea|snag|juniper)$/, forestOn],
   [/^tree_pine_snow$/, m => th(m, 'snow')], [/^tree_big$/, m => th(m, 'bigtree')], [/^tree_sakura$/, m => th(m, 'sakura')], [/^rock_sulfur$/, m => th(m, 'steam')],
   [/^waterfall$/, m => !th(m, 'alpine')],
   [/^(ground_dirt_leaf|ground_gravel|canopy_branch|rock_wall_slope)$/, m => th(m, 'contour')],   // 山腰步道（陡降邊的高草 grass_tall_slope 每座山都用：稜線邊緣也種）

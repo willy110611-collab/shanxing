@@ -67,6 +67,10 @@ Get-ChildItem $raw -File -Recurse | Where-Object { $_.Extension -match '^\.(png|
       # 裝備欄人物的圖層（art\gearme.js 切好的）：已經去過背、每一層同一個大小，只縮圖（高 640）；不裁透明邊，裁了各層就對不齊
       ffmpeg -v error -y -i $_.FullName -vf "scale=-2:640,lutrgb=a='if(gte(val,240),255,if(lte(val,10),0,round(val/17)*17))'" -c:v libwebp -quality 82 $tmp
       if ($LASTEXITCODE) { throw "縮圖失敗：$($_.Name)" }
+    } elseif ($name -eq 'plant_melastoma') {
+      # 野牡丹是純綠底（粉紫花跟洋紅底分不開，2026-12-23 改畫綠底）：art\greenkey.js 去背，只有這張
+      & $node (Join-Path $here 'greenkey.js') $_.FullName $tmp $max | Out-Null
+      if ($LASTEXITCODE) { throw "去背失敗：$($_.Name)" }
     } else {
     & $node (Join-Path $here 'despill.js') $_.FullName $tmp $max | Out-Null
     if ($LASTEXITCODE) { throw "去背失敗：$($_.Name)" }

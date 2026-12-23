@@ -360,6 +360,8 @@
   }
   // ───────── 季節限定（真實日期，台灣時間；資料在 SX.SEASONS）─────────
   let testDate = null;   // 只給測試掛鉤 SXG.date() 用
+  const nowMonth = () => twDate((testDate || new Date()).getTime()).getUTCMonth() + 1;   // 遊戲的月份（台灣時間）：季節、路旁花草都照這個
+  SX.nowMonth = nowMonth;   // js/artgroups.js 決定這個月要不要下載花草的圖
   const snowSeasonAt = (id, ts) => SX.seasonsAt(testDate || new Date(ts)).some(s => s.id === 'snow' && s.mountains.includes(SX.groupOf(id)));
   let wx = calcWx();
   const seasonNow = (date = testDate || new Date()) => SX.seasonsAt(date);
@@ -695,7 +697,7 @@
     segDoneT = 0; segEl.classList.remove('done');   // 小目標：新的一趟沒有；離開一分鐘以上回來，catchUp 會清掉重新定
     $('#routeCard').classList.remove('on'); $('#modal').classList.remove('on');
     wx = wxOverride || wxHere();
-    SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(twDate((testDate || new Date()).getTime()).getUTCMonth() + 1) }); SC.setCairns(SV.cairns[id] || []);
+    SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(nowMonth()), month: nowMonth() }); SC.setCairns(SV.cairns[id] || []);
     try { HUD.setRoute(M.route, M.routeM); } catch(e){ console.error('hud', e); }
     if (screen === 'climb') catchUp(); else go('climb');
     SC.resize(); A.nextDay();

@@ -980,3 +980,31 @@ The same little girl in every image: a shy, gentle 6-year-old girl lost in the m
 | `nav_bar` | 下方功能列的長木板 |
 | `nav_map` `nav_daily` `nav_bag` `nav_album` `nav_friend` `nav_settings` | 功能列六個圖示，帶圓形凹槽 |
 | `nav_camera` | 相機，沒有底盤（放在登頂俯瞰的圓形按鈕裡） |
+
+## 第 38 批：路旁花草、積雪的樹、昆欄樹、認山遠景（2026-12-22 主人看過總覽同意「可，照你建議」）
+
+主控用 Gemini 出圖。花草的海拔、開花月份、出處見 `docs/路旁花草.md`；種法在 js/trail.js flBuild（表在 js/data.js SX.FLORA）。
+
+| 檔名 | 放哪 | 內容 |
+|---|---|---|
+| `plant_shellginger` | `02.素材` | 月桃（開花）：1200 公尺以下，4～6 月 |
+| `plant_birdnest` | `02.素材` | 山蘇花：1500 公尺以下樹林、岩石，整年 |
+| `plant_hydrangea` | `02.素材` | 華八仙：200～2400 公尺樹林，3～5 月 |
+| `plant_lily` | `02.素材` | 台灣百合：草坡、岩壁，低海拔 4～5 月、中海拔 5～7 月、高山 7～8 月 |
+| `plant_melastoma` | `02.素材` | 野牡丹：1000 公尺以下草坡，4～6 月（2026-12-23 改畫純綠底：粉紫花跟洋紅底分不開；art/greenkey.js 去背） |
+| `plant_rose` | `02.素材` | 高山薔薇：2400～3100 公尺，5～7 月 |
+| `plant_knotweed` | `02.素材` | 虎杖（秋天紅葉、粉紅果）：2400～3800 公尺碎石坡，9～11 月 |
+| `plant_edelweiss` | `02.素材` | 玉山薄雪草：3100 公尺以上岩石，6～8 月 |
+| `plant_bluebell` | `02.素材` | 高山沙參：3000 公尺以上岩石、草坡，7～9 月 |
+| `tree_hemlock_snow` | `02.素材` | 鐵杉積雪 |
+| `tree_fir_snow` | `02.素材` | 冷杉積雪 |
+| `tree_juniper_snow` | `02.素材` | 玉山圓柏積雪 |
+| `tree_trochodendron` | `02.素材` | 昆欄樹：七星山草坡的小片樹一半、霧林的山偶爾一小群 |
+| `vista_plain` | `02.素材` | 認山遠景：平原農田（art/peaks/vista_plain.webp） |
+| `vista_sea` | `02.素材` | 認山遠景：海（只取右上的海面，左下的沙灘、草地、崖不用；art/peaks/vista_sea.webp） |
+| `vista_snow` | `02.素材` | 認山遠景：下雪的高山（art/peaks/vista_snow.webp） |
+| `vista_forest_autumn` | `02.素材` | 認山遠景：秋天的中低海拔森林（art/peaks/vista_forest_autumn.webp） |
+
+- 去背：art/despill.js。月桃、虎杖的莖本來是紅褐、綠，最後把藍比綠多的點扣回（POST_WASH warm）；高山沙參的藍紫花留著，紅藍差不多的粉紫拉回灰綠（POST_WASH blue）。
+- 花草圖長邊 480（玉山薄雪草、高山沙參 360），只在登山口到山頂碰得到那個海拔、而且這個月會開才下載（js/artgroups.js floraOn）。
+- 認山遠景四張不進 art/manifest.json：跟第 37 批的岩壁、樹林、草坡遠景一樣，裁四邊 5%、縮 512、去掉大明暗只留筆觸，打開認山而且看得到（海、平原）或天氣季節對上（下雪、秋天）才下載。
