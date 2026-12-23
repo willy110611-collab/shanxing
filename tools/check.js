@@ -1146,8 +1146,8 @@ const RULES = [
   }],
   ['登山客每一格只有一個人：隔壁格的手、登山杖越過格線漏進來的碎片不會跟著畫出來（tools/framecheck.js 照遊戲量完、擦完的結果看）', () => {
     // 2026-12-23 主人同意清掉轉彎時浮著的那截手（hiker_turn16、hiker_rain_turn16）。下面幾張同一次掃到、還在等主人決定要不要一起清：
-    // 清了之後格子會變窄幾像素（小跳、跳一下），hiker_rain_walk 最底下那條淡白線清掉的話世界地圖上的人會變高一點。決定前先不算
-    const PENDING = { hiker_hop4:1, hiker_rain_hop4:1, hiker_front_jump4:1, hiker_side_jump4:1, hiker_rain_walk:1 };
+    // hiker_rain_walk 最底下那條淡白線（不是隔壁漏進來的）清掉的話世界地圖上的人會變高一點。決定前先不算
+    const PENDING = { hiker_rain_walk:1 };   // 小跳、跳一下四張（hop4、jump4）已經擦掉，只剩這張待決定
     let r; try { r = JSON.parse(execFileSync(process.execPath, [path.join(ROOT, 'tools/framecheck.js'), ROOT], { maxBuffer:1 << 24 }).toString()); }
     catch (e) { return ['tools/framecheck.js 跑不起來（要有 ffmpeg、ffprobe）：' + String(e.message).split('\n')[0]]; }
     return r.filter(x => !PENDING[x.id]).map(x => `art/${x.id}.webp 第 ${x.frame} 格畫出來的範圍裡有不屬於這個人的碎片（${x.px.join('、')} 像素，碰到格子邊、跟人不相連）：js/art.js 的 prep 量格子時要擦掉（原圖不改、不重畫）`);
