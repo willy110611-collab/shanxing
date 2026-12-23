@@ -1152,6 +1152,13 @@ const RULES = [
     catch (e) { return ['tools/framecheck.js 跑不起來（要有 ffmpeg、ffprobe）：' + String(e.message).split('\n')[0]]; }
     return r.filter(x => !PENDING[x.id]).map(x => `art/${x.id}.webp 第 ${x.frame} 格畫出來的範圍裡有不屬於這個人的碎片（${x.px.join('、')} 像素，碰到格子邊、跟人不相連）：js/art.js 的 prep 量格子時要擦掉（原圖不改、不重畫）`);
   }],
+  ['地圖頁的按鈕點了不能出錯：下方功能列、本週山景、山的木牌、新山開放通知、我的位置都真的點一次（tools/mapclick.js 用本機 Chrome 開遊戲去點）', () => {
+    // 2026-12-23：地圖選單拿掉以後，「本週山景」按鈕還在叫已經不存在的函式，一點就出錯、卡片打不開，發布前一晚才發現。這種錯只有真的點下去才看得到
+    let o; try { o = execFileSync(process.execPath, [path.join(ROOT, 'tools/mapclick.js'), ROOT], { maxBuffer:1 << 22 }).toString(); }
+    catch (e) { o = e.stdout && e.stdout.toString(); if (!o || !/^\{/.test(o.trim())) return ['tools/mapclick.js 跑不起來（要有本機的 Chrome）：' + String(e.message).split('\n')[0]]; }
+    const r = JSON.parse(o);
+    return r.errors.map(x => `地圖頁「${x.step}」點了以後出錯：${x.error}`);
+  }, 'deploy'],
   ['美術圖四周沒有雜點撐大裁切範圍（art/despill.js 清掉跟圖不相連、又小又淡的一小團）', () => {
     // 2026-11-24 山友大廳選中的分頁木牌比其他小一截、偏左上。根本原因：Gemini 浮水印和壓縮痕跡去背後在角落留下幾乎透明的 1 顆點，
     // 遊戲裁透明邊時把它算進圖的範圍，整張沒裁到。多格動作圖右下角也有，會撐大最後一格

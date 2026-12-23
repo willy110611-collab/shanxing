@@ -17,6 +17,7 @@ tools/*
 !tools/turnaudit.page.js
 !tools/shadowaudit.js
 !tools/framecheck.js
+!tools/mapclick.js
 !tools/turnaudit.detect.js
 .claude/
 HANDOFF.md
