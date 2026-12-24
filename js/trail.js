@@ -3083,11 +3083,10 @@ function buildSlopes(){
     if (edgeK[i] > 0 && Math.sign(xSlope[i]) === dropS[i]) xSlope[i] *= 1 - edgeK[i];   // 掉下去那一側不會同時是往上的山壁
   }
 }
-// 往下掉的邊（貼著稜線邊緣的那一側、稜線步道的兩側）：邊上一排高草，地面掉下去幾公尺後淡進霧裡（2026-12-23 巡檢 頭鷹山 9382、光頭山 7988 公尺：真實地形的陡坡上，
-// 掉下去的那面草坡像一道綠牆，外緣一條直的硬邊貼在山谷的霧前面）。rim：高草種在土坎頂外幾公尺；f0～f1：離土坎頂幾公尺開始淡、到幾公尺全淡掉；tufts：每段幾叢
-const EDGE = { rim:0.8, f0:2.5, f1:8, tufts:2 };
+// 往下掉的邊（貼著稜線邊緣的那一側、稜線步道的兩側）：邊上一排高草（2026-12-23 巡檢 頭鷹山 9382、光頭山 7988 公尺：真實地形的陡坡上，
+// 掉下去的那面草坡像一道綠牆，外緣一條直的硬邊貼在山谷的霧前面）。rim：高草種在土坎頂外幾公尺；tufts：每段幾叢。地面本身不往外淡掉：2026-12-24 整輪巡檢，淡掉以後鹿山、卑南主山、馬博拉斯山陡坡的坡頂線直接貼在霧前面
+const EDGE = { rim:0.8, tufts:2 };
 function edgeW(i, side){ const q = i < 0 ? 0 : i > N ? N : i; return Math.max(rdA[q] || 0, side === dropS[q] ? edgeK[q] : 0); }   // 這一側多像往下掉的邊（0～1）
-function edgeFade(i, side, de){ const w = edgeW(i, side); return w > 0 ? 1 - w * ease01((de - EDGE.f0) / (EDGE.f1 - EDGE.f0)) : 1; }   // de：離土坎頂幾公尺
 // ───────── 山腰步道（2026-11-24 核准的新路型）─────────
 // theme.contour 的山（觀音山、七星山、抹茶山、太平山）：路線上幾段沿著山腰走，一邊約 45 度陡降、看得到山谷和遠山，一邊約 40 度陡升。兩種：
 // 泥土小徑（落葉土路；上坡雜草＋闊葉樹枝伸到路上方、路上斑駁樹影）、碎石路＋石壁（淺灰碎石路；上坡是灰白石灰岩壁，縫裡長草）。陡降那一邊路緣一排高草和灌木。
@@ -3728,7 +3727,7 @@ const G3_NS = G3_ROAD.length + 2 + G3_SIDE.length + G3_EXT.length, G3_NC = 1 + G
 const G3C = { id:null, m:new Map() }, G3_EL = [8, 30], G3_FALL = 0.3;
 function g3Seg(i){
   let e = G3C.m.get(i); if (e) return e;
-  e = new Float32Array(G3_NC * 4); const rw = rwAt(i);   // 每個點：離路中心多遠、多高、草地小起伏、往下掉的邊淡掉多少
+  e = new Float32Array(G3_NC * 3); const rw = rwAt(i);   // 每個點：離路中心多遠、多高、草地小起伏
   for (let c = 0; c < G3_NC; c++) {
     const k = c - G3_NS, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1;
     let d, h = 0;
@@ -3739,7 +3738,7 @@ function g3Seg(i){
       if (ext < 0) { d = r === 0 ? rw + bw * 0.5 : r === 1 ? rw + bw : rw + bw + G3_SIDE[r - 2]; h = terrH(i, side, d); }
       else { const ge = rw + bw + G3_SIDE[G3_SIDE.length - 1], h1 = terrH(i, side, ge), h0 = terrH(i, side, ge * 0.85); d = GW * G3_EXT[ext]; const x = d - ge, sl = clamp((h1 - h0) / (ge * 0.15), -1.2, 1.2); let L; L = sl > 0 ? G3_EL[0] : G3_EL[1]; h = h1 + sl * L * (1 - Math.exp(-x / L)) - G3_FALL * x * ease01(x / 60) + (vn2(i * 0.03, d * 0.015, side > 0 ? 83 : 89) - 0.5) * 0.12 * x; }   // 外緣延伸：照最外那段的坡度、越外越緩，再往外慢慢降下去（人在山上，遠處的地在腳下：畫好的遠山、雲海照樣露出來，不會被一大片草地蓋住），加一點小起伏
     }
-    e[c * 2] = d; e[c * 2 + 1] = h; e[G3_NC * 3 + c] = k !== 0 && q >= G3_ROAD.length ? edgeFade(i, side, d - rw - bankWd(i, side)) : 1; e[G3_NC * 2 + c] = G3B && k !== 0 && q >= G3_ROAD.length ? g3b(i, side, d) : 0;   // 草地小起伏多高（低窪處壓暗用）
+    e[c * 2] = d; e[c * 2 + 1] = h; e[G3_NC * 2 + c] = G3B && k !== 0 && q >= G3_ROAD.length ? g3b(i, side, d) : 0;   // 草地小起伏多高（低窪處壓暗用）
   }
   if (G3C.m.size > 600) for (const key of G3C.m.keys()) if (key < bG - 4) G3C.m.delete(key);
   G3C.m.set(i, e); return e;
@@ -3783,7 +3782,7 @@ function meshGround(b){
       const d = lerp(A[c * 2], B[c * 2], f), h = road ? hr : ht + lerp(A[c * 2 + 1], B[c * 2 + 1], f);   // 階梯兩旁的山坡是平順的斜坡（不跟著一階一階：2026-11-25 主人說真的步道旁草皮不會長成一階一階）；階梯比坡面低一點點，像切進山坡裡，交界是土坎
       const w = k === 0 ? 1 : road ? (q === G3_ROAD.length - 1 ? 0.5 : 1) : 0;
       V[o] = xc + side * d - camX; V[o + 1] = h - camY; V[o + 2] = zr; V[o + 3] = side * d; V[o + 4] = za - h; V[o + 5] = w + (rs && (road || q === G3_ROAD.length) ? 2 : 0); V[o + 6] = 1;   // 立面那兩排：路緣外第一個點也標成立面（路面比例 0）。以前只標到路緣，路緣到土坎那一格裡「是不是立面」從中間切一刀，每一階兩端各多出一塊深色的方塊伸到草地上（夜晚特別明顯，2026-11-26 回報的圖層錯位）
-      V[o + 7] = fade * lerp(A[nc * 3 + c], B[nc * 3 + c], f); V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
+      V[o + 7] = fade; V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
       nv++;
     }
     if (prev >= 0) for (let c = 0; c < nc - 1; c++) { const a = prev + c, a2 = a + 1, d0 = base + c, d1 = d0 + 1; I[ni++] = a; I[ni++] = a2; I[ni++] = d1; I[ni++] = a; I[ni++] = d1; I[ni++] = d0; }
