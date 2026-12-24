@@ -272,6 +272,7 @@
         if (fb) row.fallback = true;
         if (fail.length) {
           row.shot = name + '.png'; const png = cv.toDataURL('image/png');
+          { const q = S.quality(), a = SX.art.stats(); row.env = { lvl:q.lvl, dpr:q.dpr, px:cv.width + 'x' + cv.height, artWait:a.wait, artFailed:a.failed, artLive:a.live }; }   // 只記下當時的狀況（畫質等級、畫面解析度、還沒解開和讀不到的圖各幾張），不影響判定
           row.explain = explainOf(marks);
           row.retest = await retest(pos, prev, name, new Set(marks.map(m => m.k)));
           row.diagram = name + '_圖解.png';

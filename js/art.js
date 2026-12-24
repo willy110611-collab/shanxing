@@ -451,7 +451,8 @@ A.lazyBitmap = function(id){
 // 測試、量測用（不顯示在玩家畫面）：解開了多少 MB（原圖＋鏡射補光圖，跟 tools/check.js 同一種算法）、量圖花了多少 CPU
 A.stats = function(){
   let mb = 0, n = 0; for (const id in lib) { const e = lib[id]; if (e.live) { n++; mb += e.w * e.h * 4 * (e.imgM ? 2 : 1); } }
-  return { live:n, liveMB:Math.round(mb / 1e6), prepMs:Math.round(st.prepMs), hits:st.hits, miss:st.miss, decodes:st.decodes, bootMs:Math.round(st.boot), key:KEY };
+  let wait = 0, bad = 0; needed.forEach(id => { if (failed[id]) bad++; else if (!(lib[id] && lib[id].live)) wait++; });   // 現在畫面要用的圖：還沒解開的、讀不到的各幾張
+  return { live:n, wait, failed:bad, liveMB:Math.round(mb / 1e6), prepMs:Math.round(st.prepMs), hits:st.hits, miss:st.miss, decodes:st.decodes, bootMs:Math.round(st.boot), key:KEY };
 };
 
 // 開遊戲：先讀 manifest 和存起來的結果，等 game.js 說要進哪個畫面（A.boot），只解開那個畫面的圖
