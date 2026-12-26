@@ -1,0 +1,202 @@
+// 3D 登山客的新動作（主人 2026-12-23：試衣間新增動作）：喝水、坐長椅、喘氣、揮手、歡呼、待機……
+// 動作來源：Mesh2Motion（CC0），由 tools/moves3d.py 換算到登山客的骨架，存成 art/moves3d/<id>.json（每秒 15 格，遊戲裡內插）。
+// 用法：SX.moves3d.ready().then(...)；SX.moves3d.apply(RG, id, t) 在擺好站姿之後呼叫（RG＝登山客的 rig），回傳 { y, pole, prop }。
+//   once（做一次）：t 從 0 到 dur＋back，頭 BLEND_IN 秒從站姿慢慢換過去，dur 之後 back 秒慢慢接回站姿；loop（循環）：t 照 loop 秒繞圈。
+//   腳底：擺動作之前先記下站姿兩隻腳的位置和朝向，擺完再用兩節腿反算放回去（腳不滑、不浮；坐下時膝蓋自己彎）。
+//   登山杖 pole（不收起來）：'hold' 照站姿握著、'oneL' 左手握兩支、'raise' 跟著手舉起來、'slide' 各自撐在身體前面（full3d.js actPose 擺）。
+//   prop：手上拿背包上的東西（喝水：右手拿側袋的水壺），{ id, hand:'L'|'R', w }，w＝在手上幾成（0＝在背包上、1＝在手上）。
+(function(){
+  const SX = window.SX || (window.SX = {});
+  const HIPK = { idle:[1, 1, 1] };
+  // 待機的身體（主控 2026-12-26）：看得到呼吸（胸口往後仰一點、肩膀跟著起來）、慢慢換重心；支撐腳膝蓋 knee[0] 度（骨盆高度照這個算，不照動作檔往下放），另一腳至少彎 knee[1] 度（腳一定踩得到地；彎多少看腳放多遠）
+  //   per：呼吸、換重心各幾秒一次（跟待機一圈一樣長，整段接得起來）；chest：胸口仰幾度；sway：骨盆左右移幾公尺
+  const IDLEB = { acts:['idle'], per:[2.542, 5.084], chest:2.75, clav:1.5, sway:0.025, knee:[8, 14], soft:0.01, h2:0.004, com:0.03 };
+  //   clav：肩膀跟著呼吸抬幾度；knee[1]：另一腳至少彎幾度（腿最多伸到 REACH 成，大約 12 度，再直就搆不到地）；soft：兩個高度限制之間平滑接（公尺），h2：哪隻是支撐腳慢慢換（腳離骨盆正下方的水平距離平方差，公尺²）
+  //   com：骨盆（重心）最少離兩腳連線兩端多少公尺（主控 2026-12-26：人體檢查重心要在兩腳圍起來的範圍裡）
+  // 膝蓋對著腳尖（主控 2026-12-26：待機左膝左右歪 13.5 度，膝要在第二趾正上方、腳不動）：膝蓋往「骨盆前面和腳尖方向的中間」彎（跟人體檢查量膝左右歪用的前方一樣），大腿自己外轉補過去
+  const KNEE = { acts:['idle'] };   // 骨盆照動作檔移動時，各方向乘多少（主控 2026-12-26：待機動作左膝左右歪 16.4 度、左踝 23 度，骨盆往下放太多、膝蓋彎太深）
+  const DIR = 'art/moves3d/', BLEND_IN = 0.35, BACK_OUT = 0.6, REACH = 0.995;   // REACH：腿最多伸直到幾成（全直膝蓋會卡住）
+  // <ACTS> 由 tools/moves3d.py 產生，不要手改
+  const ACTS = [{"id":"idle", "name":"待機", "group":"停下來", "loop":2.542, "in":0.6}, {"id":"drink", "name":"喝水", "group":"停下來", "once":true, "dur":3.8, "back":0.7, "blend":0.5}, {"id":"bench", "name":"坐長椅", "group":"停下來", "once":true, "dur":4.958, "back":0.6, "blend":0.5}, {"id":"benchidle", "name":"坐著", "group":"停下來", "loop":2.042, "in":0.6}, {"id":"tired", "name":"喘氣", "group":"停下來", "loop":2.56, "in":0.6}, {"id":"wave", "name":"揮手", "group":"互動", "once":true, "dur":4.917, "back":0.8, "blend":0.6}, {"id":"cheer", "name":"歡呼", "group":"互動", "once":true, "dur":3.433, "back":1.4, "blend":0.9}];
+  // </ACTS>
+  const META = {}; for (const a of ACTS) META[a.id] = a;
+  const DATA = {}; let REST = null, readyP = null;
+  const get = u => fetch(u).then(r => r.ok ? r.json() : null).catch(() => null);
+  function ready(){
+    if (!readyP) readyP = Promise.all([get(DIR + 'rig.json').then(r => { REST = r; })].concat(ACTS.map(a => get(DIR + a.id + '.json').then(d => { if (d) DATA[a.id] = d; })))).then(() => !!REST);
+    return readyP;
+  }
+  const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  // 骨名 → 骨頭（每個 rig 記一次）
+  function bones(RG){
+    if (RG._mv) return RG._mv; const m = {}; let r = RG.hips.b; while (r.parent && r !== RG.root) r = r.parent;   // 只找這個登山客自己的骨頭（同場景別的模型不算）
+    r.traverse(o => { if (o.isBone) m[o.name] = o; }); const inAll = new Set(RG.all.map(x => x.b));
+    return (RG._mv = { m, root:r, inAll });
+  }
+  function qAt(D, b, i, j, f, Q, t1, t2){
+    const a = D.q[b]; if (!a) return null; if (a.length === 4) return Q.set(a[0] / 1e4, a[1] / 1e4, a[2] / 1e4, a[3] / 1e4).normalize();
+    t1.set(a[i * 4] / 1e4, a[i * 4 + 1] / 1e4, a[i * 4 + 2] / 1e4, a[i * 4 + 3] / 1e4).normalize(); t2.set(a[j * 4] / 1e4, a[j * 4 + 1] / 1e4, a[j * 4 + 2] / 1e4, a[j * 4 + 3] / 1e4).normalize();
+    return Q.copy(t1).slerp(t2, f);
+  }
+  // 兩節腿反算：腳踝放到 P（世界），腳掌世界朝向 W；膝蓋往 pole 那邊彎（腳尖的方向），大腿、小腿順著自己的軸轉到膝蓋正面也朝 pole（tw：轉幾成，0＝不轉）
+  function legIK(th, sh, ft, P, W, pole, fT, fS, tw, V, Q){
+    const wp = o => o.getWorldPosition(new V()), wq = o => o.getWorldQuaternion(new Q());
+    const setW = (o, q) => { o.quaternion.copy(wq(o.parent).invert().multiply(q)); o.updateMatrixWorld(true); };
+    const arc = (a, b) => new Q().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+    const twist = (o, ax, f) => { if (!f || tw <= 0) return; const c = f.clone().applyQuaternion(wq(o)), g = pole.clone(); c.addScaledVector(ax, -c.dot(ax)); g.addScaledVector(ax, -g.dot(ax)); if (c.lengthSq() < 1e-8 || g.lengthSq() < 1e-8) return; c.normalize(); g.normalize();
+      const ang = Math.atan2(new V().crossVectors(c, g).dot(ax), c.dot(g)) * tw; setW(o, new Q().setFromAxisAngle(ax, ang).multiply(wq(o))); };
+    const H = wp(th), K = wp(sh), L1 = H.distanceTo(K), L2 = K.distanceTo(wp(ft)), d = P.clone().sub(H), dist = Math.min(d.length(), (L1 + L2) * 0.9999), dn = d.normalize();
+    const a = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), h = Math.sqrt(Math.max(0, L1 * L1 - a * a)), Kn = H.clone().addScaledVector(dn, a).addScaledVector(pole, h);
+    setW(th, arc(K.clone().sub(H), Kn.clone().sub(H)).multiply(wq(th))); twist(th, Kn.clone().sub(H).normalize(), fT);
+    const K2 = wp(sh), A2 = wp(ft), Pt = H.clone().addScaledVector(dn, dist); setW(sh, arc(A2.sub(K2), Pt.clone().sub(K2)).multiply(wq(sh))); twist(sh, Pt.sub(K2).normalize(), fS);
+    setW(ft, W);
+  }
+  // 兩個轉角之間照固定的那條路轉（three 的 slerp 每次挑近的那邊，差不多 180 度時這格往左下格往右，會整隻手臂跳過去）
+  function slerpS(o, a, b, sg, w){
+    const bx = b.x * sg, by = b.y * sg, bz = b.z * sg, bw = b.w * sg, c = Math.max(-1, Math.min(1, a.x * bx + a.y * by + a.z * bz + a.w * bw)), th = Math.acos(c), s = Math.sin(th);
+    const ka = s < 1e-5 ? 1 - w : Math.sin((1 - w) * th) / s, kb = s < 1e-5 ? w : Math.sin(w * th) / s;
+    return o.set(a.x * ka + bx * kb, a.y * ka + by * kb, a.z * ka + bz * kb, a.w * ka + bw * kb).normalize();
+  }
+  // 動作的份量（0＝站姿、1＝整個動作）：一開始都從站姿慢慢換過去（循環的也是，t 不要先繞圈）；做一次的最後 back 秒接回站姿；out：喊停之後幾秒（循環的要停時用，BACK_OUT 秒接回站姿）
+  // 動作檔某一段放慢（主控 2026-12-26：歡呼舉手那段多 0.3 秒）：[從動作檔第幾秒、到第幾秒、多幾秒]。ACTS 的 dur 已經加上多的秒數；中間用頭尾速度、加速度都連續的曲線，前後沒有接縫
+  const SLOW = { cheer:[0.1, 0.75, 0.3] }, sm5 = x => { x = Math.min(1, Math.max(0, x)); return x * x * x * (x * (6 * x - 15) + 10); };
+  function slowT(id, t){ const s = SLOW[id]; return s ? t - s[2] * sm5((t - s[0]) / (s[1] + s[2] - s[0])) : t; }
+  function weight(A, t, out){ let w = A.loop ? sm(t / A.in) : sm(t / (A.blend || BLEND_IN)) * (1 - sm((t - A.dur) / A.back)); if (out != null) w *= 1 - sm(out / BACK_OUT); return w; }
+  // 頭加脖子往前低最多幾度（主控 2026-12-25 第二次：所有動作一起套）：超過的直接收掉（脖子、頭各轉回 hn），不搬到別的地方，脊椎、胸口、手臂、杖都不動。
+  // 只管往前低，仰頭、轉頭、歪頭照動作檔。w：接近上限那段用平滑的曲線接（上限減 w 以下完全不動、上限加 w 以上就是上限），頭不會一格突然被擋住
+  const NECK = { max:7.5, w:3, hn:0.5 };
+  function neckFE(B, V, Q){ const m = B.m, rq = n => new Q(REST.q[n][0], REST.q[n][1], REST.q[n][2], REST.q[n][3]), AL = m.Hips.parent.quaternion.clone().multiply(rq('Hips').multiply(rq('Spine')).multiply(rq('Spine1')).multiply(rq('Chest')));
+    const rel = AL.clone().multiply(m.Neck.quaternion).multiply(m.Head.quaternion).multiply(rq('Head').invert()).multiply(rq('Neck').invert()).multiply(AL.clone().invert()), y = new V(0, 1, 0).applyQuaternion(rel); return -Math.atan2(-y.z, y.y) * 180 / Math.PI; }   // 跟人體檢查「頸前彎」一樣量：頭相對胸口、扣掉站好時的轉角，往前低幾度
+  function neckCap(B, V, Q){
+    const m = B.m; if (!m.Chest || !m.Head || !m.Neck || !m.Hips || !REST.q.Head) return; const fe = neckFE(B, V, Q), M = NECK.max, W = NECK.w; if (!(fe > M - W)) return;
+    const to = fe >= M + W ? M : fe - (fe - M + W) ** 2 / (4 * W), ex = fe - to; if (!(ex > 1e-4)) return;
+    B.root.updateMatrixWorld(true); const ax = new V(1, 0, 0).applyQuaternion(m.Chest.getWorldQuaternion(new Q())).normalize();
+    const turn = (o, deg) => { const p = o.parent.getWorldQuaternion(new Q()), w = o.getWorldQuaternion(new Q()); o.quaternion.copy(p.invert().multiply(new Q().setFromAxisAngle(ax, deg * Math.PI / 180).multiply(w))); o.updateMatrixWorld(true); };
+    turn(m.Neck, 1); const sg = neckFE(B, V, Q) < fe ? 1 : -1; turn(m.Neck, -1);   // 哪個方向是抬頭：試轉一度看頸前彎變小還是變大
+    turn(m.Neck, sg * ex * (1 - NECK.hn)); turn(m.Head, sg * ex * NECK.hn);
+  }
+  // 肩膀骨扶正（主控 2026-12-25，主人：身體和大臂的銜接點很怪）：動作檔的肩膀骨（LeftShoulder、RightShoulder）一直歪 47～57 度，手臂根部被抬高約 8 公分，像聳肩。
+  // 這幾個動作的肩膀骨先回到綁定姿勢，再照上臂方向加鎖骨（雨衣視窗的小函式 clav.js 的數字和做法：舉手才抬、往前往後送一點）。
+  // 手：握著水壺、手插腰握著兩支杖（oneL 的左手）、喘氣撐在膝蓋上（pin 裡的動作，兩隻手）留在原地，其他的手讓上臂、前臂保持原本的世界方向，整隻手跟著肩膀移（杖照手重擺，杖尖還在地上）
+  const SHFIX = { acts:['idle', 'tired', 'cheer', 'wave', 'drink', 'bench', 'benchidle'], pin:['tired', 'idle', 'bench', 'benchidle'], out:['idle', 'wave', 'drink'], up:36, from:25, to:150, fwd:9, back:12, roll:8 };
+  function clavAngle(lat, up, fwd){ const D = Math.PI / 180, C = SHFIX, n = Math.hypot(lat, up, fwd) || 1; lat /= n; up /= n; fwd /= n;
+    const el = Math.acos(Math.min(1, Math.max(-1, -up))) / D, s = sm((el - C.from) / (C.to - C.from));   // el：0＝垂手、90＝平舉、180＝舉過頭
+    return { up:C.up * s * D, fwd:(C.fwd * fwd - C.back * s * Math.max(0, 1 - 1.2 * Math.max(0, fwd))) * D, roll:C.roll * s * D }; }
+  function shoulderFix(RG, id, info, w, V, Q){
+    if (!RG.chest || !RG.rest || !RG.root || !(w > 1e-4)) return; const wq = b => b.getWorldQuaternion(new Q()), wp = b => b.getWorldPosition(new V());
+    const rq = m => { const q = new Q(), p = new V(), z = new V(); m.decompose(p, q, z); return q; }, gq = wq(RG.root).multiply(rq(RG.rest.get(RG.chest.b))).multiply(RG.chest.q.clone().invert());   // 登山客自己的座標（站好時胸口的方向回推）
+    const M = wq(RG.chest.b).multiply(gq.clone().multiply(RG.chest.q).invert()).multiply(gq), set = (b, q) => { b.quaternion.copy(wq(b.parent).invert().multiply(q)); b.updateMatrixWorld(true); };
+    for (let i = 0; i < 2; i++) { const L = RG[i]; if (!L || !L.arm || !L.fore || !L.hand) continue; const a = L.arm.b, f = L.fore.b, h = L.hand, c = a.parent; if (!c || !c.isBone || c === RG.chest.b) continue;
+      const pin = SHFIX.pin.includes(id) || (info.pole === 'oneL' && i === 0) || (info.prop && info.prop.w > 0.01 && ((info.prop.hand === 'R') === (i === 1)));
+      const A = wp(a), E = wp(f), W = wp(h), qa = wq(a), qf = wq(f), qh = wq(h), q0 = c.quaternion.clone(), k = i ? 1 : -1;
+      c.quaternion.copy(rq(RG.rest.get(c.parent).clone().invert().multiply(RG.rest.get(c)))); c.updateMatrixWorld(true);
+      const d = E.clone().sub(wp(a)).normalize().applyQuaternion(M.clone().invert()), cr = clavAngle(d.x * k, d.y, -d.z);
+      const v = new V(cr.roll, k * cr.fwd, k * cr.up), n = v.length(); if (n > 1e-9) set(c, M.clone().multiply(new Q().setFromAxisAngle(v.divideScalar(n), n)).multiply(M.clone().invert()).multiply(wq(c)));
+      c.quaternion.copy(q0.clone().slerp(c.quaternion, w)); c.updateMatrixWorld(true);   // 照動作的份量換過去（剛開始、結束時接回原本的樣子）
+      if (!pin) { set(a, qa); set(f, qf); set(h, qh); continue; }   // 手跟著肩膀移：上臂、前臂、手的世界方向都不變
+      const A2 = wp(a), L1 = A.distanceTo(E), L2 = E.distanceTo(W), x = W.clone().sub(A2), dist = Math.min(x.length(), (L1 + L2) * 0.9995); x.normalize();   // 手留在原地：兩節手臂反算，手肘留在原來那一側
+      const al = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), ht = Math.sqrt(Math.max(0, L1 * L1 - al * al)), hn = SHFIX.out.includes(id) && (i === 0 || id === 'idle') ? new V(k * ARMS.elb[0], ARMS.elb[1], ARMS.elb[2]).applyQuaternion(gq) : E.clone().sub(A2); hn.addScaledVector(x, -hn.dot(x)).normalize();   // 待機、揮手拿杖的手：手肘往外、往後一點點（不往後頂）
+      const E2 = A2.clone().addScaledVector(x, al).addScaledVector(hn, ht), W2 = A2.clone().addScaledVector(x, dist), turn = (u, t) => new Q().setFromUnitVectors(u.clone().normalize(), t.clone().normalize());
+      set(a, turn(E.clone().sub(A), E2.clone().sub(A2)).multiply(qa)); set(f, turn(W.clone().sub(E), W2.clone().sub(wp(f))).multiply(qf)); set(h, qh); }
+  }
+  // 手臂姿勢照設定圖（主控 2026-12-25，vP1）。角度都在登山客自己的座標量：上臂離垂直往下幾度（0＝垂手、90＝平舉、180＝舉直），dir＝上臂方向（外、上、前），bend＝手肘彎幾度
+  //   歡呼 cheer：兩手往上舉成 V 字，上臂在水平以上 55 度（離垂直往下 145 度）、往前一點，手肘留 25 度微彎（往身體這邊彎，杖斜斜往外）
+  //   揮手 wave：揮的右手手肘放低靠近身體（上臂離垂直往下 48 度），前臂往上（照動作檔左右擺），手在帽簷高度；拿兩支杖的左手放回站姿握杖的地方（腰側前方、手肘微彎、杖尖著地）
+  //   拄杖的手（待機兩隻手、揮手和喝水拿兩支杖的左手；主控 2026-12-26 第二次）：上臂貼著身體側邊接近垂直，手肘朝後下方，前臂往前，手在身體前側、約與肩同寬，手肘照需要彎。
+  //     待機：杖尖釘在站姿的地方不動，杖頂往前斜，手放在握把上；揮手、喝水（oneL）：手放在站姿握杖的地方往前 fwd，杖照拳頭擺（full3d）
+  //   from、to：動作檔的手（肩到手）離垂直往下幾度時開始換、換完（動作剛開始、結束手還垂著的時候照動作檔）
+  const ARMS = { cheer:{ el:145, fwd:0.18, bend:25, from:40, to:125 }, wave:{ el:42, fwd:0.3, upF:0.12, from:30, to:95, arm:1, sw:[0.15, 0.22, 0.8] }, handle:0.07, up:[0.08, 0.17], fore:0.25, elb:[0.25, -0.45, 0.85] };   // up：拄杖那隻手上臂往外、往前多少（對往下 1）；fore：前臂往下多少（對往前 1）；elb：拄杖那隻手手肘朝哪（外、上、後；上臂貼身體側邊、手肘朝後下方）   // sw：揮手前臂左右擺（中間往外多少、擺多少、幾秒一下；動作檔的前臂幾乎不動，只有手腕在動）；handle：握把可以握的長度（公尺，照杖的比例），待機手可以往下滑到握把下段
+  function armPose(RG, id, pre, t, V, Q){
+    const C = ARMS[id], D = Math.PI / 180; if (!C && id !== 'idle' && id !== 'drink') return; const wq = b => b.getWorldQuaternion(new Q()), wp = b => b.getWorldPosition(new V());
+    const set = (b, q) => { b.quaternion.copy(wq(b.parent).invert().multiply(q)); b.updateMatrixWorld(true); }, aim = (b, kid, d) => set(b, new Q().setFromUnitVectors(wp(kid).sub(wp(b)).normalize(), d.clone().normalize()).multiply(wq(b)));
+    const rq = m => { const q = new Q(), p = new V(), z = new V(); m.decompose(p, q, z); return q; }, gq = wq(RG.root).multiply(rq(RG.rest.get(RG.chest.b))).multiply(RG.chest.q.clone().invert()), toW = v => v.applyQuaternion(gq), toB = v => v.applyQuaternion(gq.clone().invert());
+    const reach = (L0, W, qh, side, el) => { const L = Object.assign({}, L0, { side, el }); const a = L.arm.b, f = L.fore.b, A = wp(a), E = wp(f), L1 = A.distanceTo(E), L2 = E.distanceTo(wp(L.hand)), x = W.clone().sub(A), dist = Math.min(x.length(), (L1 + L2) * 0.9995); x.normalize();   // 兩節手臂反算到 W，手肘留在原來那一側
+      const al = (L1 * L1 - L2 * L2 + dist * dist) / (2 * dist), ht = Math.sqrt(Math.max(0, L1 * L1 - al * al)), hn = E.clone().sub(A); if (L.el) hn.copy(toW(new V(L.side * L.el[0], L.el[1], L.el[2]))); else if (L.side != null) hn.copy(toW(new V(L.side * 0.85, -0.2, 0.3)));   // el：手肘朝哪
+      hn.addScaledVector(x, -hn.dot(x)); if (hn.lengthSq() < 1e-10) hn.copy(toW(new V(0, -1, 0.3))).addScaledVector(x, -x.dot(toW(new V(0, -1, 0.3)))); hn.normalize();
+      aim(a, f, x.clone().multiplyScalar(al).addScaledVector(hn, ht)); aim(f, L.hand, A.clone().addScaledVector(x, dist).sub(wp(f))); if (qh) set(L.hand, qh); };
+    const poleHand = (i, L) => { const p = pre[i], kk = i ? 1 : -1; if (!p) return; const A = wp(L.arm.b), L1 = A.distanceTo(wp(L.fore.b)), L2 = wp(L.fore.b).distanceTo(wp(L.hand)), u = toW(new V(kk * ARMS.up[0], -1, -ARMS.up[1]).normalize()), f = toW(new V(0, -ARMS.fore, -1).normalize());   // 上臂貼身體側邊、往前一點點，前臂往前
+      let W = A.clone().addScaledVector(u, L1).addScaledVector(f, L2);
+      if (id === 'idle' && p.tip) W = p.tip.clone().add(W.sub(p.tip).setLength(p.len));   // 待機：杖尖不動、杖長不變，握把往前斜到手那裡
+      reach(L, W, p.Q, kk, ARMS.elb); };
+    if (id === 'idle') { for (let i = 0; i < 2; i++) if (RG[i]) poleHand(i, RG[i]); return; }
+    if (id === 'drink') { if (RG[0]) poleHand(0, RG[0]); return; }   // 喝水：拿兩支杖的左手（右手照動作檔，喝的時候 full3d 把手拉到嘴邊）
+    for (let i = 0; i < 2; i++) { const L = RG[i]; if (!L || !L.arm || !L.fore || !L.hand) continue; const k = i ? 1 : -1;   // 登山客自己的座標：左手在 -x（外＝k）
+      if (C.arm != null && i !== C.arm) { poleHand(i, L); continue; }   // 揮手：拿兩支杖的左手
+      const A = wp(L.arm.b), hd = toB(wp(L.hand).sub(A)).normalize(), r = sm((Math.acos(Math.max(-1, Math.min(1, -hd.y))) / D - C.from) / (C.to - C.from));
+      if (C.arm != null && pre[i]) reach(L, pre[i].P, pre[i].Q, k);   // 揮的那隻手：沒舉起來的時候垂在身體旁邊（站姿的位置），不照動作檔插腰
+      if (!(r > 1e-4)) continue;
+      const fd = toB(wp(L.hand).sub(wp(L.fore.b))).normalize(), e = C.el * D, s = Math.sqrt(Math.max(0, 1 - C.fwd * C.fwd)), ut = toW(new V(k * Math.sin(e) * s, -Math.cos(e), -Math.sin(e) * C.fwd).normalize());
+      const ud = wp(L.fore.b).sub(A).normalize(); aim(L.arm.b, L.fore.b, ud.clone().applyQuaternion(new Q().slerp(new Q().setFromUnitVectors(ud, ut), r)));   // 上臂：從動作檔的方向換到設定圖的方向（換幾成照手舉多高）
+      let ft; if (id === 'cheer') { const n = new V().crossVectors(ut, toW(new V(0, 0, -1))).normalize(); ft = ut.clone().applyAxisAngle(n, -k * C.bend * D); if (ft.dot(toW(new V(k, 0, 0))) > ut.dot(toW(new V(k, 0, 0)))) ft = ut.clone().applyAxisAngle(n, k * C.bend * D); }   // 手肘往身體那邊彎（前臂比上臂更直、更靠中間）
+      else { const sx = k * (C.sw[0] + C.sw[1] * Math.sin(2 * Math.PI * t / C.sw[2])); ft = toW(new V(sx, Math.sqrt(Math.max(0.1, 1 - sx * sx - C.upF * C.upF)), -C.upF).normalize()); }   // 揮手：前臂往上、左右擺
+      const fc = wp(L.hand).sub(wp(L.fore.b)).normalize(); aim(L.fore.b, L.hand, fc.clone().applyQuaternion(new Q().slerp(new Q().setFromUnitVectors(fc, ft), r))); }
+  }
+  function apply(RG, id, t, ctx){
+    const A = META[id], D = DATA[id]; if (!A || !D || !REST || !RG || !RG.hips) return null;
+    const w = ctx && ctx.w != null ? ctx.w : weight(A, t, ctx && ctx.out), info = { y:0, w, pole:w > 1e-4 ? D.pole || 'hold' : 'hold', ph:D.prop || null, prop:null };
+    const x = (A.loop ? ((t % A.loop) + A.loop) % A.loop : Math.min(Math.max(slowT(id, t), 0), A.dur - (SLOW[id] ? SLOW[id][2] : 0))) * D.fps, n = D.n;
+    if (D.prop) { const p = D.prop, tt = x / D.fps; info.prop = { id:p.id, hand:p.hand, w:sm((tt - p.grab + 0.1) / 0.2) * (1 - sm((tt - p.rel + 0.1) / 0.2)), m:p.mouth ? sm((tt - p.mouth[0]) / (p.mouth[1] - p.mouth[0])) * (1 - sm((tt - p.mouth[2]) / (p.mouth[3] - p.mouth[2]))) : 0 }; }   // m：水壺口對著嘴喝（0～1）
+    if (w <= 1e-4) return info;   // 份量 0：站姿原封不動（第一格、做完那格跟站好時一模一樣）
+    const B = bones(RG), Q = RG.hips.b.quaternion.constructor, V = RG.hips.b.position.constructor, q = new Q(), t1 = new Q(), t2 = new Q();
+    B.root.updateMatrixWorld(true);
+    const pre = [0, 1].map(i => { const h = RG[i] && RG[i].hand; return h ? { P:h.getWorldPosition(new V()), Q:h.getWorldQuaternion(new Q()) } : null; }), pls = [];
+    for (const c of B.root.children) for (const x of c.children || []) { const sk = x.isSkinnedMesh && x.skeleton; if (!sk || sk.bones.length !== 2 || !sk.bones.every(b => b.parent === B.root) || !x.geometry) continue; if (!x.geometry.boundingBox) x.geometry.computeBoundingBox(); const len = -x.geometry.boundingBox.min.y;   // 杖（只讀，full3d 掛在登山客底下的兩根骨頭）：握把位置、杖尖、杖長
+      for (const b of sk.bones) { const G = b.getWorldPosition(new V()), tp = b.localToWorld(new V(0, -len, 0)), lw = tp.distanceTo(G); pls.push({ G, tip:tp, len:lw, sc:lw / len }); } }
+    if (ctx && ctx.poles) ctx.poles.forEach(e => e && pls.push({ G:e.G, tip:e.tip, len:e.L, sc:1 }));   // full3d 傳來的杖（站姿：握把、杖尖、杖長）
+    pre.forEach(p => { if (!p) return; let b = null; for (const e of pls) if (!b || e.G.distanceTo(p.P) < b.G.distanceTo(p.P)) b = e; if (b && b.G.distanceTo(p.P) < 0.25) { p.tip = b.tip; p.len = b.len; p.sc = b.sc; } });   // 站姿兩隻手握杖的位置和朝向（待機、揮手拿杖的手放回這裡）
+    // 站姿先記下來：兩隻腳的位置和朝向、膝蓋往哪邊彎、腳尖朝哪（大腿、小腿自己的座標裡），擺完動作再照這些把腿放回去
+    const legs = [0, 1].map(i => { const L = RG[i]; if (!L || !L.foot || !L.thigh || !L.shin) return null;
+      const wp = o => o.getWorldPosition(new V()), H = wp(L.thigh.b), K = wp(L.shin.b), Af = wp(L.foot.b), dn = Af.clone().sub(H).normalize(), kp = K.clone().sub(H); kp.addScaledVector(dn, -kp.dot(dn));
+      const fw = L.toe ? wp(L.toe.b).sub(Af) : new V(0, 0, 1).applyQuaternion(L.foot.b.getWorldQuaternion(new Q())); fw.y = 0; fw.normalize();
+      return { P:Af.clone(), W:L.foot.b.getWorldQuaternion(new Q()), toe:L.toe, kp:kp.lengthSq() > 1e-6 ? kp.normalize() : null, fw, fT:fw.clone().applyQuaternion(L.thigh.b.getWorldQuaternion(new Q()).invert()), fS:fw.clone().applyQuaternion(L.shin.b.getWorldQuaternion(new Q()).invert()) }; });
+    const keep = new Set(); for (let k = 0; k < 2; k++) { const L = RG[k]; if (legs[k]) [L.thigh, L.shin, L.foot, L.toe].forEach(o => o && keep.add(o.b)); }   // 腿照站姿的轉角出發，等一下反算（動作檔的大腿轉角帶著扭轉，照抄會 O 型腿）
+    const pm = D.pole || 'hold', fr = new RegExp('^(' + [pm !== 'oneL' || D.prop ? 'Right' : '', 'Left'].filter(Boolean).join('|') + ')Digit');   // 握著杖（或水壺）的手，手指照站姿握著不打開
+    for (const name in D.q) if (fr.test(name) && B.m[name]) keep.add(B.m[name]);
+    let i = Math.floor(x), f = x - i, j; if (A.loop) { i %= n; j = (i + 1) % n; } else { i = Math.min(i, n - 1); j = Math.min(i + 1, n - 1); if (i === n - 1) f = 0; }
+    for (const name in D.q) { const b = B.m[name]; if (!b || keep.has(b)) continue; const a0 = D.q[name];
+      const base = t1.copy(b.quaternion), tg = qAt(D, name, i, j, f, q, t2, new Q()); if (!tg) continue;   // 從畫面上現在的樣子慢慢換過去（手握杖、手指彎著也是）
+      const sg = base.x * a0[0] + base.y * a0[1] + base.z * a0[2] + base.w * a0[3] < 0 ? -1 : 1;   // 走哪條路照動作第一格決定，整個動作都一樣
+      slerpS(b.quaternion, base, tg, sg, w); }
+    neckCap(B, V, Q);
+    const hp = B.m.Hips, H0 = REST.hips, hv = k => (D.hips[i * 3 + k] * (1 - f) + D.hips[j * 3 + k] * f) / 1e4;
+    const hk = HIPK[id] || [1, 1, 1]; if (hp) hp.position.set(hp.position.x + (hv(0) - H0[0]) * w * hk[0], hp.position.y + (hv(1) - H0[1]) * w * hk[1], hp.position.z + (hv(2) - H0[2]) * w * hk[2]);   // 骨盆從站姿現在的位置加上動作的移動
+    B.root.updateMatrixWorld(true);
+    if (IDLEB.acts.includes(id) && hp && RG[0] && RG[1] && RG[0].thigh && RG[1].thigh) { const hl = RG[0].thigh.b.getWorldPosition(new V()).sub(RG[1].thigh.b.getWorldPosition(new V())); hl.y = 0;
+      if (hl.lengthSq() > 1e-10) { hl.normalize(); const p = hp.getWorldPosition(new V()).addScaledVector(hl, IDLEB.sway * Math.sin(2 * Math.PI * t / IDLEB.per[1]) * w); hp.position.copy(hp.parent.worldToLocal(p)); }
+      const br = (0.5 - 0.5 * Math.cos(2 * Math.PI * t / IDLEB.per[0])) * w; if (RG.chest) { RG.chest.b.quaternion.multiply(new Q().setFromAxisAngle(new V(1, 0, 0), -IDLEB.chest * Math.PI / 180 * br)); RG.chest.b.updateMatrixWorld(true); }
+      for (let i = 0; i < 2; i++) { const a = RG[i] && RG[i].arm && RG[i].arm.b, c = a && a.parent; if (!c || !c.isBone) continue; const y0 = a.getWorldPosition(new V()).y, q0 = c.quaternion.clone(), ax = new V(0, 0, 1), dq = sg => new Q().setFromAxisAngle(ax, sg * IDLEB.clav * Math.PI / 180 * br);
+        c.quaternion.copy(q0).multiply(dq(1)); c.updateMatrixWorld(true); const up = a.getWorldPosition(new V()).y >= y0; c.quaternion.copy(q0).multiply(dq(up ? 1 : -1)); c.updateMatrixWorld(true); }
+      B.root.updateMatrixWorld(true); }
+    if (IDLEB.acts.includes(id) && RG.rest && RG.root && legs[0] && legs[1]) { const rq = M => { const q = new Q(), p = new V(), z = new V(); M.decompose(p, q, z); return q; }, rp = M => new V().setFromMatrixPosition(M), Rw = RG.root.matrixWorld, gy = [];   // 鞋底踩平（主控 2026-12-26：正面有幾格靴子外側翹起來）
+      for (let k = 0; k < 2; k++) { const L = RG[k], g = legs[k], mf = RG.rest.get(L.foot.b); if (!mf) continue; const fr = rp(mf).applyMatrix4(Rw), tr = g.toe && RG.rest.get(g.toe.b) ? rp(RG.rest.get(g.toe.b)).applyMatrix4(Rw).sub(fr) : null; if (!tr) continue; tr.y = 0; if (tr.lengthSq() < 1e-10) continue; tr.normalize();
+        const yaw = new Q().setFromUnitVectors(tr, g.fw), Wf = yaw.multiply(RG.root.getWorldQuaternion(new Q()).multiply(rq(mf))); g.W = g.W.clone().slerp(Wf, w); gy.push(g.P.y - (fr.y - RG.root.getWorldPosition(new V()).y)); g.hA = fr.y - RG.root.getWorldPosition(new V()).y; }
+      if (gy.length === 2) { const g0 = Math.min(gy[0], gy[1]); for (let k = 0; k < 2; k++) if (legs[k].hA != null) legs[k].P.y += (g0 + legs[k].hA - legs[k].P.y) * w; } }
+    // 腳搆不到（彎腰、往後坐時骨盆往後跑）：骨盆往下放到兩隻腳都踩得到
+    if (hp) { let dr = 0; for (let k = 0; k < 2; k++) { const L = RG[k]; if (!legs[k]) continue;
+        const H = L.thigh.b.getWorldPosition(new V()), K = L.shin.b.getWorldPosition(new V()), Af = L.foot.b.getWorldPosition(new V()), R = (H.distanceTo(K) + K.distanceTo(Af)) * REACH, P = legs[k].P, h2 = (P.x - H.x) ** 2 + (P.z - H.z) ** 2;
+        if (H.distanceTo(P) > R && h2 < R * R) dr = Math.max(dr, H.y - P.y - Math.sqrt(R * R - h2)); }
+      if (dr > 0) { const p = hp.getWorldPosition(new V()); p.y -= dr; hp.position.copy(hp.parent.worldToLocal(p)); B.root.updateMatrixWorld(true); } }
+    if (hp && IDLEB.acts.includes(id) && legs[0] && legs[1]) { const P0 = legs[0].P, P1 = legs[1].P, d = new V(P1.x - P0.x, 0, P1.z - P0.z), L2 = d.lengthSq(), p = hp.getWorldPosition(new V());
+      if (L2 > 4 * IDLEB.com * IDLEB.com) { const s = ((p.x - P0.x) * d.x + (p.z - P0.z) * d.z) / L2, mn = IDLEB.com / Math.sqrt(L2), sc = Math.min(1 - mn, Math.max(mn, s)); if (sc !== s) { p.x += (sc - s) * d.x * w; p.z += (sc - s) * d.z * w; hp.position.copy(hp.parent.worldToLocal(p)); B.root.updateMatrixWorld(true); } } }
+    if (hp && IDLEB.acts.includes(id) && legs[0] && legs[1]) { const Dg = Math.PI / 180, ys = [0, 1].map(k => { const L = RG[k], H = L.thigh.b.getWorldPosition(new V()), l1 = H.distanceTo(L.shin.b.getWorldPosition(new V())), l2 = L.shin.b.getWorldPosition(new V()).distanceTo(L.foot.b.getWorldPosition(new V())), P = legs[k].P, h2 = (P.x - H.x) ** 2 + (P.z - H.z) ** 2;
+        return { H, h2, y:th => { const d = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(th * Dg)); return d * d > h2 ? P.y + Math.sqrt(d * d - h2) : -1e9; } }; });
+      const a0 = Math.min(1, Math.max(0, 0.5 + (ys[1].h2 - ys[0].h2) / (2 * IDLEB.h2))), a = a0 * a0 * (3 - 2 * a0), yS = a * ys[0].y(IDLEB.knee[0]) + (1 - a) * ys[1].y(IDLEB.knee[0]), yF = a * ys[1].y(IDLEB.knee[1]) + (1 - a) * ys[0].y(IDLEB.knee[1]), k = IDLEB.soft;   // a：左腳是支撐腳的成數（腳在骨盆正下方比較近的那隻）
+      const lo = Math.min(yS, yF), yT = lo - k * Math.log(Math.exp((lo - yS) / k) + Math.exp((lo - yF) / k)), Hy = a * ys[0].H.y + (1 - a) * ys[1].H.y, dy = (yT - Hy) * w;
+      if (yT > -1e8) { const p = hp.getWorldPosition(new V()); p.y += dy; hp.position.copy(hp.parent.worldToLocal(p)); B.root.updateMatrixWorld(true); } }
+    for (let k = 0; k < 2; k++) { const L = RG[k], g = legs[k]; if (!g) continue;
+      const H = L.thigh.b.getWorldPosition(new V()), dn = g.P.clone().sub(H).normalize(), fq = g.fw.clone(); if (KNEE.acts.includes(id) && RG[0] && RG[1] && RG[0].thigh && RG[1].thigh) { const hl = RG[0].thigh.b.getWorldPosition(new V()).sub(RG[1].thigh.b.getWorldPosition(new V())), pf = new V(-hl.z, 0, hl.x); if (pf.lengthSq() > 1e-10) { pf.normalize(); if (pf.dot(g.fw) < 0) pf.negate(); fq.add(pf).normalize(); } }
+      const fp = fq.addScaledVector(dn, -fq.dot(dn)).normalize();   // 膝蓋往腳尖那邊彎
+      const pole = g.kp ? g.kp.clone().multiplyScalar(1 - w).addScaledVector(fp, w) : fp; pole.addScaledVector(dn, -pole.dot(dn)); if (pole.lengthSq() < 1e-8) pole.copy(fp); pole.normalize();
+      legIK(L.thigh.b, L.shin.b, L.foot.b, g.P, g.W, pole, g.fT, g.fS, w, V, Q); }
+    if (w > 1e-4 && RG.rest && RG.chest) armPose(RG, id, pre, t, V, Q);
+    if (SHFIX.acts.includes(id)) shoulderFix(RG, id, info, w, V, Q);
+    return info;
+  }
+  // 動作結束：手指、肩膀這些站姿不會重擺的骨頭放回原位，骨盆放回站好的位置
+  function reset(RG){
+    if (!REST || !RG || !RG.hips) return; const B = bones(RG);
+    for (const name in REST.q) { const b = B.m[name]; if (b && !B.inAll.has(b)) { const r = REST.q[name]; b.quaternion.set(r[0], r[1], r[2], r[3]); } }
+    if (B.m.Hips) B.m.Hips.position.set(REST.hips[0], REST.hips[1], REST.hips[2]);
+  }
+  SX.moves3d = { ACTS, backOut:BACK_OUT, ready, apply, reset, has:id => !!DATA[id], dataKey:() => JSON.stringify([REST, ACTS, ACTS.map(a => DATA[a.id] || null)]) };   // dataKey：手臂表核對動作資料的指紋用
+})();

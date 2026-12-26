@@ -14,7 +14,7 @@ const G = SX.gl2d = {};
 const API = ['drawImage', 'fillRect', 'strokeRect', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'ellipse', 'rect', 'roundRect',
   'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'scale', 'setTransform', 'transform', 'createPattern', 'createLinearGradient', 'createRadialGradient',
   'measureText', 'fillText', 'strokeText', 'fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'globalCompositeOperation', 'font', 'textAlign', 'textBaseline',
-  'gpu', 'begin', 'grade', 'flush', 'drop', 'prep', 'stats', 'lost', 'uvs', 'mesh', 'depthAt', 'depth3', 'hasDepth'];
+  'gpu', 'begin', 'grade', 'flush', 'drop', 'prep', 'stats', 'lost', 'uvs', 'mesh', 'depthAt', 'depth3', 'hasDepth', 'fresh'];
 G.API = API;
 const SLOTS = 16;                // 一批最多同時用幾張貼圖（WebGL2 保證至少能同時綁 16 張；換圖不用另外送一批）
 const CAP = 1 << 16;             // 一批最多幾個頂點（滿了先送出去）
@@ -309,6 +309,14 @@ P.tex = function(img, kind){
   }
   return t;
 };
+// 每格都會重畫的畫布（canvas.live，3D 登山客）：貼之前叫一次，把新的內容傳上去；不做縮小版、不放圖集（drawImage 用 l 這一種）
+P.fresh = function(img){
+  if (this.lost) return; const e = this.texs.get(img), gl = this.gl;
+  if (this.n) this.flush();
+  if (!e || !e.l || e.w !== img.width || e.h !== img.height) { this.drop(img); return; }   // 還沒傳過、大小變了：drawImage 時整張重新傳
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, e.l); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img); this.st.uploads++; this.slots.length = 0; this.bound[0] = null;   // 綁定換過了：下一批重新綁
+};
 // 預先傳上去（trail.js 換山後每格花一點時間做，第一次看到時不會卡）
 P.prep = function(img, rep){ this.tex(img, rep ? 'p' : 's'); };
 // 畫布不用了：刪掉它的貼圖（trail.js 的 free() 會呼叫）
@@ -316,7 +324,7 @@ P.drop = function(img){
   const e = img && this.texs.get(img); if (!e) return;
   if (this.n) this.flush();
   if (e.at) { this.atFree(e.at); e.s = null; }
-  for (const k of ['s', 'p', 'm', 'g', 'u']) if (e[k]) { this.gl.deleteTexture(e[k]); this.bytes -= e['b' + k] || 0; }
+  for (const k of ['s', 'p', 'm', 'g', 'u', 'l']) if (e[k]) { this.gl.deleteTexture(e[k]); this.bytes -= e['b' + k] || 0; }
   this.texs.delete(img); this.list.delete(img); this.slots.length = 0;
 };
 // 卸下 age 毫秒以上沒畫到的貼圖（畫布、美術圖本身留著，再用到時重新傳上去；畫面不變）
@@ -547,7 +555,7 @@ P.drawImage = function(img, a, b, c, d, e, f, g, h){
   else if (c !== undefined) { dx = a; dy = b; dw = c; dh = d; }
   else { dx = a; dy = b; dw = iw; dh = ih; }
   if (!(this.globalAlpha > 0)) return;
-  const add = this.blendFor(), t = this.tex(img, 's'); if (!t) return;
+  const add = this.blendFor(), t = this.tex(img, img.live ? 'l' : 's'); if (!t) return;
   if (this.n + 6 > CAP) this.flush();
   const col = pack(1, 1, 1, this.globalAlpha, add), s = this.slot(t), m = this.m, at = this.texs.get(img).at;
   let u0, v0, u1, v1;

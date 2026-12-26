@@ -19,6 +19,9 @@ tools/*
 !tools/framecheck.js
 !tools/mapclick.js
 !tools/turnaudit.detect.js
+!tools/hiker3d_files.js
+!tools/hiker3d_armtab/
+tools/hiker3d_armtab/原表_最近一次.json
 .claude/
 HANDOFF.md
 art/raw/

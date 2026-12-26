@@ -2040,7 +2040,8 @@ function useGL(on){
 // 全 3D 試作（js/full3d.js）：測試網址 ?g3d=full 才開，只有象山，玩家看不到。步態、速度照舊在這裡算（updHero），full3d 只負責畫
 // S.geo：這座山的路線資料給 full3d 蓋場景（每段的高度、方向、階梯、路寬、兩側地形），跟舊畫法同一份資料
 const F3D_P = /[?&]g3d=full\b/.test(location.search), F3D_IDS = ['xiangshan'];
-S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, horNow:HOR, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh }; };
+S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, horNow:HOR, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh,
+  shd:SHD, light:qs.light, hdx:(pC[jhG + 1] - pC[jhG]) / SEG, dpr:DPR, qLow:qs.lvl >= QUAL.dpr.length - 1, act:gait.act, actT:gait.at, actDur:gait.dur }; };   // 給 3D 登山客：太陽影子方向和深淺、腳下的路在畫面上往右偏多少（每往前一公尺）、解析度、畫質是不是已經最低、正在做哪個小動作（做到第幾秒、總共幾秒）
 S.g3d = g3Id;   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
 S.gl = function(on, trim){ if (on != null) useGL(on); if (trim != null && glc) glc.trim(trim); return { on:!!(ctx && ctx.gpu), ok:!!glc, stats:ctx && ctx.gpu ? ctx.stats() : null }; };   // trim：測試用，馬上卸下這麼多毫秒沒畫到的貼圖（平常 gl2d 自己 30 秒卸一次）   // 測試掛鉤：現在用哪一種畫筆、這一格送了幾批（給 true／false 直接換）
 S.resize = function(){
@@ -2122,7 +2123,7 @@ SX.altLoad = m => SX.altReady(m) || !SX.full3d || !SX.full3d.loadReal ? Promise.
 SX.altAt = (m, f) => { const X = XSR_P && XSR[m.id]; if (!X) return SX.altLin(m, f); f = clamp(f, 0, 1);
   const h0 = X.route[0][0], h1 = X.route[X.len][0]; return xsrP(X, f * X.len)[0] + (m.startAlt - h0) * (1 - f) + (m.alt - h1) * f; };
 S.realFail = id => { XSF[id] = 1; };
-// 路線資料由 js/full3d.js 讀進來交給 S.realXS（這個檔每格都在跑，不自己連線）。檔案：h0 起點高度、d 每公尺高度差（公分）、st 石階區段
+// 路線資料由 js/hero3d.js 讀進來交給 S.realXS（這個檔每格都在跑，不自己連線）。檔案：h0 起點高度、d 每公尺高度差（公分）、st 石階區段
 S.realXS = function(id, j){ const n = j.len + 1, r = new Array(n), st = new Uint8Array(n); let h = j.h0;
   for (const s of j.st) for (let i = s[0]; i <= s[1]; i++) st[i] = 1;
   for (let i = 0; i < n; i++) { if (i) h += j.d[i - 1]; r[i] = [h / 100, st[i]]; }
@@ -2229,8 +2230,12 @@ const LEAFC = ['#8fbf5a', '#d9a441', '#c9703f', '#6fa85a'];
 let vRef = 0;
 // 平路一個循環（兩步）走幾公尺：每秒 walkHz 步，步子跟著速度變；一步小於 minStep（步頻方案 C：0.38 公尺）就不再變小，改成每秒步數變少（主人 2026-12-22 選 C）
 // 3D 登山客、寵物都照這個（S.stride()），兩邊不各算一套
+function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個
+function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 一段有 n 階時，爬階梯一步走幾公尺
+// 腳下這一段和往前三段各自一個循環走幾公尺（階梯段＝兩步，其他＝flatCycle）；at：那一段的起點離現在幾公尺。只交給 3D 登山客看
+function cycAhead(){ const si = Math.floor(hero.pd / SEG), a = []; for (let k = 0; k <= 3; k++) { const r = sAt(si + k) === 1 ? eAt(si + k + 1) - eAt(si + k) : 0, n = r > 0 ? stepsOf(r) : 0; a.push({ at:(si + k) * SEG - hero.pd, stair:n > 0, cycle:n ? 2 * stairStepOf(n) : flatCycle() }); } return a; }
 function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
-S.stride = () => ({ cycle:strideOf(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；step：一步幾公尺；hz：現在每秒幾步
+S.stride = () => ({ cycle:strideOf(), flat:flatCycle(), now:hero.stepL > 0 ? 2 * hero.stepL : flatCycle(), ahead:cycAhead(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；step：一步幾公尺；hz：現在每秒幾步
 // 階梯上前進速度倍率：每秒踩 stairHz 階 → 速度 = stairHz × 一階的長度，換成這座山平常速度的倍數；最多 1（不會比平路快）
 function stairK(stepL){ return vRef > 0 ? Math.min(1, GAIT.stairHz * stepL / vRef) : GAIT.stairPace; }
 function updHero(s, t, dt, dist, sp){
@@ -2241,14 +2246,14 @@ function updHero(s, t, dt, dist, sp){
   // 步伐：平路每秒 walkHz 步（每座山一樣，一個循環走 strideOf() 公尺）；階梯上一步踩一階、每秒 stairHz 階，身體往前傾一點
   // 階梯上步伐相位跟畫面上的踏面對齊：第 4、8 格腳踩上下一階的踏面時，身體剛好開始升上那一階（heroGround）
   const si = Math.floor(dist / SEG), rise = sAt(si) === 1 ? eAt(si + 1) - eAt(si) : 0, nSt = rise > 0 ? stepsOf(rise) : 0;
-  const sm = stairSteps(nSt), stepL = nSt ? SEG / (nSt * sm) : 0, dd = dist - hero.pd;
+  const sm = stairSteps(nSt), stepL = nSt ? stairStepOf(nSt) : 0, dd = dist - hero.pd;
   hero.stepL = stepL;
   // 上坡多陡（0～1）：看腳下往前三段的平均坡度，階梯段不算（階梯有自己的節奏）；慢慢變
   const gr = nSt ? 0 : (eAt(si + 3) - eAt(si)) / (3 * SEG);
   hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dt * 2);
   climbUpd(si, dt);
   if (Math.abs(dd) < 3 && hero.pd >= 0) {
-    let inc = dd / (nSt ? 2 * stepL : strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up)) * TAU;
+    let inc = dd / (nSt ? 2 * stepL : flatCycle()) * TAU;
     if (nSt && dd > 0) {
       // 這一步走到哪（0～1）→ 相位該在哪；差多少在接下來半步內慢慢補上（只往前補，腳不會倒著走），從一般走路圖換過來步伐接得上
       const u = (dist / SEG - si) * nSt * sm, e = u - Math.floor(u);
@@ -2867,14 +2872,16 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   else drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
-  if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
+  const h3 = (!sit && !onB) || (bart && SX.full3d && SX.full3d.sits && SX.full3d.sits()) ? SX.full3d && SX.full3d.hero && SX.full3d.hero(s) : null;   // 3D 登山客（js/full3d.js）：畫好的人和他的影子；沒有就畫手繪的
+  if (h3) { /* 影子跟人畫在同一張（照兩隻腳和太陽方向） */ }
+  else if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
   else if (onB) ctx.drawImage(CONTACT, X - 34 * u, Y - 8 * u, 68 * u, 14 * u);
   else footShadow(X, Y, u, sw, sh, SCALE.hero * 100, LOOK.shadow.hero, jhG);   // 跟著太陽拉長，比一般影子深一點
-  if (!sit) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
+  if (!sit && !h3) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
+  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(HZ - h3.near); } ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); LIT.on = false; heroFront = !bart; if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); return; }
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u * (1 - 0.05 * hero.stair * hero.mv));   // 爬階梯：身體往前傾，從背後看起來矮一點點
   heroDapUpd(t);   // 森林裡地上的光斑走到身上（只有自己）
-  if (!onB && !sit && SX.full3d && SX.full3d.heroOn && SX.full3d.heroOn()) { /* 測試網址開了 3D 登山客（開關在 js/full3d.js）的象山：人改由 F3.hero 畫（3D 模型），影子、寵物照舊；坐下、躺下、模型還沒載好照舊畫手繪的人 */ }
-  else if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
+  if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
   ctx.restore();
   LIT.on = false; LIT.dap = 0; benchArt = false;
   heroFront = !bart;   // 之後畫的都在登山客前面（坐長椅的整張圖本身就含長椅，不算）
@@ -4595,6 +4602,7 @@ function drawProp(o, i, j, f, fq, t, fade){
   if (o.ex && o.type === 'fire' && (isNight || sunVis < 0.5)) fireGlow(x, y - dh * 0.4, gs, t);   // 小營火：天暗了有一圈暖光
   if (o.ex && o.a < 1) { if (o.a <= 0.01) return; ctx.globalAlpha = fade * o.a; }
   const bArt = o === benchO && !heroDone && !!ART.get('hiker_bench');   // 坐長椅休息：整張「人坐在長椅上」的圖取代空長椅
+  if (bArt && SX.full3d && SX.full3d.sits && SX.full3d.sits()) drawSpr(sp, x, y, gs, fq, 1, fade);   // 3D 登山客坐長椅：3D 只畫人，空長椅照畫
   if (bArt) { drawHero(curS, t, x, y, gs, true); heroDone = true; ctx.globalAlpha = fade; }
   else drawSpr(sp, x, y, gs, fq, 1, fade);
   if (o === benchO && !heroDone && !bArt) { drawHero(curS, t, x, y - SCALE.benchSeat * 1.12 * gs, gs); heroDone = true; ctx.globalAlpha = fade; }   // 坐在長椅上：畫在長椅前面（椅面在圖高 47%，椅面中間再往後一點）
@@ -4608,6 +4616,7 @@ function drawProp(o, i, j, f, fq, t, fade){
   }
 }
 // 遠處地面合成兩段畫：暫時把第 j 段的近端換成第 j-1 段的近端（畫完地面馬上換回來）
+let DEPQ = 0;   // 現在畫的這一段在立體地面的哪個遠近（畫完 3D 登山客換回來）
 const LOD_PX = 1.5, LODV = new Float64Array(6); let lodSkip = false;
 // 每段地面、路面的遠端往近處縮幾像素（近端往近處多畫 0.7 像素）：縮 1 像素時兩段之間留 0.3 像素的縫，遠處草地貼圖淡掉後，
 // 彎道上的開闊草原會露出一條條背景的亮線；縮 0.6 像素兩段剛好疊 0.1 像素，底色幾乎不會蓋到後面那段的貼圖
@@ -4628,7 +4637,7 @@ function drawWorld(b, t, jHi, jLo, far){
   HS.zd = HS.on && !far ? hzPlan(b, jHi) : HZB.z;   // 這一輪霧帶畫到離鏡頭幾公尺時蓋（遠景快取一格只畫一截、照舊）
   for (j = jHi; j >= jLo; j--) {
     gmk(0); if (HS.on && pZ[j] < HS.zd) { HS.on = false; horizonBand(HS.y, HZB.a, HS.sky, HS.z); }
-    if (G3) ctx.depthAt(pZ[j] * 0.995);   // 立體地面試作：這段的東西在這個遠近（比它近的地面擋得住它）
+    if (G3) ctx.depthAt(DEPQ = pZ[j] * 0.995);   // 立體地面試作：這段的東西在這個遠近（比它近的地面擋得住它）
     // 遠處兩段地面在畫面上加起來不到 LOD_PX 像素高：合成一段畫（在比較遠的那段畫、近的那段跳過），地面的填色少一半，看起來一樣
     const skipG = lodSkip; lodSkip = false; CQ.j = j;
     // 彎道上這三個點不在一條直線上（中間那點偏開超過半個像素）就不合併：合成一段會切掉彎的外側，露出一條條背景的細縫
@@ -5482,7 +5491,7 @@ S.render = function(s){
   curS = s; curT = t;
   if (s.dt > 0) qualTick(s.fps, dt); else qs.last = 0;   // 拍照時重畫那一格（dt = 0）不算，下一格也不拿來比
   updPalette(wx, frac, dt); litUpd(); shdUpd(); sunUpd(s.dt); updHero(s, t, dt, dist, sp); stepMates(dt); talkF++;
-  if (F3D_P && SX.full3d && SX.full3d.draw(s, dist, dt, F3D_IDS.indexOf(M.id) >= 0)) return;   // 全 3D 試作畫了這一格（別座山、畫不了、太慢退回時回 false，照舊往下畫）
+  if (F3D_P && SX.full3d && SX.full3d.draw && SX.full3d.draw(s, dist, dt, F3D_IDS.indexOf(M.id) >= 0)) return;   // 全 3D 試作畫了這一格（別座山、畫不了、太慢退回時回 false，照舊往下畫）
   if (ctx.gpu) ctx.begin();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.lineJoin = ctx.lineCap = 'round';
   // 鏡頭：在登山客後上方，x 對準登山客所在深度的路中心
@@ -5535,8 +5544,6 @@ S.render = function(s){
 };
 
 // ═════════ 對外：查詢與互動 ═════════
-// 象山的 3D 登山客：整個畫面照原本的畫法畫完，再把 3D 登山客畫在上面一層（站的位置、大小照原本的人）
-{ const R0 = S.render; S.render = function(s){ R0(s); if (SX.full3d && SX.full3d.hero) SX.full3d.hero(s, !!M && M.id === 'xiangshan'); }; }
 S.hitTest = function(x, y){
   // 同山遇見的山友：點他（身體到名牌）→ 打招呼、加好友的小卡
   for (const mt of mates) if (mt.ghost && onScr(mt) && Math.abs(x - mt.sx) < Math.max(22, 40 * mt.u) && y > mt.ty - 6 && y < mt.sy + 6) return { who:{ id:mt.id, name:mt.name } };
@@ -5587,7 +5594,6 @@ S.snapshot = function(dist, duo){
     const left = clamp(Math.round(fx - comp.fx * cw), 0, sw - cw), top = clamp(Math.round(fy - comp.fy * ch), 0, sh - ch);
     const ow = Math.min(600, cw), oh = Math.round(ow / PHOTO_AR), c = mk(ow, oh), g = c.getContext('2d');
     g.drawImage(ocv, left, top, cw, ch, 0, 0, ow, oh);   // WebGL 畫布：同一段程式裡剛畫完、還沒交給螢幕，讀得到這一格
-    { const h3 = SX.full3d && SX.full3d.heroCanvas && SX.full3d.heroCanvas(); if (h3 && h3.width) { const k = h3.width / sw; g.drawImage(h3, left * k, top * k, cw * k, ch * k, 0, 0, ow, oh); } }   // 象山的 3D 登山客在另一張畫布，疊進照片
     // 檢查有沒有畫出東西改讀這張小照片，不讀登山畫面本身：一直從主畫布讀像素，瀏覽器可能把它改成較慢的繪製方式
     const px = g.getImageData(ow >> 1, oh >> 2, 1, 1).data;
     const url = px[3] === 0 ? '' : c.toDataURL('image/jpeg', 0.74);   // 還是沒畫出東西：不要存一張黑照片
