@@ -856,7 +856,7 @@ function fpPel(RG, yb, yL, yF, wS){
     if (Q && Q.pr) { const t = clamp((Q.od - Q.pr.od0) / Q.pr.len, 0, 1); if (t >= 1) Q.pr = null; else y = yL + Q.pr.r * (1 - s5(t)); }
     else if (yF != null && wS === 0) H3.fpC = yF;
     H3.zL = yb + y; return y; }
-  let P = Q.pz; if (!P) { P = Q.pz = { z:H3.zL != null ? H3.zL : yb + yL, sid:'' }; Q.pr = null; }
+  let P = Q.pz; if (!P) { P = Q.pz = { z:H3.zL != null ? H3.zL : yb + H3.fpC, sid:'' }; Q.pr = null; }
   const k = Q.leg.findIndex(E => E.act && !E.on), E = k >= 0 ? Q.leg[k] : null, O = E ? Q.leg[1 - k] : null;
   if (E && O.act && O.on && P.sid !== k + ':' + E.sid) { P.sid = k + ':' + E.sid;
     const cc = H3.fpC != null ? H3.fpC : P.z - O.g, od = Q.od, p0 = Math.min(E.p, 0.95), span = Math.max(0.05, (E.dLa != null ? E.dLa : od + 0.3) - od), dpf = Q.dd > 0 ? Q.dd * (1 - p0) / span : 0;
@@ -973,7 +973,7 @@ function poseHiker(dist, rest, flat2d, s){   // s：遊戲這一格的狀態（3
   const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; }   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
   // 時鐘：照遊戲每格的時間（跟 game.js 一樣一格最多 0.05 秒，切回前景不會一次跳一大段）；odo：登山客沿路實際走了多遠（登山客座標），杖尖、腳釘在地上都照它
   const now = performance.now(), dt = clamp(((now - (H3.tn || now)) / 1000), 0, 0.05); H3.tn = now;
-  const dd0 = dist - (H3.odD == null ? dist : H3.odD); H3.odD = dist; if (Math.abs(dd0) < 3) H3.odo = (H3.odo || 0) + dd0 * (H3.kw || 1) / H3.g.scale.x; else memReset(true);   // 換山、讀檔（一次跳 3 公尺以上）：記憶全清
+  const dd0 = dist - (H3.odD == null ? dist : H3.odD); H3.odD = dist; if (Math.abs(dd0) < 3) H3.odo = (H3.odo || 0) + dd0 * (H3.kw || 1) / H3.g.scale.x; else { memReset(true); H3.land = null; }   // 換山、讀檔（一次跳 3 公尺以上）：記憶全清
   const tr = hr.turn || 0, dtr = dt > 0 ? (tr - (H3.tr == null ? tr : H3.tr)) / dt : 0; H3.tr = tr;
   let ld = 0; if (flat2d) ld = -TURN.flat * TURN.rate * dtr; else { ld = -(at(dist + TURN.ahead).h - p.h); ld -= TAU * Math.round(ld / TAU); }
   H3.lead = (H3.lead || 0) + (clamp(ld, -TURN.max, TURN.max) - (H3.lead || 0)) * Math.min(1, dt * 6);
@@ -1006,6 +1006,7 @@ function poseFrame(hr, y, gm, dt){
 function memReset(keepMv){
   const RG = H3.rig; if (RG) for (let i = 0; i < 2; i++) if (RG[i]) { RG[i].pst = RG[i].uf = RG[i].pin = RG[i].last = null; RG[i].hold = false; RG[i].fA = null; RG[i].hs = null; RG[i].sl = 0; RG[i].gCk = null; RG[i].u0 = null; }
   if (RG) { RG.fp = null; RG.fpOn = false; }
+  H3.zL = H3.fpC = null;   // 骨盆的絕對高度、平地走路的骨盆高（fpPel）：位置跳開後的地面高度不一樣，不能接著用
   H3.anc = null; H3.anP = null; H3.odP = null; H3.wy = H3.wp = null; H3.s0k = H3.s0z = H3.s0w = null; H3.s0 = false; if (!keepMv) { H3.mvR = null; H3.mvTp = null; H3.ph0 = null; }
 }
 // 一根骨頭在現在的轉動上再多轉 R（登山客座標）
@@ -1060,6 +1061,7 @@ function poseBody(hr, y, gm){
     const qa = RG.all.map(r => r.b.quaternion.clone()), sc = H3.g.scale.x, gr = gm ? u => gm(u * sc) / sc : () => 0;
     const gW = hr.gdW == null ? hr.gd || 0 : hr.gdW, Wf = walkSlope(gW, flatMix(hr.mv == null ? 1 : hr.mv, H3.lead || 0, gW)), sL = (hr.stepL || H3.stA || 0.4) * (H3.kw || 1), Wst = stairParams(sL, hr.rise == null ? 0.17 : hr.rise);
     RG.fpOn = !!fpTick(RG, hr, gr, y / sc, ph, Wf, Wst, H3.S / sc, 2 * sL / sc, wS); const fa = RG.fpOn && (RG.fp.leg[0].act || RG.fp.leg[1].act);
+    if (wS > 0 && H3.fpC == null) { const Q = RG.fp, on = RG.fpOn; RG.fp = null; RG.fpOn = false; H3.fpC = walkPose(RG, ph, H3.S / sc, () => 0, WALK).y; RG.fp = Q; RG.fpOn = on; H3.wy = H3.wp = null; }   // 一開始就站在階梯上（接續進度）：還沒走過平地，先算一次平地走路的骨盆高給 fpPel 用
     let o = wS < 1 ? walkPose(RG, ph, H3.S / sc, gr, Wf) : null;
     if (wS > 0) { const qw = o && RG.all.map(r => r.b.quaternion.clone()), o2 = walkPose(RG, ph, 2 * sL / sc, gr, Wst);   // 一階的長度換成 3D 步道上實際走多遠
       if (o) { RG.all.forEach((r, k) => r.b.quaternion.copy(qw[k].slerp(r.b.quaternion, wS))); const yM = lerp(o.y, o2.y, wS), y9 = fpPel(RG, y / sc, yM, o.y, wS), lt9 = o.lt.map((t, k) => ({ B:t.B, a:t.a && o2.lt[k].a ? (v => { v.y += yM - y9; return v; })(t.a.clone().lerp(o2.lt[k].a, wS)) : null, th:lerp(t.th, o2.lt[k].th, wS), tt:lerp(t.tt, o2.lt[k].tt, wS), dy:lerp(t.dy, o2.lt[k].dy, wS) })); fpSolve(lt9, wS < 0.5 ? o.W : o2.W); o = { lt:lt9, x:lerp(o.x, o2.x, wS), y:y9, back:wS < 0.5 ? o.back : o2.back, on:wS < 0.5 ? o.on : o2.on, ua:wS < 0.5 ? o.ua : o2.ua, hy:wS < 0.5 ? o.hy : o2.hy, W:wS < 0.5 ? o.W : o2.W }; } else { o = o2; fpPelOne(RG, o, y / sc, null, 1); } } else if (o) fpPelOne(RG, o, y / sc, o.y, 0); fpHeel(RG, o && o.lt);
@@ -1534,13 +1536,14 @@ function bottleSkel(body, e){
 }
 // 頭燈晚上才戴。動作試衣間用 F3.rig.pose(rig, { gear:{ pack, pole, lamp } }) 指定
 const GEAR3D = { dir:'gear3d/', slots:['pack', 'pole', 'lamp', 'hat', 'rain', 'extra'] };   // 圓邊帽也從檔案載（有貼圖）；載好以前先畫身體模型上那頂
+const RAIN_FREE = 'rain_light';   // 下雨時沒有雨衣（或壞了）也照手繪的登山客一樣穿黃雨衣：只有樣子，效果照舊看有沒有雨衣
 const GEARC = {};   // 讀過的裝備檔（每個 id 一份，穿上時複製一份）
 function gearWant(){
   if (H3.gearFix) return H3.gearFix;
   const g = SX.gearSave ? SX.gearSave() : null, w = {};
   for (const sl of GEAR3D.slots) { const it = g && SX.gearOn && SX.gearWorn ? SX.gearWorn(g, sl) : SX.gearBase ? SX.gearBase(sl) : null; if (it) w[sl] = it.id; }
   if (w.lamp && !(G && G.night)) delete w.lamp;
-  const wk = SX.gearWx && SX.gearWx.kind; if (wk !== 'rain') delete w.rain; if (wk !== 'snow') delete w.extra;   // 雨衣下雨才穿、冰爪下雪才套（跟耐久掉的時候一樣）
+  const wk = SX.gearWx && SX.gearWx.kind; if (wk !== 'rain') delete w.rain; else if (!w.rain) w.rain = RAIN_FREE; if (wk !== 'snow') delete w.extra;   // 雨衣下雨才穿、冰爪下雪才套（跟耐久掉的時候一樣）
   return w;
 }
 function gearTick(){
@@ -2043,9 +2046,9 @@ let HGID = null, slowT = 0, slowN = 0, heroT = 0;
 F3.hk = function(){ return { H3, GLB, T, heroY, at, ST, tAt, cam, SH3, HA }; };   // 測試掛鉤：量登山客的關節角度、腳底位置
 F3.gearTest = function(g){ if (H3) H3.gearFix = g || null; };   // 測試用：指定穿哪些裝備（null＝照存檔）
 // ───────── 登山途中的動作：遊戲原本什麼時候停下來做什麼（trail.js 的 gait.act、登頂），就在那時候做 3D 的動作，不新增時機 ─────────
-// on：哪些動作開著（還沒定版的先關，關著就只是站著；bench 關著時坐長椅照舊用手繪的整張圖）。of：手繪的動作圖 → 3D 動作（擦汗、看風景、開心小跳還沒有 3D 動作，先站著待機）
+// on：哪些動作開著（還沒定版的先關，關著就只是站著；bench 關著時坐長椅照舊用手繪的整張圖）。of：手繪的動作圖 → 3D 動作（關著的、檔案裡還沒有的先站著待機；look：看右邊，look_l：看左邊；開心小跳、戴頭盔沒有 3D 動作，站著）
 // walk：hero.mv 小於多少算停下來；fast：做一次的動作比遊戲停下來的時間長時，照比例加快到剛好做完；photo：登頂照拍歡呼做到幾成的樣子
-const HA = { on:{ idle:true, cheer:true, drink:true, tired:true, wave:true, bench:false }, of:{ breath:'tired', drink:'drink', look:'idle', wipe:'idle', hop4:'idle', helmet:'idle' }, walk:0.3, photo:0.4, cur:null, ask:null, topped:false };
+const HA = { on:{ idle:true, cheer:true, drink:true, tired:true, wave:true, bench:false, look:false, look_l:false, wipe:false }, of:{ breath:'tired', drink:'drink', look:'look', wipe:'wipe', hop4:'idle', helmet:'idle' }, walk:0.3, photo:0.4, cur:null, ask:null, topped:false };
 F3.act = function(id){ if (HA.on[id]) HA.ask = id; };   // 做一次某個動作（揮手：遊戲現在沒有自己揮手的時機，先留著入口）
 F3.sits = function(){ return HA.on.bench && !!H3 && !!H3.ok && !ST.off; };   // 坐長椅是不是也用 3D
 function heroAct(s, hr, dt){
@@ -2054,15 +2057,16 @@ function heroAct(s, hr, dt){
   if (!(s.dt > 0) && top && HA.on.cheer && M.has('cheer')) return { act:'cheer', t:meta('cheer').dur * HA.photo };   // 登頂照：這一格直接擺歡呼的樣子，正在做的動作不動
   const HOUT = M.backOut; let want = null, t = null;   // HOUT：動作收回站姿幾秒
   if (s.rest) want = C && C.id === 'benchidle' || (C && C.id === 'bench' && C.t >= meta('bench').dur) ? 'benchidle' : 'bench';
-  else if (G.act) { want = HA.of[G.act.replace(/^hiker_(rain_)?/, '')] || null; const A = want && meta(want);
+  else if (G.act) { want = HA.of[G.act.replace(/^hiker_(rain_)?/, '')] || null; if (want === 'look' && G.actF) want = 'look_l'; if (want && !(HA.on[want] && M.has(want))) want = 'idle'; const A = want && meta(want);
     if (A && A.once) t = G.actT * (A.dur + A.back) / G.actDur; else if (G.actDur - G.actT < HOUT) want = null; }   // 做一次的動作：頭尾對齊遊戲停下來的時間；一直重複的：提早收，走起來時剛好收完
   else if (HA.ask) want = HA.ask;
   else if (top) want = HA.topped ? 'idle' : 'cheer';
   else if (hr.mv < HA.walk) want = 'idle';
   if (want && !(HA.on[want === 'benchidle' ? 'bench' : want] && M.has(want))) want = null;
-  if (C && C.id !== want && !(C.id === 'bench' && want === 'benchidle')) { C.t += dt; C.out = (C.out || 0) + dt; if (C.out < HOUT && !(meta(C.id).once && C.t >= meta(C.id).dur + meta(C.id).back)) return { act:C.id, t:C.t, out:C.out }; HA.cur = null; return null; }   // 換動作：先把現在這個收回站姿
+  if (C && (C.id !== want || C.out) && !(C.id === 'bench' && want === 'benchidle')) { C.t += dt; C.out = (C.out || 0) + dt; if (C.out < HOUT && !(meta(C.id).once && C.t >= meta(C.id).dur + meta(C.id).back)) return { act:C.id, t:C.t, out:C.out }; HA.cur = null; return null; }   // 換動作、收到一半又要做同一個：先把現在這個收回站姿
   if (!want) { HA.cur = null; return null; }
-  const N = C && C.id === want ? C : (HA.cur = { id:want, t:0 }), A = meta(want); N.out = null; N.t = t != null ? t : N.t + dt;
+  // 做一次的動作（喝水、擦汗）：這次停幾秒（actDur）是 trail.js 開始停的那刻就決定好的，整段（含收回站姿）照它伸縮；手臂表也查同一個 t，不另外算時間
+  const N = C && C.id === want ? C : (HA.cur = { id:want, t:want === 'benchidle' && C ? meta(want).in : 0 }), A = meta(want); N.out = null; N.t = t != null ? t : N.t + dt;   // 坐下後接著坐著：不從站姿重新換過去，直接接上
   if (A.once && !s.rest && N.t >= A.dur + A.back) { HA.cur = null; if (want === HA.ask) HA.ask = null; else if (want === 'cheer') HA.topped = true; return null; }
   return { act:N.id, t:N.t };
 }
@@ -2112,12 +2116,17 @@ function heroReady(){   // 第一次換上 3D 的人以前：模型、臉、身�
   for (const sl of GEAR3D.slots) if (GR[sl] && !GR[sl].objs.length) return false;
   return (H3.ok = true);
 }
+// 落在階梯中間（在階梯上接續進度、切回前景）：兩隻腳還沒有踩過的腳印，頭兩步會懸空。先畫手繪的，3D 在後面走滿一圈（兩步）站穩了才換上；落在平地、坡上馬上換。H3.land：從哪裡開始等（公尺），true＝站穩了
+function landed(dist, hr){
+  if (H3.land === true) return true; if (!(hr.stair > 0.01 || hr.stepL > 0)) return (H3.land = true); if (H3.land == null) H3.land = dist;
+  return dist - H3.land >= SX.scene.stride().now ? (H3.land = true) : false;
+}
 // 回傳 { cv, sw, sh, x, y, w, h, near }：畫布左上角 sw × sh 像素那塊，貼在畫面 (x, y)、寬 w、高 h；回 null＝這一格照舊畫手繪的人
 F3.hero = function(s){
   if (!HERO || ST.off || s.sleep) return null; if (!GLB) { if (SX.art && SX.art.ready()) libLoad(); return null; }
   if (!R && !init()) return null;
   G = SX.scene.geo(); const hr = G.hero; if (!hr.u) return null;
-  if (HGID !== G.id + ':' + G.N) { HGID = G.id + ':' + G.N; buildPath(); if (H3) { H3.anc = null; H3.ryO = null; } }
+  if (HGID !== G.id + ':' + G.N) { HGID = G.id + ':' + G.N; buildPath(); if (H3) { H3.anc = null; H3.ryO = null; H3.land = null; } }
   if (!H3) { const g = new T.Group(), body = new T.Group(); body.position.y = HK.py; g.add(body); scene.add(g); H3 = { g, body, sh:new T.Object3D(), am:new T.Object3D(), loft:{ ring:function(){}, pa:{}, na:{} } }; }
   if (!H3.rig) attachModel(); if (!H3.rig) { quit('norig'); return null; }
   const t0 = performance.now(), gap = t0 - heroT; heroT = t0;
@@ -2125,7 +2134,7 @@ F3.hero = function(s){
   const dist = Math.max(0, s.dist || 0), gs = hr.u * 100, D = G.F / gs, sc = 1.76 * 0.95 / HK.tall;   // 原本的人高 SCALE.hero × 95 公分
   const ry0 = G.hdx != null ? -Math.atan(G.hdx) : -(hr.turn || 0) * TURN.yaw, rd = H3.rdP == null ? 1e9 : Math.abs(dist - H3.rdP); H3.rdP = dist;
   const ry = H3.ryO = H3.ryO == null || rd > 2 ? ry0 : H3.ryO + (ry0 - H3.ryO) * (1 - Math.exp(-rd / HERO_TURN));   // 路的方向在路段接點會突然轉：人照走的距離慢慢轉過去；擺姿勢前先轉好，踩著的腳才照真的朝向補回來（不會在地上轉一下）
-  poseHiker(dist, false, true, s); if (!heroReady()) return null;
+  poseHiker(dist, false, true, s); if (!heroReady() || !landed(dist, hr)) return null;
   const y0 = heroY(dist, false), ox = (H3.ox || 0) * sc; H3.g.position.set(ox * Math.cos(ry), H3.g.position.y - y0, -ox * Math.sin(ry)); H3.g.rotation.y = ry;   // 左右晃是照登山客自己的左右（轉彎時人是斜的），踩著的腳才不會跟著晃
   H3.g.scale.setScalar(sc); H3.g.updateMatrixWorld(true); shadowTick(dist, y0);
   // 只畫人附近那一塊，畫布大小不夠才放大

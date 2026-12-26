@@ -2041,7 +2041,7 @@ function useGL(on){
 // S.geo：這座山的路線資料給 full3d 蓋場景（每段的高度、方向、階梯、路寬、兩側地形），跟舊畫法同一份資料
 const F3D_P = /[?&]g3d=full\b/.test(location.search), F3D_IDS = ['xiangshan'];
 S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, horNow:HOR, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh,
-  shd:SHD, light:qs.light, hdx:(pC[jhG + 1] - pC[jhG]) / SEG, dpr:DPR, qLow:qs.lvl >= QUAL.dpr.length - 1, act:gait.act, actT:gait.at, actDur:gait.dur }; };   // 給 3D 登山客：太陽影子方向和深淺、腳下的路在畫面上往右偏多少（每往前一公尺）、解析度、畫質是不是已經最低、正在做哪個小動作（做到第幾秒、總共幾秒）
+  shd:SHD, light:qs.light, hdx:(pC[jhG + 1] - pC[jhG]) / SEG, dpr:DPR, qLow:qs.lvl >= QUAL.dpr.length - 1, act:gait.act, actF:gait.aflip, actT:gait.at, actDur:gait.dur }; };   // 給 3D 登山客：太陽影子方向和深淺、腳下的路在畫面上往右偏多少（每往前一公尺）、解析度、畫質是不是已經最低、正在做哪個小動作（actF：左右相反；做到第幾秒、總共幾秒）
 S.g3d = g3Id;   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
 S.gl = function(on, trim){ if (on != null) useGL(on); if (trim != null && glc) glc.trim(trim); return { on:!!(ctx && ctx.gpu), ok:!!glc, stats:ctx && ctx.gpu ? ctx.stats() : null }; };   // trim：測試用，馬上卸下這麼多毫秒沒畫到的貼圖（平常 gl2d 自己 30 秒卸一次）   // 測試掛鉤：現在用哪一種畫筆、這一格送了幾批（給 true／false 直接換）
 S.resize = function(){
@@ -2878,7 +2878,7 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   else if (onB) ctx.drawImage(CONTACT, X - 34 * u, Y - 8 * u, 68 * u, 14 * u);
   else footShadow(X, Y, u, sw, sh, SCALE.hero * 100, LOOK.shadow.hero, jhG);   // 跟著太陽拉長，比一般影子深一點
   if (!sit && !h3) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
-  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(HZ - h3.near); } ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); LIT.on = false; heroFront = !bart; if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); return; }
+  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(HZ - h3.near); } drawDust(); ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); LIT.on = false; heroFront = !bart; if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); return; }
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u * (1 - 0.05 * hero.stair * hero.mv));   // 爬階梯：身體往前傾，從背後看起來矮一點點
   heroDapUpd(t);   // 森林裡地上的光斑走到身上（只有自己）
   if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
@@ -5343,15 +5343,20 @@ S.burst = function(x, y, kind, n){
 };
 // 粒子畫在整體調色之後（調色不會再乘到它們）：塵土的顏色自己乘上這一格的時間天氣調色，晚上才不會在暗暗的路上亮亮的發光
 const DUSTC = [0, 0, 0];
+const dustA = night => LOOK.dust.a * (night ? LOOK.dust.night : 1);
+function dustDot(p, dA, col){ const k = p.life / p.max; ctx.globalAlpha = k * dA; dot(ctx, p.x, p.y, p.sz * (1.8 - k), col); }
+// 3D 登山客：腳邊的塵土畫在人的後面（鞋子才不會被蓋得像半透明）。畫在整體調色之前，顏色不用自己先乘調色；這一格 drawParts 就不再畫塵土
+let dustUnder = false;
+function drawDust(){ const dA = dustA(isNight), c = css(LOOK.dust.col); for (const p of parts) if (p.on && p.kind === PK.dust) dustDot(p, dA, c); ctx.globalAlpha = 1; dustUnder = true; }
 function drawParts(dt){
-  const D = LOOK.dust, dA = D.a * (isNight ? D.night : 1);
+  const D = LOOK.dust, dA = dustA(isNight), under = dustUnder; dustUnder = false;
   for (let c = 0; c < 3; c++) DUSTC[c] = D.col[c] * cGrade[c] / 255;
   const dCss = css(DUSTC);
   for (let i = 0; i < parts.length; i++) {
     const p = parts[i]; if (!p.on) continue;
     p.life -= dt; if (p.life <= 0) { p.on = 0; continue; }
     const k = p.life / p.max; p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt;
-    if (p.kind === 0) { ctx.globalAlpha = k * dA; dot(ctx, p.x, p.y, p.sz * (1.8 - k), dCss); }   // 一般混色（不是加亮）
+    if (p.kind === 0) { if (!under) dustDot(p, dA, dCss); }   // 一般混色（不是加亮）
     else if (p.kind === 1) {
       p.vy += 160 * dt; ctx.globalAlpha = Math.min(1, k * 2); ctx.fillStyle = p.col;
       ctx.beginPath(); ctx.ellipse(p.x, p.y, p.sz, p.sz * 0.45, p.rot, 0, TAU); ctx.fill(); ctx.strokeStyle = INK; ctx.lineWidth = 0.8; ctx.stroke();
