@@ -768,7 +768,7 @@ function fpPlace(gr, F, hz, dL, dT, raw, from, SL, yO, nb, stop, tr, dT2){
   const cost = h => { const y = S.G[S.ix(h + Lf / 2)], hh = Hh + Math.min(yO == null ? y : yO, y) - y, hi = Math.min(dL + hz + Math.sqrt(Math.max(0, R * R - hh * hh)) - FPR.mrg - F.au, stop ? 9 : raw + FPR.slk[1]), lo = stop ? -9 : dT + nb - FPR.slk[0];
     return stop ? 10 * Math.max(0, h - hi) + Math.abs(h - raw) : Math.max(0, lo - h, h - hi) + (from == null ? 0 : 4 * Math.max(0, Math.abs(h - from) - FPR.stride * SL)); };
   if (!stop && ok(raw) && cost(raw) < 1e-9) return { h:raw, nat:false };   // 原本的落點就合格：一公釐都不動
-  if (!stop && tr != null && S.R[S.ix(tr)] === 0) { let can = false; for (let h = a; h <= dL + 1.2 && !can; h += 0.01) can = ok(h) && !far(h); if (!can) { up = 0; let all = false; const back = dT2 + hz - Math.sqrt(Math.max(0, R * R - Hh * Hh)); for (let h = a; h <= dL + 1.2 && !all; h += 0.01) all = ok(h) && !far(h) && back <= h + F.au + FPR.mrg; if (!all) up = 1; } }   // 原地那層：落地搆得到、到離地那一刻（人走到 dT2）也還搆得到才用，不然照原本那一階
+  if (!stop && tr != null) { let can = false; for (let h = a; h <= dL + 1.2 && !can; h += 0.01) can = ok(h) && !far(h); if (!can) { up = 0; let all = false; const back = dT2 + hz - Math.sqrt(Math.max(0, R * R - Hh * Hh)); for (let h = a; h <= dL + 1.2 && !all; h += 0.01) all = ok(h) && !far(h) && back <= h + F.au + FPR.mrg; if (!all) up = 1; } }   // 原地那層（進階梯第一步、階梯中間都一樣）：上一階腿伸直也搆不到，而且原地那層落地搆得到、到離地那一刻（人走到 dT2）也還搆得到才用，不然照原本那一階
   let best = null; for (let h = a; h <= dL + 1.2; h += 0.01) { if (!ok(h)) continue; const c = cost(h), dr = Math.abs(h - raw); if (!best || c < best.c - 1e-9 || (c < best.c + 1e-9 && dr < best.dr)) best = { h, c, dr }; }
   return { h:best ? best.h : raw, nat:false };
 }
@@ -960,7 +960,7 @@ function walkPose(RG, ph, S, gr, W){
       for (let it = 0; it < 2; it++) {
         const sh = Math.atan2(-(A.z - K.z), -(A.y - K.y)), tg = sh + crv(FOOT.ank, f) * Math.PI / 180, w0 = 1 - sm(clamp(t / 0.12, 0, 1)), w1 = sm(clamp((t - 0.85) / 0.15, 0, 1));
         thn = lerp(lerp(tg, L.st0, w0), W.hs * L.hk, w1);
-        const ttn = thn + mt, Lt = F.au + F.tip - F.lf, ju = F.lf - F.au, jy = F.hb - F.ay, tpu = ju * Math.cos(thn) - jy * Math.sin(thn) + Lt * Math.cos(ttn) + F.hb * Math.sin(ttn), tipY = A.y + ju * Math.sin(thn) + jy * Math.cos(thn) + Lt * Math.sin(ttn) - F.hb * Math.cos(ttn) - (gr(L.u + tpu) - y), hlY = A.y - F.ay * Math.cos(thn) - F.au * Math.sin(thn) - (gr(L.u - F.au) - y), lo = Math.min(tipY, hlY), dd = FOOT.clr * sm(clamp(t / 0.3, 0, 1)) * (1 - sm(clamp((t - 0.6) / 0.3, 0, 1))) - lo;   // 剛離地時腳尖還貼著地，慢慢離開；快著地時不再墊高（腳要放到地上）
+        const ttn = thn + mt, Lt = F.au + F.tip - F.lf, ju = F.lf - F.au, jy = F.hb - F.ay, tpu = ju * Math.cos(thn) - jy * Math.sin(thn) + Lt * Math.cos(ttn) + F.hb * Math.sin(ttn), tipY = A.y + ju * Math.sin(thn) + jy * Math.cos(thn) + Lt * Math.sin(ttn) - F.hb * Math.cos(ttn) - (gr(-A.z + tpu) - y), hlY = A.y - F.ay * Math.cos(thn) - F.au * Math.sin(thn) - (gr(-A.z - F.au) - y), lo = Math.min(tipY, hlY), dd = FOOT.clr * sm(clamp(t / 0.3, 0, 1)) * (1 - sm(clamp((t - 0.6) / 0.3, 0, 1))) - lo;   // 剛離地時腳尖還貼著地，慢慢離開；快著地時不再墊高（腳要放到地上）。地面高度照腳踝真正在的前後位置查（擺動中段腳踝照大腿、膝蓋的曲線放，已經不在原訂路線 L.u 上）
         if (dd <= 1e-4 || it === 1) break;
         A.y += dd;
         const D2 = A.clone().sub(L.H), m2 = Math.min(D2.length(), F.L1 + F.L2), d2 = D2.normalize(), a2 = (F.L1 * F.L1 - F.L2 * F.L2 + m2 * m2) / (2 * m2), h2 = Math.sqrt(Math.max(0, F.L1 * F.L1 - a2 * a2)), p2 = new T.Vector3(0, 0, -1).addScaledVector(d2, d2.z).normalize();
