@@ -1794,6 +1794,7 @@ function gearAttach(h, e, src){
   // 有畫貼圖的裝備（每塊都有 uv、atlasId 跟身體的一樣）：用身體那張貼圖畫，不多一張貼圖；其他照舊用頂點色
   const tex = !!RG.atlasId && body.material.map && ms.length > 0 && ms.every(m => m.userData.atlasId === RG.atlasId && m.geometry.attributes.uv) ? body.material.map : ownMap(ms);
   if (e.slot === 'hat' && ms.length) { RG.hatOff = true; bodyFaces(RG); }
+  h.g.updateMatrixWorld(true);   // 裝備是載好才掛的，可能剛好在兩格中間：身體和骨架的位置先一起更新，不然會差 2～4 公分，帽子掛歪頭髮就露出來
   const toBody = new T.Matrix4().copy(body.matrixWorld).invert().multiply(RG.root.matrixWorld), parts = [], poles = [];
   for (const m0 of ms) {
     if (m0.name === 'Strap') { e.strapSrc = m0; continue; }   // 腕帶：strapTick 套到手腕上
