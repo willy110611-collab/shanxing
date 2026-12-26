@@ -700,7 +700,7 @@
     SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(nowMonth()), month: nowMonth() }); SC.setCairns(SV.cairns[id] || []);
     try { HUD.setRoute(M.route, M.routeM); } catch(e){ console.error('hud', e); }
     if (screen === 'climb') catchUp(); else go('climb');
-    SC.resize(); A.nextDay();
+    SC.view.start(); SC.resize(); A.nextDay();   // 每次出發都從背後看
     const sc = $('#scrClimb'), ar = $('#app').getBoundingClientRect(); sc.style.setProperty('--rx', (lastTap.x - ar.left) + 'px'); sc.style.setProperty('--ry', (lastTap.y - ar.top) + 'px'); sc.classList.remove('reveal'); void sc.offsetWidth; sc.classList.add('reveal');
     $('#tapHint').classList.toggle('off', !!st.fast);
     hudTick();
@@ -995,23 +995,38 @@
   window.addEventListener('resize', () => { if (screen === 'climb') SC.resize(); });
 
   // 點一下：處理道具；長按：加速
-  let press = null, holdTimer = null;
+  // 拖：繞著登山客轉視角（VIEW_DRAG：移動超過幾像素算拖；已經在長按加速的，要拖得更遠才轉，而且照樣加速）；點兩下回到背後
+  let press = null, holdTimer = null, lastTapT = -1e9, lastTapX = 0, lastTapY = 0;
+  const VIEW_DRAG = 10, VIEW_DRAG_HOLD = 24, TAP2_MS = 320, TAP2_PX = 36, viewOk = () => !!st && !paused && !arrived && !st.rest && !st.sleep && SC.view.ok();
   cv.addEventListener('pointerdown', e => {
     if (!st || paused) return;
     A.unlock();
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    press = { cx:e.clientX, cy:e.clientY, hit:SC.hitTest(x, y), long:false };
+    if (press) return;   // 第二根手指不算
+    press = { id:e.pointerId, cx:e.clientX, cy:e.clientY, lx:e.clientX, ly:e.clientY, hit:SC.hitTest(x, y), long:false, drag:false };
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => { if (press) { press.long = true; ptrHold = true; $('#tapHint').classList.add('off'); } }, HOLD_MS);
     try { cv.setPointerCapture(e.pointerId); } catch(_){}
   });
+  cv.addEventListener('pointermove', e => {
+    const p = press; if (!p || e.pointerId !== p.id) return;
+    if (!p.drag) {
+      if (Math.hypot(e.clientX - p.cx, e.clientY - p.cy) <= (p.long ? VIEW_DRAG_HOLD : VIEW_DRAG) || !viewOk()) return;
+      p.drag = true; if (!p.long) clearTimeout(holdTimer); p.lx = e.clientX; p.ly = e.clientY; return;   // 從這裡開始轉，不會先跳一下
+    }
+    if (viewOk()) SC.view.drag(e.clientX - p.lx, e.clientY - p.ly);
+    p.lx = e.clientX; p.ly = e.clientY;
+  });
   const release = e => {
+    if (press && e.pointerId !== press.id) return;
     clearTimeout(holdTimer);
     const p = press; press = null; ptrHold = false;
-    if (!p || p.long || e.type !== 'pointerup' || !st || paused) return;
+    if (!p || p.long || p.drag || e.type !== 'pointerup' || !st || paused) return;
     if (Math.hypot(e.clientX - p.cx, e.clientY - p.cy) > 14) return;
     if (p.hit && p.hit.who && SX.social) { A.pop(); SX.social.strangerCard(p.hit.who); return; }   // 同山遇見的山友
-    if (p.hit && p.hit.o) { A.pop(); useProp(p.hit.o, p.cx, p.cy); }
+    if (p.hit && p.hit.o) { A.pop(); useProp(p.hit.o, p.cx, p.cy); return; }
+    const now = performance.now();
+    if (now - lastTapT < TAP2_MS && Math.hypot(p.cx - lastTapX, p.cy - lastTapY) < TAP2_PX) { lastTapT = -1e9; if (viewOk()) SC.view.reset(); } else { lastTapT = now; lastTapX = p.cx; lastTapY = p.cy; }
   };
   cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
   cv.addEventListener('contextmenu', e => e.preventDefault());
@@ -1064,6 +1079,8 @@
 
   // 浮在休息點／寶物上方的小木牌
   // 收合畫面資訊：狀態面板、小地圖、下方選單一起收起來，只看風景；右下角小鈕再點一次展開
+  const viewBtn = $('#viewBtn'), viewLbl = () => { const fp = SC.view.fp(), s = fp ? '看登山客' : '第一視角'; if (viewBtn.textContent !== s) viewBtn.textContent = s; };
+  viewBtn.onclick = () => { if (!viewOk()) return; A.pop(); SC.view.fp(!SC.view.fp()); viewLbl(); };
   const hudTog = $('#hudTog');
   const setClean = on => { SV.set.clean = on; $('#scrClimb').classList.toggle('clean', on); hudTog.setAttribute('aria-label', on ? '展開畫面資訊' : '收起畫面資訊'); };
   hudTog.onclick = () => { A.pop(); setClean(!SV.set.clean); save(); };
@@ -2412,6 +2429,7 @@
     if (on && !rs.classList.contains('on')) { $('#rsTitle').textContent = restTitle(); restHint(); }
     rs.classList.toggle('on', on);
     $('#restBtn').classList.toggle('off', !!(st.rest || st.sleep || arrived));
+    viewBtn.classList.toggle('off', !!(st.rest || st.sleep || arrived) || !SC.view.ok()); viewLbl();   // 還不能轉視角（3D 登山客還沒接上、手機不支援）就不顯示
     segTick();
   }
 

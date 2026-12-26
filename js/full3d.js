@@ -2345,7 +2345,7 @@ F3.hero = function(s){
   if (w < 2 || h < 2) return null;
   if (cv3.width < w || cv3.height < h) R.setSize(Math.max(cv3.width, w), Math.max(cv3.height, h), false);
   R.setViewport(0, cv3.height - h, w, h);
-  const n = 0.1, k = n / G.F; cam.position.set(-(hr.sx - G.W / 2) / gs, (hr.sy - G.horNow) / gs, D); cam.rotation.set(0, 0, 0);
+  const n = 0.1, k = n / G.F; const vy = G.view ? G.view.yaw : 0, px = -(hr.sx - G.W / 2) / gs; cam.position.set(px, (hr.sy - G.horNow) / gs, D); cam.rotation.set(0, vy, 0); if (vy) { cam.position.x = Math.cos(vy) * px + Math.sin(vy) * D; cam.position.z = Math.cos(vy) * D - Math.sin(vy) * px; }   // 轉視角：鏡頭繞著登山客轉（trail.js 的 ORB），0 度時跟原本一樣
   cam.projectionMatrix.makePerspective((x0 / p - G.W / 2) * k, (x1 / p - G.W / 2) * k, (G.horNow - yT / p) * k, (G.horNow - yB / p) * k, n, 50); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();   // 地平線（看出去的正前方）對齊原本畫面的地平線
   const nt = G.night ? 0.4 : 1; hemi.color.setHex(0xffe9c4); hemi.groundColor.setHex(0x8a7a48); hemi.intensity = 0.85 * nt; sun.color.setHex(0xffc878); sun.intensity = 0.75 * nt; sun.position.set(3, 8, -4);   // 暖色、從前上方來的光（照原本畫面的下午陽光）
   sun.target.position.set(0, 0, 0);

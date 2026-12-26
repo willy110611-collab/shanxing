@@ -98,8 +98,9 @@ const WARM_A = 0.5;     // 午後暖光濾鏡強度（soft-light，再乘上太�
 const RIM_A = 0.75;     // 前景框（杜鵑、蕨葉）輪廓光強度
 let FGRIM = {};         // 前景框輪廓光貼圖快取（依尺寸）
 // 投影暫存（每幀重用）
-const pC = new Float32Array(DRAW + 3), pW = new Float32Array(DRAW + 3), pZ = new Float32Array(DRAW + 3),
-      pS = new Float32Array(DRAW + 3), pX = new Float32Array(DRAW + 3), pY = new Float32Array(DRAW + 3);
+const OB = 130;         // 轉視角時，登山客後面多算幾段（約 208 公尺）
+const pC = new Float32Array(DRAW + OB + 3), pW = new Float32Array(DRAW + OB + 3), pZ = new Float32Array(DRAW + OB + 3),
+      pS = new Float32Array(DRAW + OB + 3), pX = new Float32Array(DRAW + OB + 3), pY = new Float32Array(DRAW + OB + 3);
 let bG = 0, camX = 0, camY = 0, gx = 0, gy = 0, gs = 1, gz = 1, gf = 0, gj = 0, jhG = 3, fhG = 0, offG = 0;
 const hits = []; let hitN = 0;
 const hero = { ph:0, pd:-1, stair:0, up:0, walkV:0, gr:0, crK:0, crD:0, pan:0, lift:0, mv:0, py:0, pv:0, mga:0, mgv:0, lean:0, turn:0, st:-1, stepL:0, pph:0, fly:1, sx:187, sy:650, u:0.75, top:520 };
@@ -678,6 +679,7 @@ function ctCanopy(i, j, f, fq, a){
   const side = ctUp(i), sp = side > 0 ? TEX.ct.can : TEX.ct.canM; if (!sp || !side || a < 0.01) return;
   proj(j, f, false);
   const ry = gy, P = seatAt(i, side, rwAt(i) + 0.9 + 0.9 * Hh(i, 977), 0.3), sc = gs * (0.85 + 0.35 * Hh(i, 978)), dw = sp.w * sc, dh = sp.hm * sc;
+  if (ORB.on) { const y1 = Math.min(ry - CT.canB * gs, P.y - 1.2 * gs); orbAdd(sp, P.x + side * (0.8 * gs - dw * 0.5), y1, sc, -1, a); return; }
   const x0 = side > 0 ? P.x + 0.8 * gs - dw : P.x - 0.8 * gs, y0 = Math.min(ry - CT.canB * gs, P.y - 1.2 * gs) - dh;
   const k = a * clamp((dh - 2) / 2.5, 0, 1) * (gz > NEAR_GZ ? 1 : 0); if (k < 0.01 || offView(x0, y0, dw, dh)) return;
   const px = dw * DPR;
@@ -1429,7 +1431,8 @@ function drawChain(i, j, fade, fq){
   const L = CHAIN_LOOK; if (i % L.gap) return;
   const A = fade * farA(j, L.j, 8), side = chainSide; if (A < 0.01) return;
   const pt = (t, up) => { const x = t * L.gap, k = Math.min(Math.floor(x), L.gap - 1), f = x - k, ii = i + k; proj(j + k, f, false); return [gx + side * lerp(railD(ii), railD(ii + 1), f) * gs, gy - (lerp(terrH(ii, side, railD(ii)), terrH(ii + 1, side, railD(ii + 1)), f) + up) * gs, gs]; };
-  if (chainOn(i + L.gap) && j + L.gap <= DRAW - 1) {
+  if (ORB.on && chainOn(i + L.gap)) { for (let q = 0; q < 8; q++) { const P = pt(q / 8, L.h - L.sag * 4 * (q / 8) * (1 - q / 8)), z0 = gZ, Q = pt((q + 1) / 8, L.h - L.sag * 4 * ((q + 1) / 8) * (1 - (q + 1) / 8)); orbLine(P, z0, Q, gZ, L, A); } }
+  else if (chainOn(i + L.gap) && j + L.gap <= DRAW - 1) {
     ctx.globalAlpha = A; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (let pass = 0; pass < 2; pass++) {   // 深色的鍊子，上緣一條細的反光
       ctx.strokeStyle = pass ? L.hi : L.link; ctx.beginPath();
@@ -1773,7 +1776,7 @@ function getTiles(key){
 }
 function tile(img, off, y, h, a){
   if (a <= 0.01) return;
-  const w = TWL * U; let x = -(((off % w) + w) % w);
+  const w = TWL * U; off -= orbTurn(w); let x = -(((off % w) + w) % w);
   ctx.globalAlpha = a; for (; x < W; x += w) ctx.drawImage(img, x, y, w + 1, h); ctx.globalAlpha = 1;
 }
 function layer(TA, TB, grp, idx, off, y, h){ tile(TA[grp][idx], off, y, h, 1); if (TB) tile(TB[grp][idx], off, y, h, palK); }
@@ -1826,12 +1829,13 @@ function mist(){
 const SKY_DN = 150;   // 天空圖畫到地平線下幾像素
 function skyBot(){ return SKY_DN - Math.max.apply(null, LOOK.climb.farPx); }   // 天空圖下緣最高會在地平線下幾像素（下坡時遠景往上浮）
 function plxDy(n){ return LOOK.climb.farPx[n] * hero.gr * U; }
-function drawSkyArt(e, key, hd, a, frac){
+function drawSkyArt(e, key, hd, a, frac, only){
   if (a <= 0.01) return;
   const f = e.frames[0], h = HOR + SKY_DN * U, sx = Math.max(W * 1.05, h * f.w / f.h) / f.w, L = plxLayers(key, e), M = mist();   // sx：原圖每像素畫多寬
   ctx.globalAlpha = a;
   for (let n = 0; n < L.length; n++) {
-    const p = L[n].p, c = L[n].c, w = c.width * sx, dy = plxDy(n), y0 = h * p[0] + p[4] * U * frac + (n ? dy : 0), lh = h * (p[1] - p[0]) + (n ? 0 : dy), off = hd * p[3];   // 最上層（天空）頂端不動，只把下緣的遠山拉下來一點
+    if (only != null && n !== only) continue;
+    const p = L[n].p, c = L[n].c, w = c.width * sx, dy = plxDy(n), y0 = h * p[0] + p[4] * U * frac + (n ? dy : 0), lh = h * (p[1] - p[0]) + (n ? 0 : dy), off = hd * p[3] - orbTurn(w);   // 最上層（天空）頂端不動，只把下緣的遠山拉下來一點
     if (n) ctx.drawImage(M, 0, 0, 4, 64, 0, y0 - 10 * U, W, h * p[2] + 30 * U);   // 很淡的霧蓋在上一層的接縫上
     // 一張接一張（同方向，不鏡射）：頭尾已經淡換好。左右邊對齊到螢幕像素、剛好相接不重疊：
     // 以前每張多畫 1 像素重疊，上緣羽化半透明的地方重疊那一欄被畫兩次，接縫就是一條深色細線
@@ -1854,11 +1858,13 @@ function valleyMist(){
   ctx.fillStyle = hazeCss; ctx.fillRect(0, HOR + skyBot() * U, W, H);
 }
 function drawBG(t, dist){
+  if (ORB.on && !ORB.bg) { orbBG(t, dist); return; }
   const SA = skyArt(palA);
   if (SA) {
     const SB = palB !== palA ? skyArt(palB) : null, hd = headAt(dist) * F, fr = clamp(dist / total, 0, 1);
     ctx.fillStyle = PAL[palA].valley; ctx.fillRect(0, 0, W, H);
-    drawSkyArt(SA, palA, hd, 1, fr); if (SB) drawSkyArt(SB, palB, hd, palK, fr);
+    if (ORB.on && SB) for (let n = 0; n < PLX.length; n++) { drawSkyArt(SA, palA, hd, 1, fr, n); drawSkyArt(SB, palB, hd, palK, fr, n); }
+    else { drawSkyArt(SA, palA, hd, 1, fr); if (SB) drawSkyArt(SB, palB, hd, palK, fr); }
     valleyMist();
     if (isNight) drawStars(t);
     if (isCloudy || isRain || isSnow) tile(getTiles(palA).c[1], hd + t * 5, -40 * U, 190 * U, 0.62);
@@ -2041,7 +2047,7 @@ function useGL(on){
 // S.geo：這座山的路線資料給 full3d 蓋場景（每段的高度、方向、階梯、路寬、兩側地形），跟舊畫法同一份資料
 const F3D_P = /[?&]g3d=full\b/.test(location.search), F3D_IDS = ['xiangshan'];
 S.geo = function(){ return { id:M && M.id, N, SEG, total, HZ, CAMH, F, HOR:HOR0, horNow:HOR, W, H, elev, head, stepF, TH, hero, haze:hazeRgb, night:isNight, stairUp:STAIR_UP, stairLift, rwAt, terrH, stepsOf, stairSteps, railOn, wallAt, endK, Hh,
-  shd:SHD, light:qs.light, hdx:(pC[jhG + 1] - pC[jhG]) / SEG, dpr:DPR, qLow:qs.lvl >= QUAL.dpr.length - 1, act:gait.act, actF:gait.aflip, actT:gait.at, actDur:gait.dur }; };   // 給 3D 登山客：太陽影子方向和深淺、腳下的路在畫面上往右偏多少（每往前一公尺）、解析度、畫質是不是已經最低、正在做哪個小動作（actF：左右相反；做到第幾秒、總共幾秒）
+  view:ORB.on ? { yaw:ORB.a, d:ORB.d } : null, shd:SHD, light:qs.light, hdx:(pC[jhG + 1] - pC[jhG]) / SEG, dpr:DPR, qLow:qs.lvl >= QUAL.dpr.length - 1, act:gait.act, actF:gait.aflip, actT:gait.at, actDur:gait.dur }; };   // 給 3D 登山客：太陽影子方向和深淺、腳下的路在畫面上往右偏多少（每往前一公尺）、解析度、畫質是不是已經最低、正在做哪個小動作（actF：左右相反；做到第幾秒、總共幾秒）
 S.g3d = g3Id;   // 測試掛鉤（轉彎巡檢）：這座山有 WebGL 時是不是用立體地面
 S.gl = function(on, trim){ if (on != null) useGL(on); if (trim != null && glc) glc.trim(trim); return { on:!!(ctx && ctx.gpu), ok:!!glc, stats:ctx && ctx.gpu ? ctx.stats() : null }; };   // trim：測試用，馬上卸下這麼多毫秒沒畫到的貼圖（平常 gl2d 自己 30 秒卸一次）   // 測試掛鉤：現在用哪一種畫筆、這一格送了幾批（給 true／false 直接換）
 S.resize = function(){
@@ -2635,6 +2641,7 @@ function mateAhead(t){
   for (const mt of mates) { const fd = mt.fd != null ? mt.fd : mt.d, f = (fd - z0) / SEG; if (f > fhG && f < 1 && mt.seen !== talkF) { drawMate(mt, jhG, f, t, 1); mt.pre = talkF; } }   // seen：這一格已經在段落裡畫過（自己最後才畫的時候）就不再畫
 }
 function drawMate(mt, j, f, t, fade){
+  if (ORB.on && !ORB.pass) { proj(j, f, false); orbPut(null, 0, 0, 1, -1, fade, gX, gZ).mt = [mt, j, f]; return; }
   const fd = mt.fd != null ? mt.fd : mt.d, d0 = curS ? curS.dist || 0 : 0, near = Math.abs(fd - d0) < 1.6;
   proj(j, f, false);
   const ms = Math.floor(fd / SEG), mf = fd / SEG - ms, rw = rwF(ms, mf), onSt = sAt(ms) === 1;   // 隊友腳下這段的路半寬、是不是階梯
@@ -2642,7 +2649,7 @@ function drawMate(mt, j, f, t, fade){
   const fl = FORM[mt.slot], lim = Math.max(0, rw - FORM_EDGE) * (onSt ? FORM_STAIR : 1);
   const lat = !fl ? (near ? 0.5 : -0.25) * rw : fl[0] ? clamp(fl[0] * FORM_LAT, -lim, lim) : near && mt.d >= FORM_FADE ? Math.min(0.5 * rw, lim) : 0;
   const sph = onSt ? stairPhAt(fd) : null;   // 隊友在往上的階梯上：站在自己那一階（跟自己一樣一階一階升上去，不是沿著斜線滑），步伐對自己腳下那一階
-  const X = gx + lat * gs, Y = sph != null ? HOR - (stairLift(pW[j], pW[j + 1], true, f, !!mt.rest) - camY) * gs : gy, u = gs / 100, na = clamp((gz - 1.2) / 1.6, 0, 1) * clamp((u - 0.06) / 0.04, 0, 1);   // 走到鏡頭旁邊、或遠到很小的時候慢慢淡掉，不會突然不見
+  const X = gx + lat * gs * (ORB.on ? ORB.c : 1), Y = sph != null ? HOR - (stairLift(pW[j], pW[j + 1], true, f, !!mt.rest) - camY) * gs : gy, u = gs / 100, na = clamp((gz - 1.2) / 1.6, 0, 1) * clamp((u - 0.06) / 0.04, 0, 1);   // 走到鏡頭旁邊、或遠到很小的時候慢慢淡掉，不會突然不見
   if (Y - 200 * u > H || na <= 0) return;   // 整個人（含名牌）都在畫面下緣以外才不畫
   fade *= na * (mt.off ? MATE_OFF_A : mt.ghost ? STRANGER_A : 1);   // 離線的隊友、同山遇見的山友半透明（名牌也是）
   if (fd < d0 && !mt.ghost) fade *= lerp(FORM_BLOCK_A, 1, clamp(Math.abs(X - hero.sx) / (60 * u), 0, 1));   // 站在自己後面（離鏡頭近）又擋到自己的隊友畫淡一點（跟擋在登山客前面的樹叢變透明一樣），自己一直看得到
@@ -2869,17 +2876,18 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   ctx.globalAlpha = 1;
   LIT.on = true; benchArt = !!bart;   // 自己和寵物照登山畫面的陽光上光（artFrame）
   if (s.pet === 'redgirl' && !onB && !rock && !sit) { const g = girlPos(t, hero.mv > 0.3); if (g[3] > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * g[3]; drawPet(s, X + g[0] * u, Y + g[1] * u - 6 * u, u * g[2], t, hero.pph); ctx.globalAlpha = a0; } }   // 紅衣小女孩：跟在後面、偶爾一閃不見從前面冒出來（girlPos）
-  else drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
+  else if (!ORB.on) drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
   const h3 = (!sit && !onB) || (bart && SX.full3d && SX.full3d.sits && SX.full3d.sits()) ? SX.full3d && SX.full3d.hero && SX.full3d.hero(s) : null;   // 3D 登山客（js/full3d.js）：畫好的人和他的影子；沒有就畫手繪的
+  if (!sit && !onB) ORB.h3 = !!h3;
   hero.g3 = !!h3; if (h3 && h3.step && hero.dst) S.burst(h3.step.x, h3.step.y - 2, 'dust', 2);   // 3D 登山客：腳真正落地那一格、那隻腳的位置揚塵土
   if (h3) { /* 影子跟人畫在同一張（照兩隻腳和太陽方向） */ }
   else if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
   else if (onB) ctx.drawImage(CONTACT, X - 34 * u, Y - 8 * u, 68 * u, 14 * u);
   else footShadow(X, Y, u, sw, sh, SCALE.hero * 100, LOOK.shadow.hero, jhG);   // 跟著太陽拉長，比一般影子深一點
   if (!sit && !h3) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
-  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(HZ - h3.near); } drawDust(); ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); LIT.on = false; heroFront = !bart; if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); return; }
+  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(ORB.on ? lerp(HZ - h3.near, 0, ORB.w1) : HZ - h3.near); } drawDust(); ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); LIT.on = false; heroFront = !bart; if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); return; }
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u * (1 - 0.05 * hero.stair * hero.mv));   // 爬階梯：身體往前傾，從背後看起來矮一點點
   heroDapUpd(t);   // 森林裡地上的光斑走到身上（只有自己）
   if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
@@ -2918,11 +2926,192 @@ S.drawPerson = function(c, X, Y, u, p, t){
 };
 S.hashStr = hashStr;
 
+// ═════════ 轉視角：以登山客為中心旋轉、第一視角（主人 2026-12-27） ═════════
+// 只有立體地面（WebGL）的山、而且真的轉開了才走這裡；角度 0 時 orbOn 回 false，照原本那一套畫，一個像素都不變。
+// 做法：地面網格在顯示卡裡整片繞著登山客轉（gl2d mesh 的 view）；路旁東西照原本的程式決定種在哪裡（proj 給的是沒轉過的位置），
+// 記下真正的位置（orbAdd），再換算到轉過的鏡頭、由遠到近排好，先畫所有影子、再畫所有東西（一直面向鏡頭的手繪圖）
+// drag：每像素轉幾弧度、高低幾公尺；eye：鏡頭離腳底多高的範圍（公尺）；clear：鏡頭和視線離地面至少多高；chest：視線要看得到的登山客高度；
+// near：離鏡頭幾公尺內的東西慢慢淡掉；gap：鏡頭和登山客之間的東西離登山客還有幾公尺時開始淡
+const ORBC = { drag:[0.0075, 0.012], eye:[0.5, 5.6], maxEye:8.5, clear:0.12, foot:0.05, w1:[0.05, 0.4], sun:[0.6, 1.65], ease:14, near:[0.9, 2.2], hide:0.1, gap:34, fpEye:1.58, fpF:0.8, fpHor:0.47, fpLook:[-260, 300], fpT:0.45, fpDrag:0.0045, haze:[9, 26], hem:110, rise:[50, 170], tuft:[0.4, 0.75], wall:0.85, riser:0.8, lamp:[0.2, 0.6], canopy:[0.2, 0.6], back:7, side:46, land:320 };
+const ORB = { on:false, snap:false, fp:false, fpK:0, yawT:0, yaw:0, hT:0, h:0, lookT:0, look:0, w:1, up:0, d:HZ, c:1, s:0, tx:0, tz:0, m:[1, 0, 0, 0, 0, 0], h3:false, w1:0, hb:[0, 0, 0, 0], eye:0, kh:1, sun:1, pass:0, bg:false, trunk:false, prop:null, a0:0, a:0, h0:0, l0:0, vis:new Uint8Array(DRAW + OB + 3), lo:0, hi:0, it:[], ix:[], n:0, hor:0 };
+let gX = 0, gZ = 0;   // 轉視角時 proj 記下的位置（沒轉過的鏡頭座標：右、前）
+S.view = {
+  drag:function(dx, dy){ if (!S.view.ok()) return false; ORB.yawT -= dx * (ORB.fp ? -ORBC.fpDrag : ORBC.drag[0]); if (ORB.fp) ORB.lookT = clamp(ORB.lookT + dy, ORBC.fpLook[0], ORBC.fpLook[1]); else ORB.hT = clamp(ORB.hT + dy * ORBC.drag[1], ORBC.eye[0] - CAMH, ORBC.eye[1] - CAMH); return true; },
+  reset:function(){ const n = Math.round(ORB.yawT / TAU) * TAU; ORB.yawT -= n; ORB.yaw -= n; ORB.yawT = 0; ORB.hT = ORB.lookT = 0; },
+  start:function(){ ORB.yawT = ORB.yaw = ORB.hT = ORB.h = ORB.lookT = ORB.look = ORB.fpK = ORB.up = 0; ORB.fp = false; },
+  fp:function(on){ if (on != null && (!on || S.view.ok())) { ORB.fp = !!on; ORB.yawT = Math.atan2(Math.sin(ORB.yawT), Math.cos(ORB.yawT)); ORB.yaw = Math.atan2(Math.sin(ORB.yaw), Math.cos(ORB.yaw)); if (ORB.fp) { ORB.yawT = 0; ORB.lookT = 0; } } return ORB.fp; },
+  ok:function(){ return !!g3On() && ORB.h3; }, get:function(){ return { yaw:ORB.yaw, h:ORB.h, fp:ORB.fp, on:ORB.a !== 0 || ORB.h0 !== 0 || ORB.fpK > 0, eye:ORB.eye, up:ORB.up, n:ORB.n }; },
+  set:function(yaw, h, fp){ ORB.yaw = ORB.yawT = yaw; ORB.h = ORB.hT = h || 0; ORB.fp = !!fp; ORB.fpK = fp ? 1 : 0; ORB.look = ORB.lookT = 0; }   // 測試用：直接擺到某個角度
+};
+// 這一格要不要用轉過的鏡頭；休息、睡覺先慢慢轉回原本的視角，走起來再轉回玩家選的角度
+function orbOn(s, dt){
+  if (ORB.snap || !g3On() || GMK) return false;
+  const e = Math.min(1, dt * ORBC.ease), hold = s.rest || s.sleep || benchO || !ORB.h3;   // 3D 的人還沒接上（或手機太慢退回手繪）也轉回背後：手繪的人只有背面
+  ORB.yaw += (ORB.yawT - ORB.yaw) * e; if (Math.abs(ORB.yawT - ORB.yaw) < 1e-4) ORB.yaw = ORB.yawT;
+  ORB.h += (ORB.hT - ORB.h) * e; if (Math.abs(ORB.hT - ORB.h) < 1e-3) ORB.h = ORB.hT;
+  ORB.look += (ORB.lookT - ORB.look) * e;
+  ORB.w = clamp(ORB.w + (hold ? -1 : 1) * dt / 0.7, 0, 1); ORB.fpK = clamp(ORB.fpK + (ORB.fp && !hold ? 1 : -1) * dt / ORBC.fpT, 0, 1);
+  const w = ease01(ORB.w); ORB.a = Math.atan2(Math.sin(ORB.yaw), Math.cos(ORB.yaw)) * w; ORB.h0 = ORB.h * w;
+  ORB.w1 = Math.max(ease01((Math.abs(ORB.a) - ORBC.w1[0]) / (ORBC.w1[1] - ORBC.w1[0])), ease01(ORB.fpK));   // 轉開多少：貼圖、淡掉擋住的東西這些跟原本不一樣的地方，頭 20 度裡慢慢換過去，不會一轉就跳
+  return Math.abs(ORB.a) > 1e-3 || Math.abs(ORB.h0) > 4e-3 || ORB.fpK > 0;
+}
+const orbSide = () => ORB.on ? Math.abs(Math.sin(ORB.a)) * ORB.w1 : 0;   // 看側面看多少（0～1）
+const orbFade = r => ORB.on ? 1 - ease01((Math.abs(ORB.a) - r[0]) / (r[1] - r[0])) : 1;   // 只給背後看的東西（頭燈的光、伸到頭上的樹枝）：轉開時慢慢淡掉
+function orbTurn(w){ return ORB.on ? ORB.a / TAU * Math.max(1, Math.round(TAU * F / w)) * w : 0; }   // 遠景圖跟著轉：整圈剛好接回同一張
+// 某個位置（沒轉過的鏡頭座標）的地面高度，跟網格畫的一樣
+function orbGround(X, Z){
+  const q = clamp(Z / SEG + offG, 0, DRAW + OB), j = Math.min(Math.floor(q), DRAW + OB), f = q - j, i = bG + j, d = X - (lerp(pC[j], pC[j + 1], f) - camX), ad = Math.abs(d), y = lerp(pW[j], pW[j + 1], f);
+  return ad <= rwAt(i) ? y : y + g3Ht(i, f, d < 0 ? -1 : 1, ad);
+}
+function orbProj(j, f, flat){
+  const X = pC[j] + (pC[j + 1] - pC[j]) * f - camX, Y = (flat ? pW[j] : pW[j] + (pW[j + 1] - pW[j]) * f) - camY, Z = (j - offG + f) * SEG;
+  if (!ORB.pass) { gX = X; gZ = Z; gz = 1000; gs = F / (pZ[j] + (pZ[j + 1] - pZ[j]) * f); gx = W / 2 + X * gs; gy = HOR - Y * gs; return; }
+  gz = Math.max(0.05, ORB.c * Z - ORB.s * X + ORB.tz); gs = F / gz; gx = W / 2 + (ORB.c * X + ORB.s * Z + ORB.tx) * gs; gy = HOR - Y * gs;
+}
+function orbPut(sp, yr, yg, m, sh, a, X, Z){
+  const zp = ORB.c * Z - ORB.s * X + ORB.tz; let o = ORB.it[ORB.n]; if (!o) o = ORB.it[ORB.n] = {};
+  o.sp = sp; o.z = zp; o.k = F / Math.max(zp, 0.05); o.x = W / 2 + (ORB.c * X + ORB.s * Z + ORB.tx) * o.k; o.yr = yr; o.yg = yg; o.m = m; o.sh = sh; o.a = a; o.mt = o.prop = o.ln = null; o.kind = 0; ORB.n++;
+  return o;
+}
+// 路旁東西：x、y、sc 是照沒轉過的位置算的，換回公尺，再換到轉過的鏡頭
+function orbAdd(sp, x, y, sc, sh, a){
+  if (a < 0.01) return;
+  const X = (x - W / 2) / gs, zp = ORB.c * gZ - ORB.s * X + ORB.tz; if (zp < 0.06) return;
+  const k = F / zp, xs = W / 2 + (ORB.c * X + ORB.s * gZ + ORB.tx) * k, m = sc / gs, yr = (HOR - y) / gs, dw = sp.w * m * k, dh = sp.hm * m * k, ys = HOR - yr * k;
+  if (offView(xs - dw * 0.5, ys - dh, dw, dh)) return;
+  a *= orbHide(xs - dw * 0.5, ys - dh, xs + dw * 0.5, ys, zp);
+  if (ORB.trunk) a *= clamp((dh - ys - 40 * U) / (50 * U), 0, 1);   // 只有樹幹的圖：頂端超出畫面上緣才看得到
+  if (a < 0.01) return;
+  const o = orbPut(sp, yr, (HOR - gy) / gs, m, sh, a, X, gZ); o.prop = ORB.prop;
+}
+// 擋在鏡頭和登山客中間的東西淡掉：貼著鏡頭的、畫面上蓋到（或快蓋到）登山客的。照離多遠連續變，不會突然不見
+function orbHide(x0, y0, x1, y1, z){
+  let k = clamp((z - ORBC.near[0]) / (ORBC.near[1] - ORBC.near[0]), 0, 1); const B = ORB.hb;
+  if (ORB.d > 1.2 && z < ORB.d) { const g = Math.max(B[0] - x1, x0 - B[2], B[1] - y1, y0 - B[3]) / (ORBC.gap * U); k = Math.min(k, lerp(1, lerp(ORBC.hide, 1, ease01(g)), clamp((ORB.d - z) / 0.5, 0, 1))); }
+  return lerp(1, k, ORB.w1);
+}
+function orbRail(p, q){   // 一根柱子或橫木（兩端，沒轉過的鏡頭座標）
+  if (ORB.w1 < 0.001) return 1; let a = 1;
+  for (let e = 0; e <= 6; e++) { const u = e / 6, X = lerp(p[0], q[0], u), Y = lerp(p[1], q[1], u), Z = lerp(p[2], q[2], u), z = ORB.c * Z - ORB.s * X + ORB.tz; if (z < 0.1) continue; const k = F / z, x = W / 2 + (ORB.c * X + ORB.s * Z + ORB.tx) * k, y = HOR - Y * k, r = 0.07 * k; if (x < -W * 0.5 || x > W * 1.5) continue; a = Math.min(a, orbHide(x - r, y - r, x + r, y + r, z)); }
+  return a;
+}
+function orbLine(P, z0, Q, z1, L, a){   // 鐵鍊的一小段
+  const X0 = (P[0] - W / 2) / P[2], X1 = (Q[0] - W / 2) / Q[2], o = orbPut(null, 0, 0, 1, -1, a, (X0 + X1) / 2, (z0 + z1) / 2); o.kind = 3;
+  const pt = (X, Y, Z) => { const zp = Math.max(0.3, ORB.c * Z - ORB.s * X + ORB.tz), k = F / zp; return [W / 2 + (ORB.c * X + ORB.s * Z + ORB.tx) * k, HOR - Y * k, k]; };
+  o.ln = [pt(X0, (HOR - P[1]) / P[2], z0), pt(X1, (HOR - Q[1]) / Q[2], z1), L];
+}
+function orbFog(d){ const fx = clamp((d - fogD0) / (fogD - fogD0), 0, 1), fz = clamp(((DRAW - 1) * SEG - d) / (FAR_FADE * SEG), 0, 1); return 1 - (1 - fx * (2 - fx)) * ease01((fz - FAR_FADE_H) / (1 - FAR_FADE_H)); }
+const orbCmp = (p, q) => ORB.it[q].z - ORB.it[p].z;
+function orbFlush(s, t){
+  if (ORB.d > 1.2) {   // 登山客和寵物也排進去（第一視角不畫）
+    orbPut(null, 0, 0, 1, -1, 1, 0, HZ).kind = 1; ORB.it[ORB.n - 1].z = ORB.d;
+    if (s.pet && s.pet !== 'redgirl') { const Y = heroGround() - camY; orbPut(null, Y, Y, 1, -1, 1, 0.68, HZ).kind = 2; }
+  }
+  const IX = ORB.ix; IX.length = ORB.n; for (let q = 0; q < ORB.n; q++) IX[q] = q; IX.sort(orbCmp);
+  const dx = SHD.dx, dy = SHD.dy; SHD.dx = ORB.c * dx - ORB.s * dy; SHD.dy = ORB.s * dx + ORB.c * dy;   // 太陽不動、鏡頭在轉：影子在畫面上的方向跟著轉
+  for (let ps = 1; ps <= 2; ps++) {
+    ORB.pass = ps; if (ps === 2) { SHD.dx = dx; SHD.dy = dy; }
+    for (let q = 0; q < ORB.n; q++) {
+      const o = ORB.it[IX[q]]; if (ps === 1 && (!o.sp || o.sh < 0)) continue;
+      ctx.globalAlpha = 1; ctx.depthAt(DEPQ = o.z * 0.995); gz = o.z; gs = o.k; gx = o.x; gy = HOR - o.yg * o.k;
+      if (o.sp) { const y = HOR - o.yr * o.k; drawSpr(o.sp, o.x, y, o.m * o.k, orbFog(o.z), Math.max(0, o.sh), o.a); if (ps === 2 && o.prop) orbProp(o, y, t); }
+      else if (o.mt) drawMate(o.mt[0], o.mt[1], o.mt[2], t, o.a);
+      else if (o.kind === 1) drawHero(s, t);
+      else if (o.kind === 2) { LIT.on = true; drawPet(s, o.x, HOR - o.yr * o.k - 6 * o.k / 100, o.k / 100, t, hero.pph); LIT.on = false; }
+      else if (o.kind === 3) { const A = o.ln[0], B = o.ln[1], L = o.ln[2]; ctx.lineCap = 'round'; for (let e = 0; e < 2; e++) { const lw = clamp(A[2] * L.w, 1, 5); ctx.globalAlpha = o.a; ctx.strokeStyle = e ? L.hi : L.link; ctx.lineWidth = e ? lw * 0.3 : lw; ctx.beginPath(); ctx.moveTo(A[0], A[1] - (e ? lw * 0.3 : 0)); ctx.lineTo(B[0], B[1] - (e ? lw * 0.3 : 0)); ctx.stroke(); } }
+    }
+  }
+  ORB.pass = 0; ctx.globalAlpha = 1;
+}
+function orbProp(o, y, t){
+  const p = o.prop, sp = o.sp, dw = sp.w * o.k, dh = sp.hm * o.k; ctx.globalAlpha = o.a;
+  if (p.ex && p.type === 'fire' && (isNight || sunVis < 0.5)) fireGlow(o.x, y - dh * 0.4, o.k, t);
+  ctx.globalAlpha = o.a * clamp((dh - 2) / 2.5, 0, 1); if ((p.type === 'treasure' || p.type === 'twig') && ctx.globalAlpha > 0.01) sparkle(o.x, y - dh * 0.6, o.k, t, p.m);
+  propHit(p, o.x, y, dw, dh);
+}
+// 哪些路段在畫面裡：路旁東西看兩側 side 公尺、地面看兩側 land 公尺
+const ORB_LAT = [0, 4, 8, 13, 19, 26, 34, 46, 62, 84, 115, 160, 220, 320];
+function orbRange(){
+  const n = DRAW + OB, k = W / 2 / F; let lo = n, hi = 0;
+  for (let j = 0; j <= n; j++) {
+    const X0 = pC[j] - camX, Z = (j - offG) * SEG; let v = 0;
+    for (let q = 0; q < ORB_LAT.length && v < 2; q++) for (let sd = -1; sd <= 1; sd += 2) {
+      const la = ORB_LAT[q], X = X0 + sd * la, z = ORB.c * Z - ORB.s * X + ORB.tz; if (z < -3) continue;
+      if (Math.abs(ORB.c * X + ORB.s * Z + ORB.tx) < z * k + 8 + la * 0.22) { if (la <= ORBC.side) v = 2; else v = Math.max(v, 1); }
+    }
+    ORB.vis[j] = v === 2 ? 1 : 0; if (v) { if (j < lo) lo = j; if (j > hi) hi = j; }
+  }
+  ORB.lo = Math.max(0, lo - 2); ORB.hi = Math.min(n, Math.max(hi + 2, ORB.lo + 1));
+}
+// 天空圖的下緣慢慢淡進霧色（往上 hem 那麼高），不留一條橫線
+function orbHem(y){
+  const c = hazeRgb.map(q => Math.round(q)).join(), hh = ORBC.hem * U, g = ctx.createLinearGradient(0, y - hh, 0, y); g.addColorStop(0, 'rgba(' + c + ',0)'); g.addColorStop(0.5, 'rgba(' + c + ',0.5)'); g.addColorStop(1, 'rgba(' + c + ',1)');
+  ctx.fillStyle = g; ctx.fillRect(0, y - hh, W, hh + 1); ctx.fillStyle = hazeCss; ctx.fillRect(0, y, W, H);
+}
+function orbBG(t, dist){
+  ORB.bg = true; const h = HOR;
+  if (h < ORB.hor) { HOR = ORB.hor; ctx.save(); ctx.translate(0, h - HOR); drawBG(t, dist); ctx.restore(); HOR = h; ctx.globalAlpha = 1; orbHem(h + skyBot() * U); }   // 鏡頭抬高往下看：遠景整張往上移，不壓扁
+  else drawBG(t, dist);
+  ORB.bg = false;
+}
+// 天際線那一段霧：跟平常一樣從網格量，只是用轉過的位置
+// 每一直行多記天際線那一點離鏡頭多遠：站在側面時近處坡頂就在眼前，不蓋霧（ORBC.haze：這麼近完全沒有～這麼遠照平常）
+let orbPX = null, orbSZ = null, orbSA = null, orbSB = null;
+function orbEdge(A, xa, ya, za, xb, yb, zb){
+  if (xa > xb) { let q = xa; xa = xb; xb = q; q = ya; ya = yb; yb = q; q = za; za = zb; zb = q; }
+  const bw = W / HZK, a = Math.max(0, Math.ceil(xa / bw)), b = Math.min(HZK, Math.floor(xb / bw)), d = xb - xa;
+  for (let k = a; k <= b; k++) { const u = d > 1e-6 ? (k * bw - xa) / d : 0, y = ya + (yb - ya) * u; if (y < A[k]) { A[k] = y; orbSZ[k] = za + (zb - za) * u; } }
+}
+function orbBand(rows, nc){
+  const V = G3M.v, SK = G3SK, far = DRAW * SEG; SK.fill(Infinity); let yT = Infinity, zT = Infinity, P = (orbPX || (orbSZ = new Float32Array(HZK + 1), orbSA = new Float32Array(HZK + 1), orbSB = new Float32Array(HZK + 1), orbPX = new Float32Array(nc * 3))).fill(NaN);
+  for (let r = 0; r < rows; r++) {
+    let lx = NaN, ly = 0, lz = 0;
+    for (let c = 0; c < nc; c++) {
+      const o = (r * nc + c) * G3_VS, X = V[o], Z = V[o + 2], z = ORB.c * Z - ORB.s * X + ORB.tz; let x = NaN, y = 0;
+      if (z >= HZB.z && (1 - ease01((z - 0.7 * far) / (0.3 * far))) * V[o + 7] > 0.5) { const k = F / z; x = W / 2 + (ORB.c * X + ORB.s * Z + ORB.tx) * k; y = HOR - V[o + 1] * k; }
+      if (x === x) { if (lx === lx) { orbEdge(SK, lx, ly, lz, x, y, z); if (y < yT && x > -W * 0.2 && x < W * 1.2) { yT = y; zT = z; } } const u = P[c * 3]; if (u === u) orbEdge(SK, u, P[c * 3 + 1], P[c * 3 + 2], x, y, z); }
+      lx = x; ly = y; lz = z; P[c * 3] = x; P[c * 3 + 1] = y; P[c * 3 + 2] = z;
+    }
+  }
+  // 先往兩旁縮兩格、再平均五格：近處坡頂和遠處山坡接在一起的地方，霧左右慢慢淡，不切一條直邊
+  const kz = k => SK[k = clamp(k, 0, HZK)] < Infinity ? orbSZ[k] : 999;
+  for (let k = 0; k <= HZK; k++) { let m = 999; for (let q = -2; q <= 2; q++) m = Math.min(m, kz(k + q)); orbSB[k] = ease01((m - ORBC.haze[0]) / (ORBC.haze[1] - ORBC.haze[0])) * (SK[k] < Infinity ? 1 - ease01(((HOR - SK[k]) / U - ORBC.rise[0]) / (ORBC.rise[1] - ORBC.rise[0])) : 1); }   // 坡頂高出地平線很多（旁邊的高坡）：那是近處的坡，不蓋霧，不然天上一團暗霧
+  for (let k = 0; k <= HZK; k++) { let m = 0; for (let q = -2; q <= 2; q++) m += orbSB[clamp(k + q, 0, HZK)]; orbSA[k] = lerp(1, m / 5, ORB.w1); }
+  if (yT < H) horizonBand(yT, HZB.a, SK, zT, 0, orbSA);
+}
+// 轉過的鏡頭畫一格。進來時 pC、pW、camX、camY、HOR 都是原本鏡頭的（render 算好的）
+function orbRender(s, t, dt, sp, dist, b, off, x, crX, crS, bob){
+  const F0 = F, hor0 = HOR, n = DRAW + OB, A = ORB.a, fk = ease01(ORB.fpK); let j;
+  ORB.on = true; ORB.pass = 0; ORB.n = 0; ORB.yawS = A;
+  // 登山客後面那段路：把整段往後挪 OB 段，往回照同一條彎道接下去
+  pC.copyWithin(OB, 0, DRAW + 2); pW.copyWithin(OB, 0, DRAW + 2);
+  { let x0 = 0, dx = -off * cAt(b); for (let k = 1; k <= OB; k++) { dx -= cAt(b - k); x0 -= dx; const dc = (k + off) * SEG; pC[OB - k] = x0 + coAt(b - k); pW[OB - k] = eAt(b - k) - CREST * dc * dc; } }
+  jhG += OB; offG = off + OB; bG = b - OB;
+  F = F0 * lerp(1, ORBC.fpF, fk);
+  ORB.c = Math.cos(A); ORB.s = Math.sin(A); ORB.d = HZ * (1 - fk);
+  // 鏡頭高度：玩家拖的高低；鏡頭和鏡頭到登山客那條線要高過中間的山坡（擋到就自動抬高）
+  const gh = camY - CAMH; let eye = clamp(CAMH + ORB.h0, ORBC.eye[0], ORBC.eye[1]), need = eye;
+  for (let q = 2; q <= 14; q++) { const u = q / 14, g = orbGround(ORB.s * HZ * u, HZ - ORB.c * HZ * u) - gh; need = Math.max(need, ORBC.foot + (g + ORBC.clear + 0.35 * u - ORBC.foot) / u); }   // 從腳底連到鏡頭的那條線，每一點都要高過地面
+  const upT = Math.min(need, ORBC.maxEye) - eye; ORB.up += (upT - ORB.up) * (dt > 0 ? Math.min(1, dt * (upT > ORB.up ? 9 : 2.5)) : 1); eye += Math.max(ORB.up, 0);
+  const horB = hor0 - hero.pitch * (1 - ORB.c); ORB.hor = horB;
+  const dc = Math.max(ORB.d, 1.4), hor3 = horB + CAMH * F / HZ - eye * F / dc + (F0 - F) * CAMH / HZ, horF = H * ORBC.fpHor + hero.pitch * ORB.c * 0.8 + ORB.look;
+  HOR = Math.round(lerp(hor3, horF, fk)); eye = lerp(eye, ORBC.fpEye + Math.abs(Math.sin(hero.ph)) * 0.02 * bob, fk); camY = gh + eye; ORB.eye = eye; ORB.kh = clamp(eye / CAMH * HZ / Math.max(ORB.d, HZ), 0.35, 2);
+  ORB.tx = -ORB.s * HZ; ORB.tz = ORB.d - ORB.c * HZ; ORB.m[0] = ORB.c; ORB.m[1] = ORB.s; ORB.m[2] = ORB.tx; ORB.m[3] = ORB.tz; ORB.m[4] = ORB.w1; ORB.m[5] = camY; ORB.sun = 1 - ease01((Math.abs(A) - ORBC.sun[0]) / (ORBC.sun[1] - ORBC.sun[0]));
+  { const k = F / Math.max(ORB.d, 1.4), fy = HOR + eye * k, B = ORB.hb; B[0] = W / 2 - 0.42 * k; B[2] = W / 2 + 0.42 * k; B[1] = fy - 1.85 * k; B[3] = fy + 0.12 * k; }   // 登山客在畫面上的範圍
+  for (j = 0; j <= n + 1; j++) { const X = pC[j] - camX, Z = (j - offG) * SEG, xr = ORB.c * X + ORB.s * Z + ORB.tx, zr = ORB.c * Z - ORB.s * X + ORB.tz, zq = Math.max(zr, 0.05); pZ[j] = Math.max(NEAR_Z, Math.hypot(xr, zr)); pS[j] = F / pZ[j]; pX[j] = W / 2 + xr * F / zq; pY[j] = HOR - (pW[j] - camY) * F / zq; }
+  orbRange();
+  drawBG(t, dist); hitN = 0; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); SKY_OK = false;
+  meshGround(bG); ctx.depth3(true); drawWorld(bG, t, ORB.hi - 1, ORB.lo, false); orbFlush(s, t); ctx.depth3(false); ctx.depthAt(0);
+  if (ORB.d <= 1.2) { if (SX.full3d && SX.full3d.hero && !s.rest && !s.sleep) { hero.u = F0 / HZ / 100; hero.sx = W / 2; hero.sy = H * 0.76; SX.full3d.hero(s); } hero.u = F / HZ / 100; hero.sx = W / 2; hero.sy = H; hero.top = H * 0.6; }   // 第一視角：自己的對話泡泡放在畫面中下
+  drawAfter(s, t, dt, sp, dist);
+  ORB.on = false; F = F0;
+}
+
 // ═════════ 世界繪製（由遠到近） ═════════
 // 深度用真正的距離算（不用 pZ 那個「最近 1.2 公尺」的下限）：鏡頭旁邊、後面的東西才會一路被推出畫面邊緣，
 // 不會卡在 1.2 公尺不動、下一段才突然消失。gz：這個點離鏡頭幾公尺（物件靠太近時拿來淡出）
 function proj(j, f, flat){
-  gf = f; gj = j;
+  gf = f; gj = j; if (ORB.on) { orbProj(j, f, flat); return; }
   const dz = Math.max(0.05, (j - offG + f) * SEG); gz = dz; gs = F / dz;
   gx = W / 2 + (pC[j] + (pC[j + 1] - pC[j]) * f - camX) * gs;
   gy = HOR - ((flat ? pW[j] : pW[j] + (pW[j + 1] - pW[j]) * f) - camY) * gs;
@@ -3391,12 +3580,13 @@ function hzbTex(){
   g.putImageData(im, 0, 0); c.hk = hazeCss; return (hzbC = c);
 }
 // 一格一格斜貼（格線對齊實際像素：相鄰兩格的直邊不會反鋸齒疊出細線）；貼圖橫向照世界方向捲動，跨過貼圖頭尾的那一格切兩塊
-function horizonBand(y, a, sky, z, lim){
+function horizonBand(y, a, sky, z, lim, ka){
   if (!(y < H) || a < 0.01) return;
   const f = clamp((z - HZB.z) / (HZB.zf - HZB.z), HZB.fMin, 1), T = hzbTex(), w = HZB.w * U, up = HZB.up * U * f, hh = (HZB.up + HZB.dn) * U * f, off = headAt((bG + jhG + fhG) * SEG) * F * HZB.k, bw = W / HZK, tw = T.width, th = T.height;
   ctx.globalAlpha = a;
   for (let k = 0; k < HZK; k++) {
     const ya = sky[k], yb = sky[k + 1]; if (!(ya < H + up && yb < H + up) || (lim && Math.abs(ya - yb) > lim * bw)) continue;   // lim：第二條霧帶相鄰兩格高差太大就是不同的坡頂，不接起來
+    if (ka) { const q = Math.min(ka[k], ka[k + 1]); if (q < 0.01) continue; ctx.globalAlpha = a * q; }   // 轉視角：近處的坡頂不蓋霧
     const xa = Math.round(k * bw * DPR) / DPR, xb = Math.round((k + 1) * bw * DPR) / DPR, ua = ((((xa + off) % w) + w) % w) / w * tw, du = (xb - xa) / w * tw;
     const cut = Math.min(du, tw - ua), xm = xa + (xb - xa) * cut / du;
     hzPiece(T, xa, ya - up, xm, lerp(ya, yb, cut / du) - up, ua, cut, hh, th);
@@ -3524,6 +3714,7 @@ const CQ = { a:new Float32Array(7 * 1024), n:0, j:0, lo:0 };
 function castQ(x, y, sc, sw, shh, ht, a, j, dz, hg){   // x, y：主人的根部（腳底）在畫面上的位置
   if (!(a > 0.01) || qs.light > 0.99 || CQ.n >= 1024) return;   // 畫質最低那兩級不畫投影，只留接觸陰影
   const G = castGeo(sw, shh, ht, dz); if (G.E * sc < 2) return;
+  if (ORB.on) { const up = -(G.cy * sc - Math.abs(Math.sin(G.ang)) * G.L * sc / 2), vk = G.cy < 0 && up > 0 ? Math.min(1, (Math.max(0, y - HOR) * 0.7 + 14 * U) / up) : 1, a0 = ctx.globalAlpha; ctx.save(); ctx.translate(x + G.cx * sc, y + G.cy * sc * vk); ctx.scale(1, vk); ctx.rotate(G.ang); ctx.globalAlpha = a * (1 - qs.light); ctx.drawImage(CAST, -G.L * sc / 2, -G.wd * sc / 2, G.L * sc, G.wd * sc); ctx.restore(); ctx.globalAlpha = a0; return; }
   const cx = x + G.cx * sc, cy = y + G.cy * sc, L = G.L * sc, wd = G.wd * sc, ye = cy + Math.abs(Math.sin(G.ang)) * L / 2 + Math.abs(Math.cos(G.ang)) * wd / 2;
   const ca = Math.cos(G.ang) * L / 2, hh = shRise(cx - ca, cx + ca, hg);   // hg：影子落在的地面比路高幾公尺（山腰台階、山坡）：那裡的地面在畫面上比路高，要多等幾段才畫，不然被比較近的那段地面蓋掉一角，留一條筆直的邊
   let t = j; while (t > CQ.lo && pY[t] - hh * pS[t] < ye) t--;   // 影子伸到哪一段：那段（和中間幾段）的地面畫完才畫
@@ -3548,11 +3739,11 @@ function shRise(xa, xb, hg){
 // 黑橢圓（2026-12-22 主人：「畫面會有很多異常黑橢圓」）：影子伸到比較近的地面上要等那段地面畫完才畫（不然被切出一條直邊），
 // 但如果主人（植物、石頭、道具）的根部本身被比較近的地面（山坡、坡頂、土坎）擋住，主人看不到、影子卻後畫蓋在近處地面上，就變成旁邊沒有東西的黑橢圓。
 // rootHid：根部 (x, y) 在畫面上有沒有被比第 j 段近的哪一段地面擋住（那段在這一直行的地面頂端比根部高 1.5 像素以上）。擋住就不排隊：影子跟主人一起畫，被同一塊地面擋住
-let SHFIX = !/[?&]shadow=old\b/.test(location.search); S.shadowTest = v => { SHFIX = !!v; };   // ?shadow=old：照舊排隊（拍改前用）
+let SHFIX0 = !/[?&]shadow=old\b/.test(location.search); S.shadowTest = v => { SHFIX0 = !!v; };   // ?shadow=old：照舊排隊（拍改前用）
 // 立體地面的山：照這一格真的畫出來的地面網格（skyBuild 記的「比第 j 段近的地面在每一直行最高到畫面哪裡」）判斷，跟畫面完全一致；舊畫法的山照地形公式算
 let RHST = null; S.rhStats = on => { const a = RHST; RHST = on ? { n:0, ms:0, rows:0, sky:0, mesh:0 } : null; return a; };   // 測試用：量 rootHid 花多少時間
 function rootHid(x, y, j){
-  if (!SHFIX) return false;
+  if (!SHFIX0) return false;
   if (RHST) { const t0 = performance.now(); const h = rootHid0(x, y, j); RHST.n++; RHST.ms += performance.now() - t0; return h; }
   return rootHid0(x, y, j);
 }
@@ -3611,6 +3802,7 @@ S.rootHidT = (x, y, j) => rootHid(x, y, j);
 let SHLOG = null; S.shadowLog = on => { const a = SHLOG; SHLOG = on ? [] : null; return a; };   // 測試用：記下這一格要排隊的影子 [根部 x, y, 第幾段, 1＝排隊、0＝根部被擋住改成現在畫]
 function footQ(c, x, y, w, h, a, hg, rx, ry){   // rx, ry：主人的根部在畫面上的位置
   if (!(a > 0.01)) return;
+  if (ORB.on) { ctx.globalAlpha = a; const kh = ORB.kh; ctx.drawImage(c, x, ry + (y - ry) * kh, w, h * kh); return; }
   const ye = y + h, hh = shRise(x, x + w, hg);
   let t = CQ.j; while (t > CQ.lo && pY[t] - hh * pS[t] < ye) t--;
   const hid = t < CQ.j && rootHid(rx, ry, CQ.j); if (t < CQ.j && SHLOG) SHLOG.push([rx, ry, CQ.j, hid ? 0 : 1, pZ[CQ.j]]);
@@ -3680,12 +3872,12 @@ function seatAt(i, side, xo, hw){
 // fadeNear：伸進路面的植物走到登山客旁邊時要不要變透明（intrA）；用挪到平台上以後的位置算（挪出路面的就不用透明）
 function plantAt(sp, i, side, xo, m, fq, sh, a, fadeNear){ const P = seatAt(i, side, xo, sp.w * m * 0.5); drawSpr(sp, P.x, P.y, gs * m, fq, sh, fadeNear ? a * intrA(rwAt(i), P.xo, sp.w * m) : a); }
 function drawSpr(sp, x, y, sc, fq, sh, a){
-  if (AUD.bare && LYR === 3) return;
+  if (AUD.bare && LYR === 3) return; if (ORB.on && !ORB.pass) { orbAdd(sp, x, y, sc, sh, a); return; }
   // 只有在鏡頭後面（真正的距離被 proj 壓到下限）才不畫；鏡頭前再近都照原本大小畫，自己滑出畫面（以前離鏡頭 1.5 公尺內慢慢變透明，畫面邊緣的東西會提早不見）
   const dw = sp.w * sc, dh = sp.hm * sc; let k = a * clamp((dh - 2) / 2.5, 0, 1) * (gz > NEAR_GZ ? 1 : 0); if (k < 0.01) return;
   const x0 = x - dw * 0.5; if (offView(x0, y - dh, dw, dh)) return;
-  if (heroFront) { const c = heroCover(x0, y - dh, dw, dh); if (c > 0) { k = Math.min(k * (1 - HIDE_A * c), Math.max(0, 1 - (1 - HIDE_MAX) / (1 - heroCov)) / c + Math.max(0, 1 - c / 0.15)); heroCov = 1 - (1 - heroCov) * (1 - k * c); if (k < 0.01) return; } }   // 只擦到一點邊的不會整株突然不見
-  if (sh > 0.01) {   // 地面影子＋接觸陰影：每種東西先合成一張（sprShadow），一次畫完（以前每棵樹、每叢草都要畫兩次）；跟著太陽伸出去的投影排隊（castQ）
+  if (heroFront && ORB.pass !== 1) { const c = heroCover(x0, y - dh, dw, dh); if (c > 0) { k = Math.min(k * (1 - HIDE_A * c), Math.max(0, 1 - (1 - HIDE_MAX) / (1 - heroCov)) / c + Math.max(0, 1 - c / 0.15)); heroCov = 1 - (1 - heroCov) * (1 - k * c); if (k < 0.01) return; } }   // 只擦到一點邊的不會整株突然不見
+  if (ORB.pass !== 2 && sh > 0.01) {   // 地面影子＋接觸陰影：每種東西先合成一張（sprShadow），一次畫完（以前每棵樹、每叢草都要畫兩次）；跟著太陽伸出去的投影排隊（castQ）
     const lc = qs.light;   // 畫質最低那兩級只留接觸陰影（一張小圖），不畫腳印和投影；換級時兩種交叉淡換
     if (lc < 0.99) {
       const d = sp.sd || sprShadow(sp);
@@ -3694,7 +3886,8 @@ function drawSpr(sp, x, y, sc, fq, sh, a){
     }
     if (lc > 0.01) { const ct = sprContact(sp); ctx.globalAlpha = k * sh * lc * 0.85; ctx.drawImage(CONTACT, x + ct.x * sc, y + ct.y * sc, ct.w * sc, ct.h * sc); }
   }
-  if (sh < AO_MIN && sp.hm * sc > AO_PX) { const ct = sprContact(sp); ctx.globalAlpha = k * (AO_MIN - Math.max(0, sh)) * 0.85; ctx.drawImage(CONTACT, x + ct.x * sc, y + ct.y * sc, ct.w * sc, ct.h * sc); }   // 不畫影子的（石階邊的苔草、路緣小草叢、遠處的植物）也一定有一圈根部的接觸陰影，像長在土裡
+  if (ORB.pass !== 2 && sh < AO_MIN && sp.hm * sc > AO_PX) { const ct = sprContact(sp); ctx.globalAlpha = k * (AO_MIN - Math.max(0, sh)) * 0.85; ctx.drawImage(CONTACT, x + ct.x * sc, y + ct.y * sc, ct.w * sc, ct.h * sc); }   // 不畫影子的（石階邊的苔草、路緣小草叢、遠處的植物）也一定有一圈根部的接觸陰影，像長在土裡
+  if (ORB.pass === 1) return;
   const px = dw * DPR;
   ctx.globalAlpha = k;
   if (fq < 0.96) ctx.drawImage(mip(sp.c, px), x0, y - dh, dw, dh);
@@ -3735,7 +3928,7 @@ const G3_NS = G3_ROAD.length + 2 + G3_SIDE.length + G3_EXT.length, G3_NC = 1 + G
 const G3C = { id:null, m:new Map() }, G3_EL = [8, 30], G3_FALL = 0.3;
 function g3Seg(i){
   let e = G3C.m.get(i); if (e) return e;
-  e = new Float32Array(G3_NC * 3); const rw = rwAt(i);   // 每個點：離路中心多遠、多高、草地小起伏
+  e = new Float32Array(G3_NC * 4); const rw = rwAt(i);   // 每個點：離路中心多遠、多高、草地小起伏
   for (let c = 0; c < G3_NC; c++) {
     const k = c - G3_NS, side = k < 0 ? -1 : 1, q = Math.abs(k) - 1;
     let d, h = 0;
@@ -3748,6 +3941,7 @@ function g3Seg(i){
     }
     e[c * 2] = d; e[c * 2 + 1] = h; e[G3_NC * 2 + c] = G3B && k !== 0 && q >= G3_ROAD.length ? g3b(i, side, d) : 0;   // 草地小起伏多高（低窪處壓暗用）
   }
+  for (let sd = -1; sd <= 1; sd += 2) for (let q = 1, a = 0; q <= G3_NS; q++) { const c = G3_NS + sd * q, p = c - sd; a += Math.hypot(e[c * 2] - e[p * 2], e[c * 2 + 1] - e[p * 2 + 1]); e[G3_NC * 3 + c] = sd * a; }   // 貼著坡面離路中心幾公尺
   if (G3C.m.size > 600) for (const key of G3C.m.keys()) if (key < bG - 4) G3C.m.delete(key);
   G3C.m.set(i, e); return e;
 }
@@ -3790,13 +3984,14 @@ function meshGround(b){
       const d = lerp(A[c * 2], B[c * 2], f), h = road ? hr : ht + lerp(A[c * 2 + 1], B[c * 2 + 1], f);   // 階梯兩旁的山坡是平順的斜坡（不跟著一階一階：2026-11-25 主人說真的步道旁草皮不會長成一階一階）；階梯比坡面低一點點，像切進山坡裡，交界是土坎
       const w = k === 0 ? 1 : road ? (q === G3_ROAD.length - 1 ? 0.5 : 1) : 0;
       V[o] = xc + side * d - camX; V[o + 1] = h - camY; V[o + 2] = zr; V[o + 3] = side * d; V[o + 4] = za - h; V[o + 5] = w + (rs && (road || q === G3_ROAD.length) ? 2 : 0); V[o + 6] = 1;   // 立面那兩排：路緣外第一個點也標成立面（路面比例 0）。以前只標到路緣，路緣到土坎那一格裡「是不是立面」從中間切一刀，每一階兩端各多出一塊深色的方塊伸到草地上（夜晚特別明顯，2026-11-26 回報的圖層錯位）
-      V[o + 7] = fade; V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
+      V[o + 7] = fade; V[o + 8] = rs ? rv || 0 : ck; V[o + 9] = rwr - d; V[o + 10] = lerp(A[nc * 3 + c], B[nc * 3 + c], f); G3BV[nv] = lerp(A[nc * 2 + c], B[nc * 2 + c], f);
       nv++;
     }
     if (prev >= 0) for (let c = 0; c < nc - 1; c++) { const a = prev + c, a2 = a + 1, d0 = base + c, d1 = d0 + 1; I[ni++] = a; I[ni++] = a2; I[ni++] = d1; I[ni++] = a; I[ni++] = d1; I[ni++] = d0; }
     prev = base;
   }
-  for (let j = 0; j < DRAW; j++) {
+  const jA = ORB.on ? ORB.lo : 0, jB = ORB.on ? ORB.hi : DRAW;
+  for (let j = jA; j < jB; j++) {
     const i = b + j;
     if (sAt(i) !== 1) { row(j, 0, pW[j]); continue; }
     const n = stairN(j), rise = pW[j + 1] - pW[j];
@@ -3805,8 +4000,9 @@ function meshGround(b){
       row(j, q / n, h); row(j, fb, h); row(j, fb, h, true, rk + rh * 0.97); row(j, fb, h2, true, rk + rh * 0.03);
     }   // 踏面兩排、立面兩排（同位置的兩排之間面積是 0，不會畫出東西）
   }
-  row(DRAW, 0, pW[DRAW]);
+  row(jB, 0, pW[jB]);
   // 明暗：每個點的坡面朝向（左右、前後的高度差）對著右上來的光
+  const SHFIX = SHFIX0 && !ORB.on;   // 轉視角：影子不排隊，不用算每一直行地面多高
   const rows = nv / nc, Lx = 0.6, Ly = 0.8; G3ROWS = rows; if (SHFIX) skyBegin(rows, nc); const rhx = RHX, rhy = RHY, rw2 = W / 2, hor = HOR;
   for (let r = 0; r < rows; r++) { if (SHFIX) skyRow(V, r, nc); for (let c = 0; c < nc; c++) {
     const o = (r * nc + c) * G3_VS;
@@ -3814,14 +4010,15 @@ function meshGround(b){
     const oL = (r * nc + Math.max(0, c - 1)) * G3_VS, oR = (r * nc + Math.min(nc - 1, c + 1)) * G3_VS, oB = (Math.max(0, r - 1) * nc + c) * G3_VS, oF = (Math.min(rows - 1, r + 1) * nc + c) * G3_VS;
     const dx = V[oR] - V[oL], dy = V[oR + 1] - V[oL + 1], gx = Math.abs(dx) > 1e-4 ? dy / dx : 0, dz = V[oF + 2] - V[oB + 2], gz = dz > 0.02 ? (V[oF + 1] - V[oB + 1]) / dz : 0;   // 階梯立面那幾排（同一個遠近）：明暗交給著色器（立面整面暗）
     const nl = 1 / Math.sqrt(gx * gx + 1 + gz * gz), dt = (-gx * Lx + Ly) * nl;
-    V[o + 6] = V[o + 5] > 2.01 ? (RZ ? (V[o + 8] * RZ.rows % 1 < 0.5 ? G3_RTOP : G3_RBOT) : G3_RISER) : clamp((1 + 0.6 * (dt - Ly)) * (1 + G3_AO * G3BV[r * nc + c]), 0.42, 1.25);   // 草地小起伏：凹下去的地方暗一點、凸起來的亮一點
+    V[o + 6] = V[o + 5] > 2.01 ? (RZ ? (V[o + 8] * RZ.rows % 1 < 0.5 ? G3_RTOP : G3_RBOT) : G3_RISER) : clamp((1 + 0.6 * (dt - Ly)) * (1 + G3_AO * G3BV[r * nc + c]), 0.42, 1.25); if (ORB.on) { const q = Math.abs(c - nSide) - G3_ROAD.length; if (q >= 0 && q < 3 && V[o + 5] < 2.01) V[o + 6] = lerp(V[o + 6], Math.max(V[o + 6], ORBC.wall), ORB.w1); else if (!RZ && V[o + 5] > 2.01) V[o + 6] = lerp(V[o + 6], ORBC.riser, ORB.w1); }   // 草地小起伏：凹下去的地方暗一點、凸起來的亮一點
   } if (SHFIX) skyRowEnd(r); }
   if (SHFIX) skyEnd(rows); if (RHST) RHST.sky++;
   if (!AUD.bare && g3RailOk()) { const r = g3Rails(b, V, I, nv, ni); nv = r[0]; ni = r[1]; }
   const hz = hazeRgb, RP = g3RailOk();
   for (let k = 0; k < SX.MESH_SLOTS; k++) { const T = SL[k]; G3CS[k * 2] = T ? 1 / T.m : 1; G3CS[k * 2 + 1] = T ? T.c.width / (T.m * T.c.height) : 1; }
   ctx.mesh({ v:V, nv, idx:I, ni, road:RT.c, grass:GT.c, ct:SL, cs:G3CS, riser:RZ ? RZ.c : null, ss:RZ ? 1 / (RZ.m * RZ.hx) : 1, post:RP ? SPR.railPost[0].c : null, bar:RP ? SPR.railBar[0].c : null, rs:[1 / RT.m, RT.c.width / (RT.m * RT.c.height), 1 / GT.m, GT.c.width / (GT.m * GT.c.height)],
-    k:[2 * F / W, 2 * F / H, 1 - 2 * HOR / H], gw:GW, far:DRAW * SEG, fog:[hz[0] / 255, hz[1] / 255, hz[2] / 255, 0.85], fd:[fogD0, fogD], soil:[0.46, 0.36, 0.26], seam:seamOn() });
+    k:[2 * F / W, 2 * F / H, 1 - 2 * HOR / H], gw:GW, far:DRAW * SEG, fog:[hz[0] / 255, hz[1] / 255, hz[2] / 255, 0.85], fd:[fogD0, fogD], soil:[0.46, 0.36, 0.26], seam:seamOn(), view:ORB.on ? ORB.m : null });
+  if (ORB.on) { orbBand(rows, nc); return; }
   // 地平線霧帶：跟舊畫法同一條 horizonBand，天際線（每條格線上地面最上緣）改從網格量。坡頂、高原邊緣跟天空、雲海的交界蓋一段霧，不會切出一條直的硬邊
   const SK = G3SK; SK.fill(Infinity); let yT = Infinity, zT = Infinity;
   const far = DRAW * SEG; let PX = G3PX, PY = G3PY, QX = G3QX, QY = G3QY, pr = false;
@@ -3853,6 +4050,7 @@ function g3Rails(b, V, I, nv, ni){
   const at = (j, i, side, up) => { const d = railD(i); return [pC[j] + side * d - camX, pW[j] + terrH(i, side, d) + up - camY, (j - off) * SEG, side * d]; };
   // 一根圓木：a、e 兩端中心（[x, y, z, 離路中心]），post：柱子（橫向繞一圈、直向沿著柱子）／橫木（橫向沿著木頭、直向繞一圈）
   function cyl(a, e, r, post, al, cap){
+    if (al < 0.01) return;
     if ((nv + (G3_RN + 1) * 2 + 1) * G3_VS > V.length || ni + G3_RN * 9 > I.length) return;
     const ax = e[0] - a[0], ay = e[1] - a[1], az = e[2] - a[2], L = Math.hypot(ax, ay, az) || 1, tx = ax / L, ty = ay / L, tz = az / L;
     let px = -ty * tx, py = 1 - ty * ty, pz = -ty * tz, l = Math.hypot(px, py, pz);
@@ -3876,17 +4074,18 @@ function g3Rails(b, V, I, nv, ni){
       for (let k = 0; k < G3_RN; k++) { I[ni++] = nv - 1; I[ni++] = t0 / G3_VS + k; I[ni++] = t0 / G3_VS + k + 1; }
     }
   }
-  const J = Math.min(DRAW - 2, RAIL_ART_J);
-  for (let j = 0; j < J; j++) {
+  const rA = (p, q, al) => ORB.on ? al * orbRail(p, q) : al;
+  const J = ORB.on ? ORB.hi : Math.min(DRAW - 2, RAIL_ART_J);
+  for (let j = ORB.on ? ORB.lo : 0; j < J; j++) {
     const i = b + j; if (!railOn(i)) continue;
     const A = farA(j, RAIL_ART_J, 10); if (A < 0.01) continue;
     const half = i & 1, post = !railOn(i - 1) || !half, sp = !half && railOn(i + 1) ? 2 : 1;
     for (let side = -1; side <= 1; side += 2) {
       if (post) {
-        cyl(at(j, i, side, -0.05), at(j, i, side, PH), G3_PR, true, A, true);
-        for (let q = 0; q < 2; q++) { const hk = q ? RAIL_H * 0.5 : RAIL_H; cyl(at(j, i, side, hk), at(j + sp, i + sp, side, hk), G3_BR, false, q ? A * farA(j, 30, 6) : A, false); }
+        { const p0 = at(j, i, side, -0.05), p1 = at(j, i, side, PH); cyl(p0, p1, G3_PR, true, rA(p0, p1, A), true); }
+        for (let q = 0; q < 2; q++) { const hk = q ? RAIL_H * 0.5 : RAIL_H; const p0 = at(j, i, side, hk), p1 = at(j + sp, i + sp, side, hk); cyl(p0, p1, G3_BR, false, rA(p0, p1, q ? A * farA(j, 30, 6) : A), false); }
       }
-      if (!railOn(i + 1)) cyl(at(j + 1, i + 1, side, -0.05), at(j + 1, i + 1, side, PH), G3_PR, true, A, true);   // 欄杆終點
+      if (!railOn(i + 1)) { const p0 = at(j + 1, i + 1, side, -0.05), p1 = at(j + 1, i + 1, side, PH); cyl(p0, p1, G3_PR, true, rA(p0, p1, A), true); }   // 欄杆終點
     }
   }
   return [nv, ni];
@@ -4512,7 +4711,7 @@ function railArt(i, j, fade, fq, feet){
     proj(j + 1, 0, false); const x1 = gx + side * railD(i + 1) * gs, y1 = gy - terrH(i + 1, side, railD(i + 1)) * gs, s1 = gs;
     proj(j, 0, false); const xa = gx + side * railD(i) * gs, ya = gy - terrH(i, side, railD(i)) * gs, sa = gs;
     const rm = cullPad(RAIL_H * Math.max(sa, s1), RAIL_H * Math.max(sa, s1));
-    if (side < 0 ? Math.max(xa, x1) < -rm : Math.min(xa, x1) > W + rm) continue;
+    if (!ORB.on && (side < 0 ? Math.max(xa, x1) < -rm : Math.min(xa, x1) > W + rm)) continue;
     if (post && !feet) {   // 從這根柱子拉一整根橫木到下一根柱子（一根圖畫一次，柱子之間是直的）
       const sp = !half && railOn(i + 1) ? 2 : 1;
       proj(j + sp, 0, false); const xb = gx + side * railD(i + sp) * gs, yb = gy - terrH(i + sp, side, railD(i + sp)) * gs, sb = gs;
@@ -4539,7 +4738,7 @@ function railArt(i, j, fade, fq, feet){
 // 欄杆柱子站在土裡：柱腳一圈深色的土和接觸陰影（畫在柱子前面），柱子前面再長一小叢草或苔；近處才畫（遠處柱子細到看不出來）
 const PF_J = 30, PF_SH = 0.34;   // 幾段以內畫（最後 6 段淡入）、柱腳陰影多寬（公尺）
 function postFoot(x, y, s, a, j){
-  const k = a * farA(j, PF_J, 6), w = PF_SH * s; if (k < 0.01 || w < 2) return;
+  const k = a * farA(j, PF_J, 6), w = PF_SH * s; if (k < 0.01 || w < 2 || ORB.on) return;
   ctx.globalAlpha = k; ctx.drawImage(CONTACT, x - w * 0.5, y - w * 0.16, w, w * 0.34);
 }
 function postGrass(i, side, x, y, s, fq, a, j){
@@ -4600,6 +4799,7 @@ function drawProp(o, i, j, f, fq, t, fade){
   proj(j, f, false);
   const road = o.ex && (o.type === 'twig' || o.type === 'girl');   // 遊戲放在路面上的小東西（樹枝、遠處的小女孩）：跟隊友一樣照路面（階梯踏面）的高度放，不經過路旁的 seatAt
   const mid = PXO[o.type] === 0 || road, P = mid ? null : seatAt(i, o.side, PXO[o.type] - RW + rwAt(i), sp.w * 0.5), x = road ? gx + o.side * (PXO[o.type] - RW + rwAt(i)) * gs : mid ? gx : P.x, y = road && sAt(i) === 1 ? HOR - (stairLift(pW[j], pW[j + 1], true, f, false) - camY) * gs : mid ? gy : P.y, dw = sp.w * gs, dh = sp.hm * gs;   // 離路 0 的（倒木）：橫在路中間
+  if (ORB.on) { if (o.ex && o.a <= 0.01) return; ORB.prop = o; drawSpr(sp, x, y, gs, fq, 1, fade * (o.ex && o.a < 1 ? o.a : 1)); ORB.prop = null; return; }
   if (o.ex && o.type === 'fire' && (isNight || sunVis < 0.5)) fireGlow(x, y - dh * 0.4, gs, t);   // 小營火：天暗了有一圈暖光
   if (o.ex && o.a < 1) { if (o.a <= 0.01) return; ctx.globalAlpha = fade * o.a; }
   const bArt = o === benchO && !heroDone && !!ART.get('hiker_bench');   // 坐長椅休息：整張「人坐在長椅上」的圖取代空長椅
@@ -4610,6 +4810,9 @@ function drawProp(o, i, j, f, fq, t, fade){
   ctx.globalAlpha = fade * clamp((dh - 2) / 2.5, 0, 1);
   if ((o.type === 'treasure' || o.type === 'twig') && ctx.globalAlpha > 0.01) sparkle(x, y - dh * 0.6, gs, t, o.m);
   ctx.globalAlpha = fade;
+  propHit(o, x, y, dw, dh);
+}
+function propHit(o, x, y, dw, dh){
   if (HIT[o.type] && dh > 14 && x > -dw && x < W + dw && y > 0 && y - dh < H) {
     const h = hits[hitN] || (hits[hitN] = { o:{ type:'', m:0 }, x:0, y:0, w:0, h:0, cx:0, top:0 }); hitN++;
     const hw = Math.max(dw, 44), hh = Math.max(dh, 44);
@@ -4631,18 +4834,19 @@ function drawWorld(b, t, jHi, jLo, far){
   const snowTrees = snowAmt > 0.5 && SPR.coniferS;
   const lightA = (isNight || isRain || isFog || isSnow) ? 0 : clamp((sunVis - 0.3) / 0.5, 0, 1) * (1 - qs.light);   // 樹影、光斑：要有太陽才畫
   let j, k, pi = AP.length - 1;
-  heroDone = !!far; heroFront = false; if (!far) heroCov = 0; lodSkip = false; CQ.n = 0; FQ.n = 0; CQ.lo = jLo;   // 投影排隊從這次畫世界開始
+  heroDone = !!far || ORB.on; heroFront = false; if (!far) heroCov = 0; lodSkip = false; CQ.n = 0; FQ.n = 0; CQ.lo = jLo;   // 投影排隊從這次畫世界開始
   const HS = HZS[far ? 1 : 0];   // 遠處地平線的霧帶：從最遠那段開始畫的這一輪才畫（現場畫接在遠景快取後面時，霧帶已經在快取裡）
   if (jHi === DRAW - 1) { HS.y = Infinity; HS.on = true; HS.sky.fill(Infinity); HS.bot.fill(-Infinity); HS.z = Infinity; } else if (!far) HS.on = false;
   if (G3) HS.on = false;   // 立體地面試作：地平線霧帶跟著舊的地面畫法，不畫
   HS.zd = HS.on && !far ? hzPlan(b, jHi) : HZB.z;   // 這一輪霧帶畫到離鏡頭幾公尺時蓋（遠景快取一格只畫一截、照舊）
   for (j = jHi; j >= jLo; j--) {
+    if (ORB.on && !ORB.vis[j]) { while (pi >= 0 && AP[pi].m >= (b + j) * SEG) pi--; continue; }
     gmk(0); if (HS.on && pZ[j] < HS.zd) { HS.on = false; horizonBand(HS.y, HZB.a, HS.sky, HS.z); }
     if (G3) ctx.depthAt(DEPQ = pZ[j] * 0.995);   // 立體地面試作：這段的東西在這個遠近（比它近的地面擋得住它）
     // 遠處兩段地面在畫面上加起來不到 LOD_PX 像素高：合成一段畫（在比較遠的那段畫、近的那段跳過），地面的填色少一半，看起來一樣
     const skipG = lodSkip; lodSkip = false; CQ.j = j;
     // 彎道上這三個點不在一條直線上（中間那點偏開超過半個像素）就不合併：合成一段會切掉彎的外側，露出一條條背景的細縫
-    const lod = j > jLo && ((b + j) & 1) === 1 && pY[j - 1] - pY[j + 1] < LOD_PX && pY[j - 1] - pY[j + 1] > 0 && sAt(b + j) !== 1 && sAt(b + j - 1) !== 1
+    const lod = !ORB.on && j > jLo && ((b + j) & 1) === 1 && pY[j - 1] - pY[j + 1] < LOD_PX && pY[j - 1] - pY[j + 1] > 0 && sAt(b + j) !== 1 && sAt(b + j - 1) !== 1
       && Math.abs((pX[j - 1] + pX[j + 1]) / 2 - pX[j]) + gwAt(pZ[j]) * Math.abs((pS[j - 1] + pS[j + 1]) / 2 - pS[j]) + Math.abs((pY[j - 1] + pY[j + 1]) / 2 - pY[j]) < 0.5;
     if (lod) { lodSave(j); lodSkip = true; }
     // 整段地面都在畫面下緣以外：不畫地面，但路旁的樹、草叢照畫（高的樹根部在畫面外、樹冠還看得到），讓它們自己滑出畫面邊緣
@@ -5008,7 +5212,7 @@ function drawWorld(b, t, jHi, jLo, far){
       const h0 = 980 + k * 6, side = -cU, f = (k + 0.15 + 0.7 * Hh(i, h0)) / CT.tallP, arr = TEX.ct.tall, sp = arr[(Hh(i, h0 + 1) * arr.length) | 0], sc = 0.75 + 0.55 * Hh(i, h0 + 2);
       if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
       proj(j, f, false);
-      plantAt(sp, i, side, rw + bankWd(i, side) + CT.rim * (0.7 + 0.8 * Hh(i, h0 + 3)), sc, fq, farA(j, 30, 8), tlA, true);
+      plantAt(sp, i, side, rw + bankWd(i, side) + CT.rim * (0.7 + 0.8 * Hh(i, h0 + 3)) * (1 - ORBC.tuft[1] * orbSide()), sc * (1 + ORBC.tuft[0] * orbSide()), fq, farA(j, 30, 8), tlA, true);
     }
     // 往下掉的邊（稜線邊緣那一側、稜線步道兩側）：邊上也是一叢一叢高草（山腰步道陡降那一邊上面已經種了，不重複）
     if (TEX.rim) for (let sd = -1; sd <= 1; sd += 2) {
@@ -5017,7 +5221,7 @@ function drawWorld(b, t, jHi, jLo, far){
         const h0 = (sd > 0 ? 940 : 950) + k * 4, f = (k + 0.15 + 0.7 * Hh(i, h0)) / EDGE.tufts, arr = TEX.rim, sp = arr[(Hh(i, h0 + 1) * arr.length) | 0], sc = 0.75 + 0.55 * Hh(i, h0 + 2);
         if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
         proj(j, f, false);
-        plantAt(sp, i, sd, rw + bankWd(i, sd) + EDGE.rim * (0.7 + 0.8 * Hh(i, h0 + 3)), sc, fq, farA(j, 30, 8), rmA, true);
+        plantAt(sp, i, sd, rw + bankWd(i, sd) + EDGE.rim * (0.7 + 0.8 * Hh(i, h0 + 3)) * (1 - ORBC.tuft[1] * orbSide()), sc * (1 + ORBC.tuft[0] * orbSide()), fq, farA(j, 30, 8), rmA, true);
       }
     }
     // 彎道內側的大樹、巨石、岩壁、高箭竹（大彎再加幾叢灌木）：路繞過它轉彎，也擋住彎過去的那段路
@@ -5031,14 +5235,14 @@ function drawWorld(b, t, jHi, jLo, far){
     if (TEX.ct && ctAt(i) > 0.4 && !ctGv(i) && Hh(i, 975) < CT.canP && ftOk(i)) {   // 泥土小徑：上坡的闊葉樹枝伸到路上方（treeAt 同一個判斷，路上才有樹影）
       const f = Hh(i, 976);
       if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
-      ctCanopy(i, j, f, fq, fade * clamp((ctAt(i) - 0.4) / 0.3, 0, 1) * farA(j, CT.canJ, 8));
+      ctCanopy(i, j, f, fq, fade * clamp((ctAt(i) - 0.4) / 0.3, 0, 1) * farA(j, CT.canJ, 8) * orbFade(ORBC.canopy));
     }
     if (SPR.trunk && hA > 0.005 && Hh(i, 230) < TRUNK_P * wl && ftOk(i) && !trunkNear(i) && !cleared(i, Hh(i, 231) < 0.5 ? -1 : 1) && !((Hh(i, 231) < 0.5 ? -1 : 1) === -cU && cA > 0.3)) {
       const sp = SPR.trunk[0], side = Hh(i, 231) < 0.5 ? -1 : 1, xo = rw + 1.5 + Hh(i, 232) * 2.4, f = Hh(i, 233);
       if (!heroDone && !benchO && (j < jhG || (j === jhG && f <= fhG))) { drawHero(s, t); heroDone = true; ctx.globalAlpha = fade; }
       proj(j, f, false);
       const m = 0.9 + 0.25 * Hh(i, 234), P = seatAt(i, side, xo, sp.w * m * 0.5), ta = clamp((sp.hm * m * gs - P.y) / (90 * U), 0, 1);
-      if (ta > 0.01) drawSpr(sp, P.x, P.y, gs * m, fq, farA(j, 50, 8), hA * ta);
+      if (ORB.on) { ORB.trunk = true; drawSpr(sp, P.x, P.y, gs * m, fq, farA(j, 50, 8), hA); ORB.trunk = false; } else if (ta > 0.01) drawSpr(sp, P.x, P.y, gs * m, fq, farA(j, 50, 8), hA * ta);
     }
     if (chainOn(i)) drawChain(i, j, fade, fq);
     if (farA(j, RAIL_J, 10) > 0 && railOn(i) && !AUD.bare) drawRail(i, j, fi, fade, fq, G3 && g3RailOk());   // 欄杆有一公尺多高：這段地面在畫面下面時欄杆可能還看得到，照畫（畫面外判斷在 drawRail 裡）
@@ -5215,7 +5419,7 @@ function drawFlyers(t, dt, sp){
   for (let i = 0; i < flyers.length; i++) {
     const f = flyers[i], mote = f.k === 2;
     f.z -= (sp + (mote ? 0.3 : 2.2)) * dt; f.x -= (mote ? 0.1 : 0.9) * dt; f.y += (Math.sin(t * 1.3 + f.ph) * 0.3 - (mote ? -0.04 : LEAF_FALL)) * dt;
-    const sc = F / Math.max(f.z, 0.5), sx = W / 2 + f.x * sc, sy = HOR + (CAMH - f.y) * sc;
+    const sc = F / Math.max(f.z, 0.5), sx = W / 2 + f.x * sc, sy = HOR + (ORB.on ? ORB.eye - f.y : CAMH - f.y) * sc;
     if (f.z < 1.3 || sy > H + 20 || sx < -30 || f.y > 6 || f.y < 0) { respawn(f, true); continue; }
     if (mote || la < 0.02) continue;
     const rx = Math.max(1.2, 0.07 * sc);
@@ -5279,14 +5483,14 @@ function drawLamp(){
   const dc = Math.max(LAMP.d, dVis + LAMP.r * 0.35), att = 1 - clamp((dc - LAMP.far) / (LAMP.far2 - LAMP.far), 0, 1); if (att <= 0) return;
   for (let r = 0; r < m; r++) {
     const o = r * 7, x = LAMPV[o], y0 = LAMPV[o + 1], y1 = LAMPV[o + 2], u = (LAMPV[o + 3] - dc) / LAMP.r, ppm = LAMPV[o + 5];
-    const a = LAMP.a * att * Math.exp(-u * u) * clamp((capY - (y0 + y1) / 2) / Math.max(1, LAMP.fade * ppm), 0, 1); if (a < 0.005) continue;
+    const a = LAMP.a * att * orbFade(ORBC.lamp) * Math.exp(-u * u) * clamp((capY - (y0 + y1) / 2) / Math.max(1, LAMP.fade * ppm), 0, 1); if (a < 0.005) continue;
     const hx = Math.min(LAMPV[o + 4], LAMP.rx * ppm), sw = 48 * hx / (LAMP.rx * ppm);   // 橫向：光圈半徑 rx 公尺，超出路緣的切掉
     ctx.save(); ctx.translate(x, y0); ctx.transform(1, 0, (LAMPV[o + 6] - x) / (y1 - y0), 1, 0, 0);   // 斜一點：上下兩條邊各對準路中心，彎道上光的邊緣順著路緣，不會一格一格像樓梯
     ctx.globalAlpha = a; ctx.drawImage(GLOW, 24 - sw / 2, 23.5, sw, 1, -hx, 0, hx * 2, y1 - y0); ctx.restore();
   }
 }
 function drawLights(t){
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = 'lighter'; const raysA0 = raysA, sunK0 = SUN.k; if (ORB.on) { raysA *= ORB.sun; SUN.k *= ORB.sun; }   // 背對太陽時看不到太陽光暈和光束
   drawSun(t);
   if (!isNight && sunVis > 0 && raysA > 0.01) { const sx = cSun[0] * W, sy = cSun[1] * H, R = 170 * U; ctx.globalAlpha = clamp(0.2 * sunVis * (0.6 + raysA * 0.5), 0, 1); ctx.drawImage(GLOW, sx - R, sy - R, R * 2, R * 2); }   // 太陽光暈
   if (raysA > 0.01 && RAYS) {                 // 右上方斜射的神光，輕輕搖曳
@@ -5296,9 +5500,9 @@ function drawLights(t){
     const f = flyers[i]; if (f.k !== 2) continue;
     const sc = F / Math.max(f.z, 0.5), r = Math.max(2.5, 0.1 * sc);
     ctx.globalAlpha = (0.45 + 0.45 * Math.sin(t * 2 + f.ph)) * (isNight ? 1 : 0.75);
-    ctx.drawImage(GLOW, W / 2 + f.x * sc - r, HOR + (CAMH - f.y) * sc - r, r * 2, r * 2);
+    ctx.drawImage(GLOW, W / 2 + f.x * sc - r, HOR + ((ORB.on ? ORB.eye : CAMH) - f.y) * sc - r, r * 2, r * 2);
   }
-  if (isNight && curS && !curS.sleep) drawLamp();   // 頭燈：從背後看不到燈本身，只畫照到前方路面上的光
+  raysA = raysA0; SUN.k = sunK0; if (isNight && curS && !curS.sleep && (!ORB.on || Math.abs(ORB.a) < ORBC.lamp[1])) drawLamp();   // 頭燈：從背後看不到燈本身，只畫照到前方路面上的光
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
 }
 function drawRain(t){
@@ -5516,6 +5720,7 @@ S.render = function(s){
   camY = lerp(pW[jhG], pW[jhG + 1], fhG) + CAMH - Math.abs(Math.sin(hero.ph)) * 0.022 * bob;
   // 立體地面的山：鏡頭跟著前面十公尺的坡度微微抬頭（上坡、上石階）或低頭（下坡），慢慢轉過去；地平線跟著上下移，爬階梯時看得出在往上爬。舊畫法的山不轉
   { const g = G3B ? clamp((eAt(b + jhG + G3_PJ) - eAt(b + jhG)) / (G3_PJ * SEG), -0.6, 0.8) : 0; hero.pitch = (hero.pitch || 0) + (g * G3_PITCH * H - (hero.pitch || 0)) * Math.min(1, dt * 1.5); HOR = HOR0 - Math.round(hero.lift) + Math.round(hero.pitch); }
+  if (orbOn(s, dt)) { orbRender(s, t, dt, sp, dist, b, off, x, crX, crS, bob); return; }
   for (j = 0; j <= DRAW + 1; j++) {
     const dz = Math.max((j - off) * SEG, NEAR_Z), sc = F / dz;
     pZ[j] = dz; pS[j] = sc; pX[j] = W / 2 + (pC[j] - camX) * sc; pY[j] = HOR - (pW[j] - camY) * sc;
@@ -5525,6 +5730,10 @@ S.render = function(s){
   hitN = 0; ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   SKY_OK = false; if (g3On()) { const mg0 = RHST ? performance.now() : 0; meshGround(b); if (RHST) RHST.mesh += performance.now() - mg0; ctx.depth3(true); drawWorld(b, t, DRAW - 1, 0, false); ctx.depth3(false); ctx.depthAt(0); }   // 立體地面試作：先畫整片地形網格，路旁東西照遠近被前面的山坡擋住
   else drawWorld(b, t, s.dt > 0 ? farBlit() : DRAW - 1, 0, false);   // 拍照那一格（dt = 0，鏡頭焦距不一樣）整段現場畫
+  drawAfter(s, t, dt, sp, dist);
+};
+// 世界畫完以後：飄的東西、霧、整體調色、光、雨雪、粒子、暗角、泡泡（平常和轉視角共用）
+function drawAfter(s, t, dt, sp, dist){
   drawFlyers(t, dt, sp);
   if (isFog && !GMK) fogBands(t, dist);
   if (SHOW_FG) drawFG(t);
@@ -5546,8 +5755,8 @@ S.render = function(s){
   if (vig) { ctx.fillStyle = vig; ctx.fillRect(0, 0, W, H); }
   drawTalk();   // 爬山聊天泡泡（隊友、自己頭上）
   if (ctx.gpu) ctx.flush();   // WebGL：這一格剩下的一次送出去
-  if (s.dt > 0) { farStep(t, dt); warmStep(); }   // 畫完這一格：遠景快取再畫一截、剩下的時間慢慢預先做之後會用到的圖
-};
+  if (s.dt > 0) { if (!ORB.on) farStep(t, dt); warmStep(); }   // 畫完這一格：遠景快取再畫一截、剩下的時間慢慢預先做之後會用到的圖
+}
 
 // ═════════ 對外：查詢與互動 ═════════
 S.hitTest = function(x, y){
@@ -5584,7 +5793,7 @@ let snapDpr = 0;
 // duo：{ name, pet }＝兩人合照（好友好感 Lv5）：只為這張照片讓這位好友站在登山客旁邊，拍完換回原本的隊友
 S.snapshot = function(dist, duo){
   if (!ocv || !curS) return '';
-  const F0 = F, keep = mates;
+  const F0 = F, keep = mates; ORB.snap = true;   // 拍照一律用原本的視角
   try {
     if (duo) mates = [{ name:String(duo.name || '山友').slice(0, 12), d:Math.max(0, (dist != null ? dist : curS.dist) - 0.4), target:0, rest:false, off:false, still:true, v:0, at:0, pet:PET_H[duo.pet] ? duo.pet : null }];
     if (DPR < SNAP_DPR) { snapDpr = SNAP_DPR; S.resize(); }
@@ -5605,7 +5814,7 @@ S.snapshot = function(dist, duo){
     const url = px[3] === 0 ? '' : c.toDataURL('image/jpeg', 0.74);   // 還是沒畫出東西：不要存一張黑照片
     free(c);
     return url;
-  } catch (e) { return ''; } finally { F = F0; mates = keep; if (snapDpr) { snapDpr = 0; S.resize(); } }
+  } catch (e) { return ''; } finally { ORB.snap = false; F = F0; mates = keep; if (snapDpr) { snapDpr = 0; S.resize(); } }
 };
 S.SEG = SEG;
 })();

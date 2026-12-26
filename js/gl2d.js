@@ -34,10 +34,10 @@ void main(){ vT = aT; vC = aC; vS = int(aS + 0.5); gl_Position = vec4(aP.x / uR.
 // 立體地面（試作，網址加 ?g3d=1 才開）：一整片地形網格用真正的透視畫（顯示卡算遠近、近的山坡擋住後面的東西），
 // 每個點（9 個數）：相對鏡頭的位置 (X 右、Y 上、Z 往前)、地面座標（公尺）、路面比例、明暗、不透明度、立面圖哪一排（欄杆：圖的橫向位置）
 const MVS = `#version 300 es
-in vec3 aP; in vec2 aU; in vec4 aA; in float aE;
-uniform vec3 uK; uniform vec2 uZ;
-out vec2 vU; out vec4 vA; out float vD; out float vE; flat out float vK; out float vW;
-void main(){ vU = aU; vA = aA; vD = aP.z; vE = aE; vK = floor(aA.w * 0.5 + 0.0001); vW = aA.w - 2.0 * vK; gl_Position = vec4(aP.x * uK.x, aP.y * uK.y + aP.z * uK.z, aP.z * uZ.x + uZ.y, aP.z); }`;
+in vec3 aP; in vec2 aU; in vec4 aA; in float aE; in float aN;
+uniform vec3 uK; uniform vec2 uZ; uniform vec4 uV; uniform float uO; uniform float uCY;
+out vec2 vG; out vec2 vU; out vec4 vA; out float vD; out float vO; out float vE; flat out float vK; out float vW;
+void main(){ vec3 p = vec3(uV.x * aP.x + uV.y * aP.z + uV.z, aP.y, uV.x * aP.z - uV.y * aP.x + uV.w); vO = mix(aU.x, p.x, uO); vU = aU; vG = vec2(aN, aU.y + (aA.x > 1.5 ? 0.0 : aP.y + uCY)); vA = aA; vD = p.z; vE = aE; vK = floor(aA.w * 0.5 + 0.0001); vW = aA.w - 2.0 * vK; gl_Position = vec4(p.x * uK.x, p.y * uK.y + p.z * uK.z, p.z * uZ.x + uZ.y, p.z); }`;
 // 著色器裡：近處（40 公尺內，110 公尺外完全不分）草地明暗分成四層色塊（相鄰兩層之間一小段柔邊，像插畫上色，不是電腦的平滑漸層）（路緣不描深色線：2026-11-25 試過，看起來不自然，維持原本柔和的路緣）；
 // 最遠那一段（uFar 的 55%～100%）先變霧色、70% 以後再變透明（地平線不會切出一條直的邊，跟 trail.js 舊畫法「最遠幾段先變霧色再淡掉」一樣）；rs＝階梯立面（trail.js 標的，整面暗）；霧照真正的距離（前方和側邊一起算）：兩側地面不變透明，越遠越霧（空氣透視）
 // 換路面（tC、tD、tE、tF 四格：山腰步道的落葉土路、碎石路、舊鐵道枕木路，還有棧橋、石瀑、吊橋這些特殊路面，哪一格放哪張由 trail.js 排）：一般地面的 aA.w ＝ 第幾格 × 2 + 換多少（0～1）；0 是這座山原本的路面。第幾格整個三角形用同一個（flat），換多少才內插
@@ -60,7 +60,7 @@ void main(){ vU = aU; vA = aA; vD = aP.z; vE = aE; vK = floor(aA.w * 0.5 + 0.000
 //   土坎只有十幾公分寬卻很陡，照坡面朝向算的明暗特別亮或特別暗，順著路緣拉成一條直帶：路緣 1 公尺內收斂（頂點的明暗不動，免得每段高低不同切出鋸齒）
 const MFS = `#version 300 es
 precision highp float;
-in vec2 vU; in vec4 vA; in float vD; in float vE; flat in float vK; in float vW;
+in vec2 vG; uniform float uO; in vec2 vU; in vec4 vA; in float vD; in float vO; in float vE; flat in float vK; in float vW;
 const float EDGE_IN = 0.75, EDGE_R1 = 1.0, EDGE_R2 = 0.25, EDGE_SOFT = 0.3, EDGE_SOIL = 0.6;
 float hN(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hN(i), hN(i + vec2(1.0, 0.0)), f.x), mix(hN(i + vec2(0.0, 1.0)), hN(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -76,6 +76,8 @@ void main(){
   } else {
     vec3 r = texture(tR, vec2(vU.x * uRS.x + 0.5, vU.y * uRS.y)).rgb;
     vec3 g = texture(tG, vec2(vU.x * uRS.z, vU.y * uRS.w)).rgb;
+    if (uO > 0.0) { vec2 q = vec2(vG.x * uRS.z, vG.y * uRS.w); vec3 g2 = texture(tG, q).rgb; float nr = 1.0 - smoothstep(1.2, 4.2, length(vec2(vD, vO)));
+      if (nr > 0.0) g2 = mix(g2, g2 * 0.35 + texture(tG, q * 2.7 + 0.37).rgb * 0.65, nr); g = mix(g, g2, uO); }
     float rs = step(1.5, vA.x), w = clamp(vA.x - 2.0 * rs, 0.0, 1.0), e = clamp(1.0 - abs(w * 2.0 - 1.0), 0.0, 1.0), ts = rs * uSS.y;
     vec3 rc = texture(tC, vec2(vU.x * uCS.x + 0.5, vU.y * uCS.y)).rgb, rd = texture(tD, vec2(vU.x * uCS.z + 0.5, vU.y * uCS.w)).rgb, re = texture(tE, vec2(vU.x * uCT.x + 0.5, vU.y * uCT.y)).rgb, rf = texture(tF, vec2(vU.x * uCT.z + 0.5, vU.y * uCT.w)).rgb;
     r = mix(r, vK < 0.5 ? rc : vK < 1.5 ? rd : vK < 2.5 ? re : rf, clamp(vW, 0.0, 1.0) * (1.0 - rs));
@@ -115,7 +117,7 @@ void main(){
     if (uSeam > 0.5 && rs < 0.5) vy = mix(vy, clamp(vy, 0.84, 1.02), (1.0 - smoothstep(0.0, 1.0, -vE)) * (1.0 - smoothstep(0.0, 0.4, vE)));
     c *= mix(vy, sq, (1.0 - w) * (1.0 - smoothstep(40.0, 110.0, vD)) * pz);
   }
-  float dd = length(vec2(vD, vU.x)), f = clamp((dd - uFD.x) / (uFD.y - uFD.x), 0.0, 1.0); f = f * (2.0 - f);
+  float dd = length(vec2(vD, vO)), f = clamp((dd - uFD.x) / (uFD.y - uFD.x), 0.0, 1.0); f = f * (2.0 - f);
   c = mix(c, uFog.rgb, f * uFog.a);
   float fe = smoothstep(0.55 * uFar, uFar, dd); c = mix(c, uFog.rgb, fe);
   float a = vA.z * (1.0 - smoothstep(0.7 * uFar, uFar, vD));
@@ -123,7 +125,7 @@ void main(){
   o = vec4(c * a, a);
 }`;
 SX.MESH_SLOTS = 4;   // 立體地面可以換的路面一共幾格（tC、tD、tE、tF）
-const MESH_VS = SX.MESH_VS = 10;   // 立體地面每個點幾個數：位置 3、貼圖座標 2、aA 4、離路緣幾公尺 1（trail.js 照這個排）
+const MESH_VS = SX.MESH_VS = 11;   // 立體地面每個點幾個數：位置 3、貼圖座標 2、aA 4、離路緣幾公尺 1、貼著坡面離路中心幾公尺 1（轉視角時草地貼圖用）（trail.js 照這個排）
 const ZN = 0.3, ZF = 420;   // 立體地面的近、遠裁切面（公尺）
 const FS = `#version 300 es
 precision highp float;
@@ -262,8 +264,9 @@ P.init = function(){
     gl.enableVertexAttribArray(ma('aP')); gl.vertexAttribPointer(ma('aP'), 3, gl.FLOAT, false, MESH_VS * 4, 0);
     gl.enableVertexAttribArray(ma('aU')); gl.vertexAttribPointer(ma('aU'), 2, gl.FLOAT, false, MESH_VS * 4, 12);
     gl.enableVertexAttribArray(ma('aA')); gl.vertexAttribPointer(ma('aA'), 4, gl.FLOAT, false, MESH_VS * 4, 20);
+    gl.enableVertexAttribArray(ma('aN')); gl.vertexAttribPointer(ma('aN'), 1, gl.FLOAT, false, MESH_VS * 4, 40);
     gl.enableVertexAttribArray(ma('aE')); gl.vertexAttribPointer(ma('aE'), 1, gl.FLOAT, false, MESH_VS * 4, 36);
-    gl.useProgram(this.mprog); this.mu = {}; ['tR', 'tG', 'tS', 'tP', 'tB', 'tC', 'tD', 'tE', 'tF', 'uCS', 'uCT', 'uSS', 'uRS', 'uFog', 'uFD', 'uK', 'uZ', 'uSoil', 'uGW', 'uFar', 'uSeam'].forEach(k => { this.mu[k] = gl.getUniformLocation(this.mprog, k); });
+    gl.useProgram(this.mprog); this.mu = {}; ['tR', 'tG', 'tS', 'tP', 'tB', 'tC', 'tD', 'tE', 'tF', 'uCS', 'uCT', 'uSS', 'uRS', 'uFog', 'uFD', 'uK', 'uZ', 'uSoil', 'uGW', 'uFar', 'uSeam', 'uV', 'uO', 'uCY'].forEach(k => { this.mu[k] = gl.getUniformLocation(this.mprog, k); });
     gl.uniform1i(this.mu.tR, 0); gl.uniform1i(this.mu.tG, 1); gl.uniform1i(this.mu.tS, 2); gl.uniform1i(this.mu.tP, 3); gl.uniform1i(this.mu.tB, 4); gl.uniform1i(this.mu.tC, 5); gl.uniform1i(this.mu.tD, 6); gl.uniform1i(this.mu.tE, 7); gl.uniform1i(this.mu.tF, 8);
   }
   gl.bindVertexArray(this.vao); gl.useProgram(this.prog);
@@ -686,6 +689,7 @@ P.mesh = function(m){
   const U = this.mu;
   gl.uniform4f(U.uRS, m.rs[0], m.rs[1], m.rs[2], m.rs[3]); { const q = m.cs; gl.uniform4f(U.uCS, q[0], q[1], q[2], q[3]); gl.uniform4f(U.uCT, q[4], q[5], q[6], q[7]); } gl.uniform2f(U.uSS, m.ss || 1, tS ? 1 : 0); gl.uniform3f(U.uK, m.k[0], m.k[1], m.k[2]); gl.uniform2f(U.uZ, (ZF + ZN) / (ZF - ZN), -2 * ZF * ZN / (ZF - ZN));
   gl.uniform4f(U.uFog, m.fog[0], m.fog[1], m.fog[2], m.fog[3]); gl.uniform2f(U.uFD, m.fd[0], m.fd[1]); gl.uniform3f(U.uSoil, m.soil[0], m.soil[1], m.soil[2]); gl.uniform1f(U.uGW, m.gw || 30); gl.uniform1f(U.uFar, m.far || 240); gl.uniform1f(U.uSeam, m.seam ? 1 : 0);
+  { const v = m.view; if (v) gl.uniform4f(U.uV, v[0], v[1], v[2], v[3]); else gl.uniform4f(U.uV, 1, 0, 0, 0); gl.uniform1f(U.uO, v ? v[4] : 0); gl.uniform1f(U.uCY, v ? v[5] : 0); }   // 轉視角：地面整片繞著登山客轉（m.view＝[cos, sin, 平移 x, 平移 z]）；沒轉時就是原本的位置，一個數都不變
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); this.setBlend('source-over');
   gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_INT, 0);
   gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
