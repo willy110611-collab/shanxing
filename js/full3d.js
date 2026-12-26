@@ -708,14 +708,14 @@ function footAt(f, S, F, W){
   const Jy = y + F.lf * Math.sin(th) + F.hb * Math.cos(th), Lt = F.au + F.tip - F.lf; let tm = -1.5;
   for (let k = 0; k < 3; k++) tm = Math.asin(clamp((TOESW.clr - Jy + F.hb * Math.cos(tm)) / Lt, -1, 1));
   if (!W.stair) return { u, y, th, tt:th + r0 * (1 - sm(clamp(t / FOOT.back, 0, 1))) };   // 平地、坡：腳趾根離地後慢慢彈回 0（腳掌角度在 walkPose 照目標腳踝角重算）
-  return { u, y, th, tt:Math.min(tt, Math.max(th + Math.min(tt - th, lerp(r0, TOESW.max, Math.pow(sm(clamp(t / TOESW.t, 0, 1)), TOESW.ease))), tm)) };   // 腳趾離地後很快彈回來（主人 2026-12-23：擺動時腳趾最多彎 20°，以前彎到 70°）；剛離地時腳趾比腳掌平（腳還很低，腳趾往下會插進地裡）
+  return { u, y, th, bd:Math.min(tt - th, TOESW.max), tt:Math.min(tt, Math.max(th + Math.min(tt - th, lerp(r0, TOESW.max, Math.pow(sm(clamp(t / TOESW.t, 0, 1)), TOESW.ease))), tm)) };   // 腳趾離地後很快彈回來（主人 2026-12-23：擺動時腳趾最多彎 20°，以前彎到 70°）；剛離地時腳趾比腳掌平（腳還很低，腳趾往下會插進地裡）
 }
 // 擺平地走路的姿勢。S：一個循環走多遠（登山客座標）；gr(u)：前面 u 那裡的地面比腳下高多少。回傳整個人要移多少（左右 x、上下 y）
 const ANKLE = { df:0.335 };
 // 腳踝、腳趾根照真人平地走路的曲線（主人、主控 2026-12-24：腳踝、腳掌不像真人。Perry《Gait Analysis》、Winter 平地走路：著地 0°→放平 −6°→往前 +10°→蹬地腳尖離地 −15～−18°→擺動中段回到 0°）
 // ank：目標腳踝角（相位、度，往上勾為正；真人 62% 腳尖離地，換到這裡的 duty）。th：腳跟離地到腳尖離地這段腳掌仰角（x＝這段走了幾成、度），照目標腳踝角量出來的
 // mcap：腳趾根最多彎幾度（登山靴 20～30°），彎到了就換成繞腳尖轉（腳尖在地上不動）；back：離地後腳趾根擺動的幾成內慢慢彈回 0；clr：擺動時鞋底（腳尖、腳跟）離地至少幾公尺，不夠就把腳踝抬高（靠膝蓋、髖抬腳，不靠勾腳）
-const FOOT = { ank:[[0, 0], [0.047, -5], [0.094, -4], [0.187, 3], [0.281, 7], [0.374, 10], [0.43, 11], [0.468, 9], [0.515, 2], [0.561, -9], [0.58, -12], [0.6, -12], [0.63, -6], [0.66, -2], [0.72, -1], [0.78, 0], [1, 0]],   // 擺動前段刻意比資料早回到 0、下壓也收小（資料是 −17～−18°，這裡 −12°；66% 約 −2°）：硬底登山靴壓不下去那麼多，鞋子不用勾高、膝蓋不必彎到 70° 以上（主控 2026-12-24）
+const FOOT = { slT:0.5, ank:[[0, 0], [0.047, -5], [0.094, -4], [0.187, 3], [0.281, 7], [0.374, 10], [0.43, 11], [0.468, 9], [0.515, 2], [0.561, -9], [0.58, -12], [0.6, -12], [0.63, -6], [0.66, -2], [0.72, -1], [0.78, 0], [1, 0]],   // 擺動前段刻意比資料早回到 0、下壓也收小（資料是 −17～−18°，這裡 −12°；66% 約 −2°）：硬底登山靴壓不下去那麼多，鞋子不用勾高、膝蓋不必彎到 70° 以上（主控 2026-12-24）
   swTh:[[0, 4], [0.21, 16], [0.34, 23], [0.5, 28], [0.66, 29], [0.82, 27], [1, 24]], swKn:[[0, 55], [0.1, 61], [0.21, 64], [0.34, 58], [0.5, 44], [0.66, 27], [0.82, 10], [1, 5]], swW:[0.1, 0.55, 0.4],   // 擺動：大腿（對垂直線）、膝蓋照 Perry 的曲線（擺動的幾成、度）；swW：從第幾成開始、花幾成慢慢換回原本算好的落腳路線（落腳點不變）
   th:[[0, 0], [0.12, -4.5], [0.25, -8.5], [0.38, -13.2], [0.51, -23.8], [0.64, -35.6], [0.77, -45.7], [0.9, -58.4], [1, -66]], mcap:28, mcw:6, back:0.4, clr:0.02 };   // mcw：腳趾根快彎到 mcap 時，前後 mcw 度慢慢停下（主控 2026-12-25 s19 平地全過：以前一格從 24.5 直接卡到 28，腳趾根一格轉速突變 3.4 度）   // 腳踝往上勾最多幾弧度（AAOS 20°，留一點餘裕）
 // 腳的前後中心（fwd）只在這隻腳抬起來擺動時換成新的值（落地時剛好換完）；踩著地時不變，腳不會在地上滑（主控 2026-12-25 s19 小試B）
@@ -729,7 +729,7 @@ function legFwd(B, W, f){ const z = B.fz || (B.fz = { v:W.fwd, s:W.fwd, f:null }
 //    停住時兩隻腳留在各自的腳印上（可以一高一低），身體高度照走路那份，後腳放平。
 // 5. 一格走超過 jump 成步幅（卡頓、切回前景、換山）：整個清掉重來。
 // 只有這一步會碰到階梯（落點附近到這隻腳下一次落地之間有立面）或階梯比重還沒歸零時才接手；平地、坡完全不經過。離開階梯後，前後都是平的那一步一離地就交回原本的走法。
-const FPR = { ank:[-0.87266, 0.34907], back:0.4, fwd:0.15, see:2.4, gap:1, edge:0.004, ux:[0.1, 1], uxMax:0.5, clr:0.03, hw:0.16, he:[0.25, 0.15], hn:60, slk:[0.08, 0.1], aLim:0.02, aCap:0.4, hip:0.82, reach:0.97, mrg:0.01, jump:0.25, wl:0.19, dh:0.02, stride:1.24, land:0.4, fin:0.12, rise:0.6, rel:1e-3, sMax:2.5, yk:0.3, kStop:0.2, stopT:0.1, ankSw:0.09, ankT:0.45, flatQ2:0.85, toeMin:0.01, toeSl:1.5, dip:[0.3, 0.8], dipM:0.03, pre:0.1, lock:0.03, tp:1.5, sw:0.4, out:1, outN:2, hsOut:0.087, upLv:0.02, dfx:0.384, dfr:0.052, toeLk2:0.3, toeSl2:0.3, upMax:0.06, upDn:0.005, upUp:0.01, upQ:0.2, pN:21, pX:2, pK:[8, 5], pLow:0.03, pMax:0.15, pS:0.1, pSw:0.99, pHs:0.25, pHl:0.7, slW:0.16, pv:1.5 };
+const FPR = { soN:400, soE:0.5, sw0:[0.01, 0.2, 0.8], ank:[-0.87266, 0.34907], back:0.4, fwd:0.15, see:2.4, gap:1, edge:0.004, ux:[0.1, 1], uxMax:0.5, clr:0.03, hw:0.16, he:[0.25, 0.15], hn:60, slk:[0.08, 0.1], aLim:0.02, aCap:0.4, hip:0.82, reach:0.97, mrg:0.01, jump:0.25, wl:0.19, dh:0.02, stride:1.24, land:0.4, fin:0.12, rise:0.6, rel:1e-3, sMax:2.5, yk:0.3, kStop:0.2, stopT:0.1, ankSw:0.09, ankT:0.45, flatQ2:0.85, toeMin:0.01, toeSl:1.5, dip:[0.3, 0.8], dipM:0.03, pre:0.1, lock:0.03, tp:1.5, sw:0.4, out:1, outN:2, hsOut:0.087, upLv:0.02, dfx:0.384, dfr:0.052, toeLk2:0.3, toeSl2:0.3, upMax:0.06, upDn:0.005, upUp:0.01, upQ:0.2, pN:21, pX:2, pK:[8, 5], pLow:0.03, pMax:0.15, pS:0.1, pSw:0.99, pHs:0.25, pHl:0.7, slW:0.16, pv:1.5 };
 const s5 = x => x * x * x * (10 + x * (6 * x - 15));
 // 沿路 a～b（登山客座標，相對身體）每公分取一點地面高度；R[k]＝從 a 到這一點經過幾個立面
 function fpScan(gr, a, b){ const n = Math.max(2, Math.round((b - a) / 0.01) + 1), G = new Float32Array(n), R = new Int16Array(n); for (let k = 0; k < n; k++) G[k] = gr(a + k * 0.01); R[0] = 0; for (let k = 1; k < n; k++) R[k] = R[k - 1] + (Math.abs(G[k] - G[k - 1]) > FPR.dh ? 1 : 0); return { a, n, G, R, ix:x => clamp(Math.round((x - a) / 0.01), 0, n - 1) }; }
@@ -781,11 +781,18 @@ function fpPath(E, gr, yb, od, Lf, mid){
   const SS = fpScan(gr, Math.min(E.P0, E.P1) - od - 0.3, Math.max(E.P0, E.P1) - od + Lf + 0.3), sl = new Float32Array(SS.n); for (let k = 1; k < SS.n; k++) { const dG = SS.G[k] - SS.G[k - 1]; sl[k] = sl[k - 1] + (Math.abs(dG) > FPR.dh ? 0 : dG); } const sC = x => { const u = clamp((x - od - SS.a) / 0.01, 0, SS.n - 1), i = Math.min(SS.n - 2, Math.floor(u)); return lerp(sl[i], sl[i + 1], u - i); };   // 沿路只累計坡的升降：平地、踏面上都是 0
   const n = FPR.hn, w = Math.round(FPR.hw * n / 2), gA = x => gr(x - od) + yb - sC(x), top = x => Math.max(gA(x), gA(x + Lf / 2), gA(x + Lf)), box = a => a.map((q, k) => { let s = 0; for (let j = k - w; j <= k + w; j++) s += a[clamp(j, 0, n)]; return s / (2 * w + 1); });
   E.A = 0; E.ux0 = FPR.ux[0]; if (!E.hs) E.hs = new Float32Array(n + 1);
-  for (; ; E.ux0 += 0.02) { const rq = [], hs = []; for (let k = 0; k <= n; k++) rq.push(top(fpX(E, k / n)) + FPR.clr);
+  for (; ; E.ux0 += 0.02) { const rq = [], hs = [], lo = []; for (let k = 0; k <= n; k++) rq.push(top(fpX(E, k / n)) + FPR.clr);
     let e = rq.map((q, k) => { let m = q; for (let j = k - 2 * w; j <= k + 2 * w; j++) m = Math.max(m, rq[clamp(j, 0, n)]); return m; }); e = box(box(e));   // 往前後各看 hw：比附近最高的還高，再磨圓
-    let A = 0; for (let k = 0; k <= n; k++) { const v = k / n, t = sm(clamp(v / FPR.he[0], 0, 1)) * (1 - sm(clamp((v - 1 + FPR.he[1]) / FPR.he[1], 0, 1))), h = (v < 0.5 ? E.Y0 - sC(E.P0 + mid) : E.Y1 - sC(E.P1 + mid)) * (1 - t) + e[k] * t, sn = Math.sin(Math.PI * v) ** 2, need = rq[k] - FPR.clr * (1 - t) - h; hs.push(h + sC(fpX(E, v) + mid)); if (need > 1e-4 && sn > 0.02) A = Math.max(A, need / sn); }
-    if (A <= FPR.aLim || E.ux0 >= FPR.uxMax) { E.A = Math.min(A, FPR.aCap); E.hs.set(hs); break; } }
+    let A = 0; for (let k = 0; k <= n; k++) { const v = k / n, t = sm(clamp(v / FPR.he[0], 0, 1)) * (1 - sm(clamp((v - 1 + FPR.he[1]) / FPR.he[1], 0, 1))), tL = Math.min(t, 1 - sm(clamp((v - 1 + FPR.soE) / FPR.soE, 0, 1))), h = (v < 0.5 ? E.Y0 - sC(E.P0 + mid) : E.Y1 - sC(E.P1 + mid)) * (1 - t) + e[k] * t, sn = Math.sin(Math.PI * v) ** 2, nd = rq[k] - FPR.clr * (1 - tL), need = rq[k] - FPR.clr * (1 - t) - h; hs.push(h); lo.push(sn > 0.02 ? nd : v < 0.5 ? E.Y0 - sC(E.P0 + mid) : E.Y1 - sC(E.P1 + mid)); if (need > 1e-4 && sn > 0.02) A = Math.max(A, need / sn); }
+    if (A <= FPR.aLim || E.ux0 >= FPR.uxMax) { const a9 = Math.min(A, FPR.aCap); fpSoft(hs.map((h, k) => h + a9 * Math.sin(Math.PI * k / n) ** 2), lo, w).forEach((h, k) => { E.hs[k] = h + sC(fpX(E, k / n) + mid); }); E.A = 0; break; } }
 }
+// 擺動高度磨順：最高點、起點、終點不動，兩頭速度 0，每一處都不低於「剛好過得了」的高度 lo（前後各留 w 格，鞋尖鞋跟會斜），在這些限制裡找彎得最少的曲線（加減速最平均），不擠在幾格裡升降
+function fpSoft(h, lo, w){
+  const n = h.length - 1, pk = h.indexOf(Math.max(...h)), H = h.slice(), L = lo.map((v, k) => { let m = v; if (k > 2 && k < n - 2) for (let j = Math.max(3, k - w); j <= Math.min(n - 3, k + w); j++) m = Math.max(m, lo[j]); return Math.min(m, h[k]); }), at = i => H[i < 0 ? -i : i > n ? 2 * n - i : i];
+  for (let it = 0; it < FPR.soN; it++) for (let k = 1; k < n; k++) { if (k === pk) continue; const g = (4 * (at(k - 1) + at(k + 1)) - at(k - 2) - at(k + 2)) / 6; H[k] = clamp(H[k] + 1.7 * (g - H[k]), L[k], h[pk]); }
+  return H;
+}
+
 function fpSeg(E, gr, yb, od, F, P1, q, tm, nat, natP){   // 從腳現在的地方開始一段新的擺動（離地、停下改落點、再走重定）
   E.P0 = E.h; E.Y0 = E.g; E.P1 = P1; E.Y1 = gr(P1 - od + F.lf / 2) + yb; E.on = false; E.p = 0; E.od0 = od; E.fin = false; E.sid = (E.sid || 0) + 1; E.q0 = q; E.q = q; E.tm = !!tm; E.nat = !!nat; E.natP = !!natP; E.pend = false; fpPath(E, gr, yb, od, F.au + F.tip, F.lf / 2);
   const S = fpScan(gr, Math.min(E.P0, E.P1) - od - 0.3, Math.max(E.P0, E.P1) - od + 0.6); E.slF = S.R[S.n - 1] > 0; E.slB = E.slC != null ? E.slC : fpSl(gr, E.P0 - od + F.lf / 2); E.slA = fpSl(gr, P1 - od + F.lf / 2);   // 附近有立面：腳掌不照「坡度」轉（踏面是平的）
@@ -804,7 +811,7 @@ function fpTick(RG, hr, gr, yb, ph, Wf, Ws, Sf, Ss, wS){
       r = fpPlace(gr, F, hz, a.dL, a.dT, a.dL + lerp(uF, uS, a.wL), from, a.SL, yO, lerp(uF - SfM * Wf.duty, uT - sT.S * sT.W.duty, a.wT), false, a.stL && a.stL.tread ? a.dL - (0.5 - FPR.lock - 2 * a.stL.W.ph0) * a.stL.S / 2 : null, fpAhead(Q, lk, i, ph, Wf, Ws, SfM, Ss, true).dT); r.h += od; r.pre = !!(lk(0) || lk(a.dL) || lk(a.dL + FPR.pre)); r.dLa = od + a.dL; r.dT = od + a.dT; if (r.nat) { const S = fpScan(gr, a.dT, a.dL + SfM + hz + FPR.fwd); r.far = S.R[S.n - 1] === 0; } return r; };
     let just = false; const lift = r => { if (r.nat && !r.pre && !Q.tg && mix && (Q.nOut || 0) < FPR.outN) Q.nOut = (Q.nOut || 0) + 1;   // 平台上的前 outN 步還是腳印負責，下一步才交回
       else if (r.nat && !r.pre && (!mix || !Q.tg)) { for (const X of [E, O]) if (X.act && (X === E || X.on)) { X.act = false; X.out = true; X.pin = X.h; X.pinOd = od; X.pinN = (X.pinN || 0) + 1; } return; }   // 出階梯：兩隻腳都踩在平地上、這一步前後都是平的 → 兩隻腳在這一格一起交回平地走法（腳印和原本路線的差，walkPose 那邊踩著時整段留著、擺動時收掉）
-      E.rk0 = Q.rk; E.dLa = r.dLa; E.dTa = r.dT; fpSeg(E, gr, yb, od, F, r.h, 0, false, r.nat, false); E.pr = dd / Math.max(0.05, E.dLa - od); just = true; };
+      E.W = Ws; E.rk0 = Q.rk; E.dLa = r.dLa; E.dTa = r.dT; fpSeg(E, gr, yb, od, F, r.h, 0, false, r.nat, false); E.pr = dd / Math.max(0.05, E.dLa - od); just = true; };
     if (!E.act) { const N = B.hnK || {}, hn = (wS < 0.5 ? N.w : N.s) == null ? null : N.w != null && N.s != null ? lerp(N.w, N.s, wS) : N.s != null ? N.s : N.w;   // 還沒接手：照原本的走法；這隻腳離地那一刻看這一步會不會碰到階梯，會就接手（從它現在踩的地方開始）
       if (mix && !E.out && hn != null && fc < Dc) { E.act = true; E.on = true; E.h = hn; E.g = gr(hn - od + F.lf / 2) + yb; E.s = fc / Dc; E.pend = false; const S = fpScan(gr, hn - od - 0.2, hn - od + 0.5); E.slN = S.R[S.n - 1] > 0; }   // 階梯比重開始混進來：踩著的腳當場接手（釘在它現在踩的地方）
       else if (mv && E.fc != null && E.pst && fc >= Dc && hn != null) { const r = plan(hn); if ((mix && !E.out) || !r.nat || r.pre) { E.act = true; E.on = true; E.h = hn; E.g = gr(hn - od + F.lf / 2) + yb; E.s = 0.999; { const S = fpScan(gr, hn - od - 0.2, hn - od + 0.5); E.slN = S.R[S.n - 1] > 0; } lift(r); } } }
@@ -836,10 +843,13 @@ function fpTick(RG, hr, gr, yb, ph, Wf, Ws, Sf, Ss, wS){
 function fpPelOne(RG, o, yb, yF, wS, gr){ const y9 = fpPel(RG, yb, o.y, yF, wS, gr); if (y9 !== o.y) { o.lt.forEach(t => { if (t.a) t.a.y += o.y - y9; }); fpSolve(o.lt, o.W); o.y = y9; } }
 function fpSolve(TT, W){
   H3.g.updateMatrixWorld(true);
-  for (const t of TT) { const B = t.B, F = B.ft; if (!F || !t.a) continue; const H = H3.g.worldToLocal(B.thigh.b.getWorldPosition(new T.Vector3())), D = t.a.clone().sub(H), n0 = Math.min(D.length(), F.L1 + F.L2), dn = D.normalize();
+  for (const t of TT) { const B = t.B, F = B.ft; if (!F || !t.a) continue; const Q9 = H3.rig.fpOn ? H3.rig.fp : null, E9 = Q9 ? Q9.leg[B === H3.rig[0] ? 0 : 1] : null, s9w = E9 && E9.act && !E9.on ? E9 : null;
+    if (s9w && s9w.sw0 && s9w.sw0.sid === s9w.sid && s9w.sw0.d && !t.sw0) { t.sw0 = true; t.a.addScaledVector(s9w.sw0.d, 1 - s5(clamp((s9w.q - s9w.sw0.q) / Math.max(FPR.sw0[1], FPR.sw0[2] - s9w.sw0.q), 0, 1))); }   // 擺動腳從「離地那一格腳真正在的位置」出發：那一格腿伸到底搆不到原訂位置，差多少記下來，在擺動裡慢慢收掉（不是等原訂路線回到搆得到的地方才一下子跳過去）
+    const H = H3.g.worldToLocal(B.thigh.b.getWorldPosition(new T.Vector3())), D = t.a.clone().sub(H), n0 = Math.min(D.length(), F.L1 + F.L2), dn = D.normalize();
     const kg = Math.acos(clamp((n0 * n0 - F.L1 * F.L1 - F.L2 * F.L2) / (2 * F.L1 * F.L2), -1, 1)), kk = (kg + W.knee0[0] + Math.hypot(kg - W.knee0[0], W.knee0[1])) / 2, n = Math.sqrt(F.L1 * F.L1 + F.L2 * F.L2 + 2 * F.L1 * F.L2 * Math.cos(kk));
     const a = (F.L1 * F.L1 - F.L2 * F.L2 + n * n) / (2 * n), h = Math.sqrt(Math.max(0, F.L1 * F.L1 - a * a)), pole = new T.Vector3(0, 0, -1).addScaledVector(dn, dn.z).normalize(), K = H.clone().addScaledVector(dn, a).addScaledVector(pole, h), A = H.clone().addScaledVector(dn, n);
     aim(B.thigh, K.x - H.x, K.y - H.y, K.z - H.z); aim(B.shin, A.x - K.x, A.y - K.y, A.z - K.z);
+    if (s9w && (!s9w.sw0 || s9w.sw0.sid !== s9w.sid)) { const d9 = A.clone().sub(t.a); s9w.sw0 = { sid:s9w.sid, q:s9w.q, d:d9.length() > FPR.sw0[0] ? d9 : null }; }
     { const shF = Math.atan2(-(A.z - K.z), -(A.y - K.y)), s9 = B.sw9; B.sw9 = null; if (s9) { const t1 = clamp(t.th + (shF - s9.sh) * s9.w, shF + Math.min(FPR.ank[0], s9.a), Math.min(shF + Math.max(FPR.ank[1], s9.b), Math.max(s9.l, 0, shF + FPR.ank[0]))); t.tt += t1 - t.th; t.th = t1; } B.shF = shF; }   // 擺動腳：s9.sh＝算腳掌角時用的小腿角，s9.w＝腳掌還跟著小腿的比例（落地前慢慢交給落地角）；s9.a～s9.b＝腳踝角自己那條曲線現在的值（離地那一格的腳踝角如果已經超出範圍，照曲線慢慢收回來，不一格夾回去）
     setQ(B.foot, rq(0, 1, 0, -t.dy).multiply(rq(1, 0, 0, t.th + F.b0))); setQ(B.toe, rq(0, 1, 0, -t.dy).multiply(rq(1, 0, 0, t.tt + F.b0))); }
 }
@@ -894,9 +904,9 @@ function walkPose(RG, ph, S, gr, W){
   const Rp = rq(0, 1, 0, -P.rot * cL).multiply(rq(0, 0, 1, -P.obl * Math.sin(TAU * (fL + 0.1)))).multiply(rq(1, 0, 0, -(P.tilt + P.tiltA * Math.cos(2 * TAU * fL))));
   const ld = H3.lead || 0, Rc = rq(0, 1, 0, W.thorax * cL + TURN.chest * ld).multiply(rq(1, 0, 0, -(W.lean + W.leanA * Math.cos(2 * TAU * fL)))), Rh = rq(0, 1, 0, TURN.head * ld).multiply(rq(1, 0, 0, W.head));   // 轉彎：頭先轉、胸口跟著（H3.lead＝前面的路要轉多少）   // 胸口反著轉、背大背包往前傾；頭保持穩定、看前面的路
   Rp.premultiply(rq(0, 1, 0, TURN.pelvis * ld)); setQ(RG.hips, Rp); setQ(RG.spine, Rp.clone().slerp(Rc, 1 / 3)); setQ(RG.spine1, Rp.clone().slerp(Rc, 2 / 3)); setQ(RG.chest, Rc); setQ(RG.neck, Rc.clone().slerp(Rh, 0.5)); setQ(RG.headR, Rh);
-  const sway = -P.sway * Math.sin(TAU * fL), leg = [];
+  const sway = -P.sway * Math.sin(TAU * fL), leg = [], Wsh = W, legW = E => Wsh.stair && E && !E.on && E.W ? E.W : Wsh;   // legW：擺動中的腳用離地那一格鎖住的階梯設定（E.W）直到落地；踩著的腳和全身照現在這一階的
   for (let i = 0; i < 2; i++) {
-    const B = RG[i], F = B.ft, E = FP && FP.leg[i].act ? FP.leg[i] : null, f = E ? (E.on ? E.s * W.duty : W.duty + Math.min(E.q, 0.9999) * (1 - W.duty)) : (fL + (i ? 0.5 : 0)) % 1, s0 = footAt(0, S, F, W), sb = footAt(W.duty - 1e-4, S, F, W), ax = th => F.au * Math.cos(th) - F.ay * Math.sin(th);
+    const W = legW(FP && FP.leg[i].act ? FP.leg[i] : null), B = RG[i], F = B.ft, E = FP && FP.leg[i].act ? FP.leg[i] : null, f = E ? (E.on ? E.s * W.duty : W.duty + Math.min(E.q, 0.9999) * (1 - W.duty)) : (fL + (i ? 0.5 : 0)) % 1, s0 = footAt(0, S, F, W), sb = footAt(W.duty - 1e-4, S, F, W), ax = th => F.au * Math.cos(th) - F.ay * Math.sin(th);
     const U0 = W.stair ? fpU0s(B, F, W, S) : fpU0f(B, F, W, S, legFwd(B, W, f)), st = footAt(f, S, F, W); let u = U0 + st.u + ax(st.th), eh = 0;   // 腳踝的前後中心對準髖關節
     (B.u0K || (B.u0K = {}))[W.key || 'w'] = U0; const wk0 = W.key || 'w', hk = E && !FP.tg && W.hs > FPR.hsOut ? lerp(FPR.hsOut / W.hs, 1, 1 - FP.wP) : 1; let ro = 0; if (!E) { const Er = FP && FP.leg[i]; if (Er && Er.pinN) { const O2 = Er.off || (Er.off = {}); const sk = wk0 + 's'; if (O2[wk0 + 'k'] !== Er.pinN) { O2[wk0 + 'k'] = Er.pinN; O2[sk] = f < W.duty ? 0 : 1; O2[wk0] = !O2[sk] || Er.pinOd === FP.od ? Er.pin - FP.od - U0 + S * Math.min(f, W.duty) : 0; } else if (!O2[sk]) { if (f < W.duty) O2[wk0] = Er.pin - FP.od - U0 + S * f; else O2[sk] = 1; } else if (O2[sk] === 1 && f < W.duty) { O2[sk] = 2; O2[wk0] = 0; }   /* 踩著：每格照腳印算（腳釘著）；離地：留著最後那個差，擺動時收掉；再落地：歸零 */ if (O2[wk0]) { ro = O2[wk0] * (f < W.duty ? 1 : 1 - sm((f - W.duty) / (1 - W.duty))); u += ro; } } (B.hnK || (B.hnK = {}))[wk0] = f < W.duty ? (H3.odo || 0) + U0 + ro - S * f : null; if (FP && f < W.duty) { const X = FP.leg[i]; (X.cK || (X.cK = {}))[wk0] = st.u + S * f; } }   // 腳印用：這份姿勢原本的落點、現在踩在沿路哪裡；剛交回來的那一步從腳印慢慢接回原本的路線
     if (E) { eh = E.h - FP.od; if (E.on) { if (E.hl < st.th && f >= W.flat) { const th = E.hl; st.u = -S * f + F.lf - F.lf * Math.cos(th) + F.hb * Math.sin(th); st.y = F.hb - F.lf * Math.sin(th) - F.hb * Math.cos(th); st.th = th; st.tt = 0; } const rk = FP.rk, rh = rk * (f < W.flat ? hk : 1); st.th *= rh; st.tt *= rh; st.y *= rk; { const c = (st.u + S * f) * rk; (E.cK || (E.cK = {}))[wk0] = c; u = eh + c + ax(st.th); } } else { const m = lerp(E.rk0, 1, sm(clamp(E.q / 0.5, 0, 1))); st.th *= m; st.tt *= m; st.y *= m; u = eh + (E.cK && E.cK[wk0] != null ? E.cK[wk0] : (sb.u + S * W.duty) * E.rk0) * (1 - s5(E.q)) + ax(st.th); } }   // 停下時（rk→0）踩著的腳慢慢放平；剛再走就離地的腳從放平的樣子接著抬（rk0＝離地那一刻放平了多少）
@@ -923,7 +933,7 @@ function walkPose(RG, ph, S, gr, W){
       H = H3.g.worldToLocal(B.thigh.b.getWorldPosition(new T.Vector3()));
     const R = W.reach, w = f < W.duty + R[0] ? 1 - sm(clamp((f - W.duty + R[3]) / (R[0] + R[3]), 0, 1)) : f < R[1] ? 0 : f < R[2] ? sm((f - R[1]) / (R[2] - R[1])) : 1, k = f < W.duty ? crv(W.knee, f) : f >= W.kneeSw[0][0] ? crv(W.kneeSw, f) : W.stair || E || ro ? lerp(crv(W.knee, W.duty), W.kneeSw[0][1], sm((f - W.duty) / (W.kneeSw[0][0] - W.duty))) : W.kneeSw[0][1];   // 階梯：腳尖離地後膝蓋慢慢彎上去（以前一離地就當膝蓋彎 86°，骨盆照它一格掉 16 公分）
     const sw = E && !E.on && !E.nat && f >= W.reach[1], d2 = F.L1 * F.L1 + F.L2 * F.L2 + 2 * F.L1 * F.L2 * Math.cos(sw ? crv(W.knee, 0) : E && E.on ? lerp(Math.min(k, FPR.kStop), k, FP.rk) : k), du = H.z + (sw ? Math.min(u, E.P1 - E.dLa + ax(W.hs)) : u), gL = sw ? E.Y1 - FP.yb + F.y0 + F.au * Math.sin(W.hs) + F.ay * Math.cos(W.hs) : g + ay, dx = H.x - (B.thigh.p.x - sway);
-    leg.push({ B, F, E, ro, hk, rqL:E && !E.on && !E.nat ? Math.sqrt(Math.max(0, F.L1 * F.L1 + F.L2 * F.L2 + 2 * F.L1 * F.L2 * Math.cos(crv(W.knee, 0)) - (H.z + E.P1 - E.dLa + ax(W.hs)) ** 2 - dx * dx)) - H.y + E.Y1 - FP.yb + F.y0 + F.au * Math.sin(W.hs) + F.ay * Math.cos(W.hs) : null, st, st0:sb.th, u, ay, g, H, f, ua:ff => { const q = footAt(ff, S, F, W); return U0 + q.u + ax(q.th); }, req:Math.sqrt(Math.max(0, d2 - du * du - dx * dx)) - H.y + gL + 0.3 * (1 - w) });
+    leg.push({ B, F, E, W, ro, hk, sl, dn:Math.max(0, gr(S * (1 - f)) - gr(U0 + S * (1 - f) + F.lf / 2)), rqL:E && !E.on && !E.nat ? Math.sqrt(Math.max(0, F.L1 * F.L1 + F.L2 * F.L2 + 2 * F.L1 * F.L2 * Math.cos(crv(W.knee, 0)) - (H.z + E.P1 - E.dLa + ax(W.hs)) ** 2 - dx * dx)) - H.y + E.Y1 - FP.yb + F.y0 + F.au * Math.sin(W.hs) + F.ay * Math.cos(W.hs) : null, st, st0:sb.th, u, ay, g, H, f, ua:ff => { const q = footAt(ff, S, F, W); return U0 + q.u + ax(q.th); }, req:Math.sqrt(Math.max(0, d2 - du * du - dx * dx)) - H.y + gL + 0.3 * (1 - w) });
   }
   const m = Math.min(leg[0].req, leg[1].req), yt = m - W.soft * Math.log(Math.exp((m - leg[0].req) / W.soft) + Math.exp((m - leg[1].req) / W.soft));   // 骨盆高度：兩隻著地的腳都夠得到（平滑地取低的那個）
   // 往下照算的高度；往上慢慢升（陡坡上後腳一離地，骨盆不會一下子彈起來；低一點只是膝蓋多彎，腳一樣踩得到）。照步伐走了多少算，掉格也一樣
@@ -931,9 +941,12 @@ function walkPose(RG, ph, S, gr, W){
   if (FP && o0.y != null) o0.y -= FP.dyb;
   let dp = ph - (o0.p == null ? ph : o0.p); if (!(dp >= 0 && dp < 1)) dp = 1; o0.p = ph;
   let yc = yt; for (const L of leg) { const E = L.E; if (!E || E.on) continue; const C0 = E.c0 || (E.c0 = {}), K = C0[wk] || (C0[wk] = {}), k = E.sid, O = leg[L === leg[0] ? 1 : 0]; if (K.k !== k) { K.k = k; K.v = o0.y == null ? 0 : Math.min(0, o0.y - O.req); K.d = o0.y == null || L.rqL == null ? 0 : Math.max(0, o0.y - L.rqL) + FPR.dipM; K.q0 = Math.max(FPR.dip[0], E.q); } if (L.rqL != null) yc = Math.min(yc, L.rqL + K.d * (1 - s5(clamp((E.q - K.q0) / Math.max(0.1, FPR.dip[1] - K.q0), 0, 1)))); yc = Math.min(yc, O.req + K.v * (1 - s5(clamp(E.p / FPR.rise, 0, 1)))); }
-  const y = yc < yt ? (o0.y = yc) : o0.y == null || yt <= o0.y ? yt : o0.y + (yt - o0.y) * (1 - Math.exp(-dp / TAU * W.rise) + (FP && FP.rk < 1 ? (1 - FP.rk) * Math.min(1, FP.dt / FPR.stopT) * Math.exp(-dp / TAU * W.rise) : 0)); o0.y = y;
+  let y = yc < yt ? (o0.y = yc) : o0.y == null || yt <= o0.y ? yt : o0.y + (yt - o0.y) * (1 - Math.exp(-dp / TAU * W.rise) + (FP && FP.rk < 1 ? (1 - FP.rk) * Math.min(1, FP.dt / FPR.stopT) * Math.exp(-dp / TAU * W.rise) : 0));
+  for (const L of leg) if (!W.stair && !L.E && L.f >= W.duty) { const O = leg[L === leg[0] ? 1 : 0], dn = L.dn + Math.max(0, O.g - gr(0)); if (dn > 0) y = Math.min(y, O.req - dn * sm((L.f - W.duty) / (1 - W.duty))); }   // 下坡：這一步要踩的地方比身體到那時腳下的地低多少（L.dn），加上踩著的腳的地比身體腳下高多少，骨盆就從腳一離地開始慢慢放低那麼多，分散到整個擺動（以前等擺動快結束才放低，十幾公分擠在幾格裡）。平地兩個都是 0，不影響
+  o0.y = y;
   const yaw = H3.g.rotation.y, YS = H3.yaw || (H3.yaw = [{}, {}]);
   for (const L of leg) {   // 腳：髖關節到腳踝兩節，膝蓋往前彎（不會反折）
+    const W = L.W;
     // 轉彎：踩著地的腳跟著地面不跟著身體轉（腳不會在地上旋轉滑動，內外側步幅自然不同）；抬起來擺動時慢慢轉回身體的方向
     const B = L.B, F = L.F, Y = YS[B === RG[0] ? 0 : 1], f = L.f; if (Y.f == null || f < Y.f - 0.5) Y.land = yaw; if (Y.f != null && Y.f < W.duty && f >= W.duty) Y.off = yaw - Y.land; Y.f = f;
     const dy = W.noYaw ? 0 : f < W.duty ? clamp(yaw - Y.land, -0.6, 0.6) : clamp(Y.off || 0, -0.6, 0.6) * (1 - sm((f - W.duty) / (1 - W.duty)));
@@ -942,31 +955,37 @@ function walkPose(RG, ph, S, gr, W){
     if (!W.stair && !(L.E && !L.E.nat) && f >= W.duty) {   // 平地、坡擺動：腳踝先照大腿、膝蓋的曲線放（靠髖、膝抬腳），後段慢慢換回原本的落腳路線
       const t = (f - W.duty) / (1 - W.duty), ta = crv(FOOT.swTh, t) * Math.PI / 180, tb = ta - crv(FOOT.swKn, t) * Math.PI / 180, wp = sm(clamp((t - FOOT.swW[1]) / FOOT.swW[2], 0, 1)) + 1 - sm(clamp(t / FOOT.swW[0], 0, 1));   // 剛離地 swW[0] 內從原本的路線接過來（不跳），後段再換回去
       const Aa = new T.Vector3(0, -F.L1 * Math.cos(ta) - F.L2 * Math.cos(tb), -F.L1 * Math.sin(ta) - F.L2 * Math.sin(tb)).applyAxisAngle(AQ.y, -dy).add(L.H); Aa.x = A.x; if (L.ro) Aa.z -= L.ro; A.lerp(Aa, clamp(1 - wp, 0, 1)); }
+    const At = A.clone();   // 腳踝要去的地方（還沒被腿長限制）：最後照真正的骨盆高度重算腿時用這個，不用這裡被腿長拉回來的位置
     const D = A.clone().sub(L.H), n0 = Math.min(D.length(), F.L1 + F.L2), dn = D.normalize();
     // 膝蓋快伸直時差一公釐就差好幾度：膝蓋角平滑地留至少 knee0（不會一下子打直、一下子彎）
     const kg = Math.acos(clamp((n0 * n0 - F.L1 * F.L1 - F.L2 * F.L2) / (2 * F.L1 * F.L2), -1, 1)), kk = (kg + W.knee0[0] + Math.hypot(kg - W.knee0[0], W.knee0[1])) / 2, n = Math.sqrt(F.L1 * F.L1 + F.L2 * F.L2 + 2 * F.L1 * F.L2 * Math.cos(kk));
     const a = (F.L1 * F.L1 - F.L2 * F.L2 + n * n) / (2 * n), h = Math.sqrt(Math.max(0, F.L1 * F.L1 - a * a)), pole = new T.Vector3(0, 0, -1).addScaledVector(dn, dn.z).normalize();
     const K = L.H.clone().addScaledVector(dn, a).addScaledVector(pole, h); A.copy(L.H).addScaledVector(dn, n);
     aim(B.thigh, K.x - L.H.x, K.y - L.H.y, K.z - L.H.z); aim(B.shin, A.x - K.x, A.y - K.y, A.z - K.z);
+    // 階梯擺動時腳趾根彎多少：從離地那一刻真正彎的樣子（B.mt9，踩著時每格記）慢慢彈回曲線，花的時間跟平地一樣（FOOT.back）
+    const tSw = clamp((f - W.duty) / (1 - W.duty), 0, 1), M9 = B.mt9 || (B.mt9 = {}), toe9 = W.stair && f >= W.duty && F.tip && L.st.bd != null, mt9 = toe9 ? lerp(M9[wk] != null ? M9[wk] : -W.to, L.st.bd, sm(clamp(tSw / FOOT.back, 0, 1))) : L.st.tt - L.st.th; let fade9 = 1; if (f < W.duty) M9[wk] = mt9; if (toe9) L.st.tt = L.st.th + mt9;
     if (L.E && !L.E.on && !L.E.nat && F.tip) { const E = L.E, sh = B.shF != null ? B.shF : Math.atan2(-(A.z - K.z), -(A.y - K.y)), C = E.aK || (E.aK = {}), c = C[wk] || (C[wk] = {}), mt = L.st.tt - L.st.th, e1 = s5(clamp((E.q - FPR.flatQ2) / (1 - FPR.flatQ2), 0, 1)); if (c.k !== E.sid) { c.k = E.sid; c.a = (E.q0 > 0 && c.th != null ? c.th : E.tK && E.tK[wk] != null ? E.tK[wk] : L.st.th) - sh; }
-      const rel9 = lerp(c.a, FPR.ankSw, s5(clamp((E.q - E.q0) / Math.max(0.15, FPR.ankT - E.q0), 0, 1))), ld9 = footAt(0, S, F, W).th * FP.rk * L.hk, want = lerp(Math.min(sh + rel9, Math.max(ld9, sh + FPR.ank[0])), ld9, e1); 
+      const rel9 = lerp(c.a, FPR.ankSw, s5(clamp((E.q - E.q0) / Math.max(0.15, FPR.ankT - E.q0), 0, 1))), ld9 = footAt(0, S, F, W).th * FP.rk * L.hk + (E.slA || 0) * sm(clamp((E.q - FOOT.slT) / (1 - FOOT.slT), 0, 1)), want = lerp(Math.min(sh + rel9, Math.max(ld9, sh + FPR.ank[0])), ld9, e1);   // 落地角加上落腳處的坡度（E.slA）：踩著時腳掌會順著坡斜，落地前要接同一個角。跟平地、坡的擺動一樣從擺動 FOOT.slT 起慢慢加
       const Lt9 = F.au + F.tip - F.lf, xE = E.P1 - FP.od + F.au + F.tip, clr = (t, lk, sl) => { let m = 9; const cs = Math.cos(t), sn = Math.sin(t), t2 = t + mt * (1 - e1), jx = L.u + (F.lf - F.au) * cs + F.ay * sn, jy = A.y + (F.lf - F.au) * sn - F.ay * cs; for (let k = 0; k <= 9; k++) { let x, yy; if (k <= 6) { const d = -F.au + F.lf * k / 6; x = L.u + d * cs + F.ay * sn; yy = A.y + d * sn - F.ay * cs; } else { const d = Lt9 * (k - 6) / 3; x = jx + d * Math.cos(t2); yy = jy + d * Math.sin(t2); } let gg = -9; for (let a = 0; a <= (lk == null ? FPR.toeLk : Math.min(lk, xE - x)); a += 0.01) gg = Math.max(gg, gr(x + a) - y - (sl == null ? FPR.toeSl : sl) * a);   /* 提早抬高只往前看到這一步落腳的鞋尖為止，更前面的台階是下一步的事 */ m = Math.min(m, yy - gg); } return m; };
       { const u0 = c.upK === E.sid ? c.u0 || 0 : 0, up0 = c.upK === E.sid ? c.up || 0 : 0, nd = clamp(up0 + FPR.toeMin - clr(want, FPR.toeLk2, FPR.toeSl2), 0, FPR.upMax) * s5(clamp((E.q - E.q0) / FPR.upQ, 0, 1)); c.upK = E.sid; c.u0 = clamp(nd, u0 - FPR.upDn, u0 + FPR.upUp); c.up = c.u0 * (1 - e1); }
       let th = want; if (e1 < 1 && clr(th) < FPR.toeMin) { let lo = th, hi = Math.max(0, th); if (clr(hi) >= FPR.toeMin) for (let k = 0; k < 10; k++) { const m = (lo + hi) / 2; if (clr(m) >= FPR.toeMin) hi = m; else lo = m; } th = lerp(hi, want, e1); }
-      c.th = th; L.st.th = th; L.st.tt = th + mt * (1 - e1); L.eD = true; { const p9 = B.sw9; B.sw9 = { sh, w:1 - e1, l:p9 ? Math.max(p9.l, ld9) : ld9, a:p9 ? Math.min(p9.a, rel9) : rel9, b:p9 ? Math.max(p9.b, rel9) : rel9 }; } }
+      c.th = th; L.st.th = th; L.st.tt = th + mt * (1 - e1); fade9 = 1 - e1; L.eD = true; { const p9 = B.sw9; B.sw9 = { sh, w:1 - e1, l:p9 ? Math.max(p9.l, ld9) : ld9, a:p9 ? Math.min(p9.a, rel9) : rel9, b:p9 ? Math.max(p9.b, rel9) : rel9 }; } }
     if (!L.eD && f >= W.duty && F.tip && W.stair) { const Lf = F.au + F.tip, th = L.st.th, tipY = A.y - F.ay * Math.cos(th) + Lf * Math.sin(th), gT = gr(L.u + Lf * Math.cos(th)) - y; let ex = th - Math.atan2(-(A.z - K.z), -(A.y - K.y)) - ANKLE.df; ex = Math.min(ex, (tipY - gT - TOESW.clr) / (Lf * Math.cos(th))); if (ex > 0) { L.st.th -= ex; L.st.tt -= ex; } }
     if (!L.eD && f >= W.duty && F.tip && !W.stair) {   // 平地、坡擺動的腳：腳掌照目標腳踝角（跟著小腿的角度），從腳尖離地那一刻的角度、到快著地時的 hs 平滑接過去；鞋底離地不到 FOOT.clr 就把腳踝抬高重算膝蓋（不勾腳）
       const t = (f - W.duty) / (1 - W.duty), Lf = F.au + F.tip, mt = L.st.tt - L.st.th; let thn = L.st.th;
       for (let it = 0; it < 2; it++) {
         const sh = Math.atan2(-(A.z - K.z), -(A.y - K.y)), tg = sh + crv(FOOT.ank, f) * Math.PI / 180, w0 = 1 - sm(clamp(t / 0.12, 0, 1)), w1 = sm(clamp((t - 0.85) / 0.15, 0, 1));
-        thn = lerp(lerp(tg, L.st0, w0), W.hs * L.hk, w1);
-        const ttn = thn + mt, Lt = F.au + F.tip - F.lf, ju = F.lf - F.au, jy = F.hb - F.ay, tpu = ju * Math.cos(thn) - jy * Math.sin(thn) + Lt * Math.cos(ttn) + F.hb * Math.sin(ttn), tipY = A.y + ju * Math.sin(thn) + jy * Math.cos(thn) + Lt * Math.sin(ttn) - F.hb * Math.cos(ttn) - (gr(-A.z + tpu) - y), hlY = A.y - F.ay * Math.cos(thn) - F.au * Math.sin(thn) - (gr(-A.z - F.au) - y), lo = Math.min(tipY, hlY), dd = FOOT.clr * sm(clamp(t / 0.3, 0, 1)) * (1 - sm(clamp((t - 0.6) / 0.3, 0, 1))) - lo;   // 剛離地時腳尖還貼著地，慢慢離開；快著地時不再墊高（腳要放到地上）。地面高度照腳踝真正在的前後位置查（擺動中段腳踝照大腿、膝蓋的曲線放，已經不在原訂路線 L.u 上）
-        if (dd <= 1e-4 || it === 1) break;
-        A.y += dd;
+        thn = lerp(lerp(tg, L.st0, w0), W.hs * L.hk, w1) + L.sl * Math.max(w0, sm(clamp((t - FOOT.slT) / (1 - FOOT.slT), 0, 1)));   // 離地、落地兩頭的腳掌角都加上腳下那段地面的坡度：踩著時腳掌是「平地的角度＋坡度」，擺動兩頭要接同一個角。落地那頭的坡度從擺動 slT 起慢慢加（陡坡要轉十幾度，擠在最後 15% 會太快）
+        const ttn = thn + mt, Lt = F.au + F.tip - F.lf, ju = F.lf - F.au, jy = F.hb - F.ay, tpu = ju * Math.cos(thn) - jy * Math.sin(thn) + Lt * Math.cos(ttn) + F.hb * Math.sin(ttn), tipY = A.y + ju * Math.sin(thn) + jy * Math.cos(thn) + Lt * Math.sin(ttn) - F.hb * Math.cos(ttn) - (gr(-A.z + tpu) - y), hlY = A.y - F.ay * Math.cos(thn) - F.au * Math.sin(thn) - (gr(-A.z - F.au) - y), lo = Math.min(tipY, hlY), wq = sm(clamp((t - 0.6) / 0.3, 0, 1)); let dd = FOOT.clr * sm(clamp(t / 0.3, 0, 1)) * (1 - wq) - lo;   // 剛離地時腳尖還貼著地，慢慢離開；快著地時不再墊高（腳要放到地上）。地面高度照腳踝真正在的前後位置查（擺動中段腳踝照大腿、膝蓋的曲線放，已經不在原訂路線 L.u 上）
+        if (it === 1) break;
+        { const p9 = B.ld9 && B.ld9.t <= t ? B.ld9 : null; if (p9 && p9.e > 0 && t < 1) dd = Math.max(dd, p9.e * ((1 - t) / (1 - p9.t)) ** 2); B.ld9 = { t, e:wq >= 1 ? Math.max(0, dd) : 0 }; }   // 快著地（離地保護已經收完）以後還在墊高的量不一格收光：最快照「到著地剛好收完、收完時速度是 0」的曲線放下來（以前鞋跟一離開坡面就整個放掉，腳踝往下的速度在著地前一格直接停）
+        if (dd <= 1e-4) break;
+        A.y += dd; At.y += dd;
         const D2 = A.clone().sub(L.H), m2 = Math.min(D2.length(), F.L1 + F.L2), d2 = D2.normalize(), a2 = (F.L1 * F.L1 - F.L2 * F.L2 + m2 * m2) / (2 * m2), h2 = Math.sqrt(Math.max(0, F.L1 * F.L1 - a2 * a2)), p2 = new T.Vector3(0, 0, -1).addScaledVector(d2, d2.z).normalize();
         K.copy(L.H).addScaledVector(d2, a2).addScaledVector(p2, h2); A.copy(L.H).addScaledVector(d2, m2); aim(B.thigh, K.x - L.H.x, K.y - L.H.y, K.z - L.H.z); aim(B.shin, A.x - K.x, A.y - K.y, A.z - K.z); }
       L.st.th = thn; L.st.tt = thn + mt; }   // 擺動的腳：腳踝往上勾不超過 AAOS（腳尖往下放一點，但腳尖離地至少 TOESW.clr；踩著地那段不動）
-    L.A9 = A.clone(); L.dy = dy; setQ(B.foot, rq(0, 1, 0, -dy).multiply(rq(1, 0, 0, L.st.th + F.b0))); setQ(B.toe, rq(0, 1, 0, -dy).multiply(rq(1, 0, 0, L.st.tt + F.b0)));
+    if (toe9) { const th = L.st.th, Lt = F.au + F.tip - F.lf, jy = At.y + (F.lf - F.au) * Math.sin(th) - F.ay * Math.cos(th), jx = L.u + (F.lf - F.au) * Math.cos(th) + F.ay * Math.sin(th), fl = Math.asin(clamp((gr(jx) - y - jy) / Lt, -1, 1)); L.st.tt = Math.max(L.st.tt, Math.min(fl, th + Math.max(mt9, M9[wk] != null ? M9[wk] : -W.to) * fade9)); }   // 腳尖不能低過地面：照腳趾根真正離地多高算，剛好碰到才擋；最多擋回離地那一刻彎的樣子（以前拿曲線裡的假高度、還預留 1.2 公分，腳一離地腳趾先被往上頂、再一格放掉）
+    L.A9 = At; L.dy = dy; setQ(B.foot, rq(0, 1, 0, -dy).multiply(rq(1, 0, 0, L.st.th + F.b0))); setQ(B.toe, rq(0, 1, 0, -dy).multiply(rq(1, 0, 0, L.st.tt + F.b0)));
     (RG.ftQ || (RG.ftQ = []))[B === RG[0] ? 0 : 1] = { f, th:L.st.th, tt:L.st.tt }; if (FP && f < W.duty) { const X = FP.leg[B === RG[0] ? 0 : 1]; (X.tK || (X.tK = {}))[wk] = L.st.th; }   // 量測用：腳掌、腳趾的角度（腳趾根彎幾度＝tt − th）
   }
   for (let i = 0; i < 2; i++) {   // 手：跟對面的腳一起往前擺，往前時手肘多彎一點；背帶夾著，擺得比空手小
@@ -974,7 +993,7 @@ function walkPose(RG, ph, S, gr, W){
     const v1 = new T.Vector3(sx * Math.sin(A.out), -Math.cos(A.out) * Math.cos(sg), -Math.cos(A.out) * Math.sin(sg)).applyQuaternion(Rc), v2 = new T.Vector3(sx * 0.04, -Math.cos(el), -Math.sin(el)).applyQuaternion(Rc);
     aim(RG[i].arm, v1.x, v1.y, v1.z); aim(RG[i].fore, v2.x, v2.y, v2.z);
   }
-  return { lt:leg.map(l => ({ B:l.B, a:l.A9, th:l.st.th, tt:l.st.tt, dy:l.dy })), x:sway, y, back:leg[0].u < leg[1].u ? 0 : 1, on:leg.map(l => l.f < W.duty), ua:leg.map(l => l.ua), hy:leg.map(l => l.f < W.duty ? 0 : footAt(l.f, S, l.F, W).y + (W.clr || 0)), W };   // ua(f)：這隻腳在相位 f 時腳踝前後在哪（平地）   // on：照相位表這時候哪隻腳該踩在地上（不是看腳有沒有碰到地）
+  return { lt:leg.map(l => ({ B:l.B, a:l.A9, th:l.st.th, tt:l.st.tt, dy:l.dy })), x:sway, y, back:leg[0].u < leg[1].u ? 0 : 1, on:leg.map(l => l.f < l.W.duty), ua:leg.map(l => l.ua), hy:leg.map(l => l.f < l.W.duty ? 0 : footAt(l.f, S, l.F, l.W).y + (W.clr || 0)), W };   // ua(f)：這隻腳在相位 f 時腳踝前後在哪（平地）   // on：照相位表這時候哪隻腳該踩在地上（不是看腳有沒有碰到地）
 }
 // 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）。角度的算法跟之前一樣，只是改成重算每個環
 const GDW = { back:1, fwd:2, st:0.01, dh:0.02 };   // 坡度往後、往前看幾公尺；找立面：每 st 公尺取一點，一格高低差超過 dh 就是立面
