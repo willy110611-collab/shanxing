@@ -1236,7 +1236,8 @@ function actPose(RG, id, t, out){
   atabLoad(); if (F3.armTab && F3.armTab.T && !RG.fixTf) { RG.fixT = Object.assign({}, F3.armTab.T); RG.fixTf = 1; }   // 讀進來的手臂表
   if (ps && ALIM.acts.includes(id) && (!(RG.fixT && RG.fixT[id]) || (RAISE2.acts.includes(id) && !(RG.rk && RG.rk[id])))) RG.fixS = poseSave(RG);   // 站姿存起來（第一次做這個動作時整段先算一遍要用）
   const kS = 1 - (H3.mvS || 0);   // 動作都是站著做的：身體站定幾成才接手幾成（腳還跨著時接手，骨盆會把後腿拉直、膝蓋一格跳 8 度；喘氣會把還在收的後腳壓在地上拖 6 公分、腳掌轉歪 39 度）
-  RG.actId = id; const R = SX.moves3d.apply(RG, id, t, { out, poles:st, look:lk, k:kS }); H3.act = R; r.updateMatrixWorld(true); if (R && R.w > 1e-4) idleArms(RG, id, R.w, st); if (R && id === 'wave') palmOpen(RG, R.w);
+  RG.actId = id; const R = SX.moves3d.apply(RG, id, t, { out, poles:st, look:lk, k:kS }); H3.act = R; if (R && R.drink && out != null) R.drink.c *= kS;   // 喝到一半被叫走：杖跟著身體起步收回來，不留在原地
+  r.updateMatrixWorld(true); if (R && R.w > 1e-4) idleArms(RG, id, R.w, st); if (R && id === 'wave') palmOpen(RG, R.w);
   if (!ps || !R) { bottlePose(RG, R); return; }
   const w = R.w, mode = R.pole, gq = H3.g.getWorldQuaternion(new T.Quaternion()), fwd = new T.Vector3(0, 0, -1).applyQuaternion(gq), up = AQ.v2 || (AQ.v2 = new T.Vector3(0, -1, 0)), k = RG.k || 1;
   const put = (pl, G, tp) => { pl.position.copy(r.worldToLocal(G.clone())); r.worldToLocal(v.copy(tp)); pl.quaternion.setFromUnitVectors(up, v.sub(pl.position).normalize()); };
@@ -1255,7 +1256,7 @@ function actPose(RG, id, t, out){
   const lh = 0, oneL = mode === 'oneL', gA = oneL && st[lh] ? one(lh, lh, POLEA.oneL) : null, PB = gA && st[1] ? pairAt(RG[lh], gA, e, ps[1], st[1].L) : null;   // RG[0]＝左邊那隻（buildHiker 照骨名 Left 找的）；PB：右手那支在左手裡的位置
   const HV = oneL && R.ph && R.ph.hand === 'R' && st[0] && st[1] && PB ? handOver(RG, st, t, PB) : null; bottlePose(RG, R);
   for (let i = 0; i < 2; i++) { const pl = ps[i], S = st[i]; if (!pl || !S) continue;
-    if (mode === 'self') { const tp = selfArm(RG, i, R, S), g = gripW(RG[i]), d = tp.clone().sub(g.G).normalize(); put(pl, tp.clone().addScaledVector(d, -S.L), tp); poleRoll(pl, RG[i], i); selfRest(RG, i, R); continue; }   // 喘氣、坐下：杖尖、杖的方向都是照時間算好的曲線，手跟著握把
+    if (mode === 'self') { const tp = selfArm(RG, i, R.drink && !i ? { hands:Object.assign({}, R.hands, { a:0 }) } : R, S), g = gripW(RG[i]), d = tp.clone().sub(g.G).normalize(); put(pl, tp.clone().addScaledVector(d, -S.L), tp); poleRoll(pl, RG[i], i); if (R.drink) { if (i) selfDrink(RG, R, S, pl, put); } else selfRest(RG, i, R); continue; }   // 喘氣、坐下：杖尖、杖的方向都是照時間算好的曲線，手跟著握把
     if (mode === 'raise') { const dT = raiseArms(RG, id, i, t) || raiseDir(i, S);
       gripAim(RG[i], dT); if (TB) armFix(RG, i, 'grip', TB[i]); const g = gripW(RG[i]); let tp = g.G.clone().addScaledVector(dT, S.L); if (ALIM.acts.includes(id)) { const h = tp.y - S.tip.y, b = sm(clamp((LAND.h[0] - h) / (LAND.h[0] - LAND.h[1]), 0, 1)); if (b > 0) { tp.x += (S.tip.x - tp.x) * b; tp.z += (S.tip.z - tp.z) * b; tp.y = Math.max(tp.y, S.tip.y); } }
       put(pl, tp.clone().addScaledVector(tp.clone().sub(g.G).normalize(), -S.L), tp); if (ALIM.acts.includes(id)) poleRoll(pl, RG[i], i); continue; }   // 手腕轉到握把對著杖，杖照走路的握法握在拳頭裡
@@ -1278,14 +1279,14 @@ function gripW(B){
 // 兩隻手照同一份就給一個；左右不一樣（例：只有右手放開杖去拿水）就給 [左, 右]
 const handOf = (R, i) => Array.isArray(R.hands) ? R.hands[i] : R.hands;
 function selfArm(RG, i, R, S){
-  const h = handOf(R, i), B = RG[i], g = H3.g, gq = g.getWorldQuaternion(new T.Quaternion()), sx = i ? 1 : -1, D = Math.PI / 180, sc = g.scale.y, V3 = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(gq);
+  const h0 = handOf(R, i), LK = R.drink && i ? S.K.lean : null, h = LK ? Object.assign({}, h0, { a:R.drink.c * LK.a }) : h0, B = RG[i], g = H3.g, gq = g.getWorldQuaternion(new T.Quaternion()), sx = i ? 1 : -1, D = Math.PI / 180, sc = g.scale.y, V3 = (x, y, z) => new T.Vector3(x, y, z).applyQuaternion(gq);
   const wq = b => b.getWorldQuaternion(new T.Quaternion()), wp = b => b.getWorldPosition(new T.Vector3()), set = (b, q) => { b.quaternion.copy(wq(b.parent).invert().multiply(q)); b.updateMatrixWorld(true); }, turn = (u, v) => new T.Quaternion().setFromUnitVectors(u.clone().normalize(), v.clone().normalize());
   const p = sm5(clamp((h.a - 0.12) / 0.76, 0, 1)), N = B.nt, gh = v => { const q = g.worldToLocal(v.clone()); q.y = N.ground(-q.z); return g.localToWorld(q).y; }, L9 = S.K.land || (S.K.land = []);
   const t1 = L9[i] || g.localToWorld(new T.Vector3(N.x + sx * h.tip[0], 0, -N.u - h.tip[1])); if (!L9[i]) { t1.y = gh(t1); if (p >= 1) L9[i] = t1.clone(); } const tp = S.tip.clone().lerp(t1, p);   /* t1：杖尖要點的地方＝站好時杖該插的地方再往前；落地那一刻記住，之後不動 */   /* p：抬起來才往前、到了才往下，杖尖不在地上拖 */
   tp.y = Math.max(tp.y, gh(tp)) + h.lift * sc * 4 * h.a * (1 - h.a);
-  const c = h.c || 0, h2 = h.stow, dirOf = q => V3(sx * Math.sin(q.ox * D), -Math.cos(q.ox * D) * Math.cos(q.th * D), -Math.cos(q.ox * D) * Math.sin(q.th * D)).normalize(), G = S.G.clone().lerp(t1.clone().addScaledVector(dirOf(h), -S.L), h.a);
+  const c = h.c || 0, h2 = h.stow, dirOf = q => V3(sx * Math.sin(q.ox * D), -Math.cos(q.ox * D) * Math.cos(q.th * D), -Math.cos(q.ox * D) * Math.sin(q.th * D)).normalize(), G = S.G.clone().lerp(LK ? LK.G : t1.clone().addScaledVector(dirOf(h), -S.L), LK ? R.drink.c : h.a); if (LK) tp.copy(S.tip).lerp(LK.tp, R.drink.c);   // LK：喝水時手一放開，杖就留在那個地方（遊戲裡腳還在收、身體還在移，不能跟著動），回來握的也是同一個地方
   if (c > 0) { const t2 = g.localToWorld(new T.Vector3(N.x + sx * h2.tip[0], 0, -N.u - h2.tip[1])); t2.y = gh(t2); tp.lerp(t2, sm5(clamp((c - 0.12) / 0.76, 0, 1))); tp.y += h.lift * sc * 4 * c * (1 - c); G.lerp(t2.addScaledVector(dirOf(h2), -S.L), c); }   // 坐穩後把杖收回來
-  const hz = Math.min(S.L * 0.99, Math.hypot(G.x - tp.x, G.z - tp.z)); G.y = tp.y + Math.sqrt(S.L * S.L - hz * hz); const d = tp.clone().sub(G).normalize();   // 握把水平直直移過去，高度照杖長算
+  const hz = Math.min(S.L * 0.99, Math.hypot(G.x - tp.x, G.z - tp.z)); G.y = tp.y + Math.sqrt(S.L * S.L - hz * hz); const d = tp.clone().sub(G).normalize(); if (R.drink && i && !LK && R.drink.free) S.K.lean = { G:G.clone(), tp:tp.clone(), a:h.a };   // 握把水平直直移過去，高度照杖長算
   const A = wp(B.arm.b), E = wp(B.fore.b), W0 = wp(B.hand), L1 = A.distanceTo(E), L2 = E.distanceTo(W0), pe0 = E.clone().sub(A);
   set(B.hand, S.q); const dm = S.d0.clone().lerp(gripW(B).d, h.a); set(B.hand, new T.Quaternion().setFromAxisAngle(d, sx * (h.roll + (c > 0 ? (h2.roll - h.roll) * c : 0)) * D).multiply(turn(dm, d)).multiply(S.q));   // dm：站著時杖在虎口裡本來就斜著（最多 30 度），照動作做幾成慢慢轉正，收回時轉回去
   const q1 = wq(B.hand), W = G.clone().addScaledVector(d, (B.sl || 0) * sc * (1 - h.a) + (c > 0 ? h2.slide * sc * sm5(clamp((c - 0.25) / 0.75, 0, 1)) : 0)).sub(gripW(B).G).add(wp(B.hand));   // 手腕：握把減掉手腕到握把；走路時手在握把上往下滑了 sl，慢慢滑回握把中間
@@ -1308,6 +1309,38 @@ function selfRest(RG, i, R){
   const pe = flat(flat(pe0).lerp(flat(V3(sx * T0.el[0], T0.el[1], T0.el[2])), r));
   set(B.arm.b, turn(E.clone().sub(A), x.clone().multiplyScalar(a).addScaledVector(pe, ht)).multiply(wq(B.arm.b))); set(B.fore.b, turn(wp(B.hand).sub(wp(B.fore.b)), A.clone().addScaledVector(x, m).sub(wp(B.fore.b))).multiply(wq(B.fore.b))); set(B.hand, q1);
   handCurl(RG, i, 1 - (1 - T0.open) * sm5(clamp(r / 0.45, 0, 1)), 0); B.opened = true;
+}
+// 喝水（主控 2026-12-26）：左手和左杖不動；右手把杖靠到身側、放開，往後從背包側袋抽出水壺、喝、放回去、再握回杖。全部照時間算（moves3d 的 SIP），不用動作檔
+// 手的朝向用「瓶蓋朝哪、手腕到拳頭往哪」兩個方向定；水壺在側袋時在拳頭裡斜著，抽出來以後慢慢轉正。關節都在人的範圍裡（側袋在肩膀正後方，握直的瓶子搆不到）
+function selfDrink(RG, R, S, pl, put){
+  const C = R.drink, i = 1, B = RG[i], gp = B.grip, bt = H3.gear && H3.gear.pack && H3.gear.pack.bottle, a = C.a, b = C.b; B.free = a > 0 || C.f > 0 || C.th > 0; if (!gp || !B.handR) return; if (!B.free || !bt || !bt.bone) { if (B.opened) { handCurl(RG, i, 1, 0); B.opened = false; } return; }
+  const g = H3.g, gq = g.getWorldQuaternion(new T.Quaternion()), gi = gq.clone().invert(), sc = RG.k || 1, V3 = p => new T.Vector3(p[0], p[1], p[2]), lp = o => g.worldToLocal(o.getWorldPosition(new T.Vector3())), lq = o => gi.clone().multiply(o.getWorldQuaternion(new T.Quaternion())), lerpV = (u, v, f) => u.clone().lerp(v, f);
+  const perp = (u, n) => u.clone().addScaledVector(n, -u.dot(n)).normalize(), off = gp.off.clone().addScaledVector(new T.Vector3(-Math.sign(B.handR.p.x), 0, 0), C.out * sc), M = (k, o) => { const e = perp(o, k); return new T.Matrix4().makeBasis(k, e, new T.Vector3().crossVectors(k, e)); };
+  const rotOf = (cap, o) => new T.Quaternion().setFromRotationMatrix(M(cap.clone().negate(), o).multiply(M(gp.kax.clone().normalize(), off).transpose()));   // 手對站好時轉了多少（登山客座標）
+  // 水壺在側袋的位置（跟著背包）
+  const bb = bt.bone; bb.position.set(0, 0, 0); bb.quaternion.identity(); bb.scale.set(1, 1, 1); bb.updateMatrixWorld(true); const mesh = bt.mesh; mesh.updateWorldMatrix(true, false); bt.bag.updateWorldMatrix(true, false);
+  const Z = new T.Matrix4().multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse).multiply(bt.bag.matrixWorld), pw = new T.Vector3(), qw = new T.Quaternion(), sw = new T.Vector3(); Z.clone().multiply(bt.Cb).decompose(pw, qw, sw); const bc = g.worldToLocal(pw.clone()), bq = gi.clone().multiply(qw), ax = new T.Vector3(0, 1, 0).applyQuaternion(bq);
+  // 三個手的位置：握杖（現在）、側袋、嘴邊
+  const W0 = lp(B.hand), Q0 = lq(B.hand).multiply(B.handR.q.clone().invert()), G0 = W0.clone().add(off.clone().applyQuaternion(Q0)), capP = V3(C.pocket.cap).normalize();
+  const Qp = rotOf(capP, V3(C.pocket.o)), Gp = bc.clone().addScaledVector(ax, -C.g[0] * sc).add(V3(C.side).multiplyScalar(sc));
+  const hd = RG.headR.b, hq = lq(hd).multiply(RG.headR.q.clone().invert()), mo = lp(hd).add(new T.Vector3(0, -C.lip[0], -C.lip[1]).multiplyScalar(sc).applyQuaternion(hq)), capM = V3(C.mouth.cap).normalize(), Qm = rotOf(capM, V3(C.mouth.o)), Gm = mo.clone().addScaledVector(capM, -(C.g[1] * sc + bt.topB * sw.x / g.scale.y));
+  // 每個位置先算出兩節手臂和手的轉角，再照關節一路轉過去（不走直線，才不會穿過身體）
+  const set = (o, q) => { o.quaternion.copy(lq(o.parent).invert().multiply(q)); o.updateMatrixWorld(true); }, turn = (u, v) => new T.Quaternion().setFromUnitVectors(u.clone().normalize(), v.clone().normalize());
+  const A = lp(B.arm.b), E0 = lp(B.fore.b), L1 = A.distanceTo(E0), L2 = E0.distanceTo(W0), save = () => [B.arm.b.quaternion.clone(), B.fore.b.quaternion.clone(), B.hand.quaternion.clone()], load = k => { [B.arm.b, B.fore.b, B.hand].forEach((o, n) => { o.quaternion.copy(k[n]); o.updateMatrixWorld(true); }); };
+  const K0 = save(), key = (G, Q, el) => { load(K0); const W = G.clone().sub(off.clone().applyQuaternion(Q)), x = W.sub(A), n = Math.min(x.length(), (L1 + L2) * 0.999); x.normalize(); const al = (L1 * L1 - L2 * L2 + n * n) / (2 * n), ht = Math.sqrt(Math.max(0, L1 * L1 - al * al)), E = A.clone().addScaledVector(x, al).addScaledVector(perp(V3(el), x), ht), Wt = A.clone().addScaledVector(x, n);
+    set(B.arm.b, turn(E0.clone().sub(A), E.clone().sub(A)).multiply(lq(B.arm.b))); set(B.fore.b, turn(lp(B.hand).sub(lp(B.fore.b)), Wt.clone().sub(lp(B.fore.b))).multiply(lq(B.fore.b)));
+    const u = Wt.clone().sub(lp(B.fore.b)).normalize(), dq = Q.clone().multiply(lq(B.fore.b).multiply(B.fore.q.clone().invert()).invert()), tw = 2 * Math.atan2(dq.x * u.x + dq.y * u.y + dq.z * u.z, dq.w); set(B.fore.b, new T.Quaternion().setFromAxisAngle(u, Math.atan2(Math.sin(tw), Math.cos(tw)) * C.roll).multiply(lq(B.fore.b))); set(B.hand, Q.clone().multiply(B.handR.q)); return save(); };
+  const sh = (q, k) => A.clone().add(V3(q).multiplyScalar(sc)), via = v => key(sh(v.at), rotOf(V3(v.cap).normalize(), V3(v.o)), v.el), bez = (K, f) => [0, 1, 2].map(n => { let L = K.map(k => k[n].clone()); while (L.length > 1) L = L.slice(1).map((q, j) => L[j].slerp(q, f)); return L[0]; }), out = (v, w) => key(Gp.clone().add(V3(v).multiplyScalar(sc)), Qp.clone().slerp(rotOf(V3(w.cap).normalize(), V3(w.o)), v[3]), C.pocket.el);
+  const KP = key(Gp, Qp, C.pocket.el), KN = b > 0 ? bez([KP, out(C.exit[1], C.via[1]), via(C.via[1]), key(Gm, Qm, C.mouth.el)], b) : a < 1 ? bez([K0, key(G0.clone().add(V3(C.leave).multiplyScalar(sc)), Q0, C.pole.el), via(C.via[0]), out(C.exit[0], C.via[0]), KP], a) : KP; load(KN);
+  const Rh = lq(B.hand).multiply(B.handR.q.clone().invert()), G = lp(B.hand).add(off.clone().applyQuaternion(Rh));
+  handCurl(RG, i, 1 - C.f, C.e * lerp(C.close[0], C.close[1], b)); B.opened = true;
+  if (C.th > 0) { const tb = B.hand.children.find(o => o.isBone && /Digit(10|29)$/.test(o.name)), v = V3(C.thumb), n = v.length(); if (tb) { tb.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(v.multiplyScalar(1 / n), n * C.th * Math.PI / 180)); tb.updateMatrixWorld(true); } }
+  if (C.hang) { const G1 = lp(B.hand).add(new T.Vector3(0.02, -0.03, 0)), k = sm5(clamp(a / 0.4, 0, 1)), G2 = g.worldToLocal(pl.getWorldPosition(new T.Vector3())).lerp(G1, k), t2 = g.worldToLocal(S.tip.clone()); t2.lerp(G2.clone().add(new T.Vector3(0, -S.L / g.scale.y, 0)), k); put(pl, g.localToWorld(G2.clone()), g.localToWorld(t2)); }
+  if (!C.hold) return;
+  // 水壺在手裡：側袋時的方向（在手裡斜著）→ 跟拳頭對正
+  const f = sm5(clamp(b / 0.7, 0, 1)), Qi = Qp.clone().invert(), d0 = ax.clone().applyQuaternion(Qi), qb = Rh.clone().multiply(new T.Quaternion().slerp(new T.Quaternion().setFromUnitVectors(d0, gp.kax.clone().normalize().negate()), f)).multiply(Qi).multiply(bq), axn = new T.Vector3(0, 1, 0).applyQuaternion(qb), cn = G.clone().addScaledVector(axn, lerp(C.g[0], C.g[1], f) * sc).add(V3(C.side).multiplyScalar(-sc * (1 - f)).applyQuaternion(Qi).applyQuaternion(Rh));
+  if (bt.see) { bt.see.scale.setScalar(1e-4); bt.see.updateMatrixWorld(true); } if (bt.cap) { bt.cap.scale.setScalar(clamp(1 - (b - 0.3) / 0.35, 1e-4, 1)); bt.cap.updateMatrixWorld(true); }
+  new T.Matrix4().copy(Z).invert().multiply(new T.Matrix4().compose(g.localToWorld(cn), gq.clone().multiply(qb), sw)).multiply(bt.CbI).decompose(bb.position, bb.quaternion, bb.scale); bb.updateMatrixWorld(true);
 }
 // 杖跟著手自轉（主控 2026-12-26：手繞握把轉時杖一起轉，手和握把的相對關係跟走路握法一樣）：杖的朝向＝手現在的朝向 × 做帶子那一格手和杖的相對轉角（relQ），再補一點點讓杖軸對準現在放的方向（只改杖繞自己的軸轉多少，位置、方向不變）
 function poleRoll(pl, B, i){
