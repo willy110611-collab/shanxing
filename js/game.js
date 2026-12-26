@@ -1002,17 +1002,27 @@
     if (!st || paused) return;
     A.unlock();
     const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    if (press) return;   // 第二根手指不算
+    if (press && !e.isPrimary) return;   // 第二根手指不算（第一根手指按下＝畫面上沒有別的手指：上一次沒收到放開也從頭算，不會卡住）
     press = { id:e.pointerId, cx:e.clientX, cy:e.clientY, lx:e.clientX, ly:e.clientY, hit:SC.hitTest(x, y), long:false, drag:false };
     clearTimeout(holdTimer);
     holdTimer = setTimeout(() => { if (press) { press.long = true; ptrHold = true; $('#tapHint').classList.add('off'); } }, HOLD_MS);
     try { cv.setPointerCapture(e.pointerId); } catch(_){}
   });
-  cv.addEventListener('pointermove', e => {
+  // 浮在畫面上的東西（牌子、對話泡泡、圓鈕、狀態面板…）蓋在畫布上面：從它們開始拖一樣轉視角，點一下照舊是它自己的功能，拖完不算點到。
+  // 只有這幾塊不收（自己要捲動、打字或是功能列）；以後新加的浮動東西不用另外處理
+  const scrC = $('#scrClimb'), VIEW_NO = '.dock,#restSheet,#frShade,#frSheet,#tcPanel'; let dragEl = false;
+  scrC.addEventListener('pointerdown', e => {
+    dragEl = false;
+    if ((press && !e.isPrimary) || e.target === cv || !st || paused || e.target.closest(VIEW_NO)) return;
+    press = { id:e.pointerId, cx:e.clientX, cy:e.clientY, lx:e.clientX, ly:e.clientY, hit:null, long:false, drag:false, el:true };
+  });
+  scrC.addEventListener('click', e => { if (dragEl) { dragEl = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  scrC.addEventListener('dragstart', e => e.preventDefault());
+  scrC.addEventListener('pointermove', e => {
     const p = press; if (!p || e.pointerId !== p.id) return;
     if (!p.drag) {
       if (Math.hypot(e.clientX - p.cx, e.clientY - p.cy) <= (p.long ? VIEW_DRAG_HOLD : VIEW_DRAG) || !viewOk()) return;
-      p.drag = true; if (!p.long) clearTimeout(holdTimer); p.lx = e.clientX; p.ly = e.clientY; return;   // 從這裡開始轉，不會先跳一下
+      p.drag = true; if (p.el) { dragEl = true; try { cv.setPointerCapture(p.id); } catch(_){} } if (!p.long) clearTimeout(holdTimer); p.lx = e.clientX; p.ly = e.clientY; return;   // 從這裡開始轉，不會先跳一下
     }
     if (viewOk()) SC.view.drag(e.clientX - p.lx, e.clientY - p.ly);
     p.lx = e.clientX; p.ly = e.clientY;
@@ -1021,14 +1031,14 @@
     if (press && e.pointerId !== press.id) return;
     clearTimeout(holdTimer);
     const p = press; press = null; ptrHold = false;
-    if (!p || p.long || p.drag || e.type !== 'pointerup' || !st || paused) return;
+    if (!p || p.el || p.long || p.drag || e.type !== 'pointerup' || !st || paused) return;
     if (Math.hypot(e.clientX - p.cx, e.clientY - p.cy) > 14) return;
     if (p.hit && p.hit.who && SX.social) { A.pop(); SX.social.strangerCard(p.hit.who); return; }   // 同山遇見的山友
     if (p.hit && p.hit.o) { A.pop(); useProp(p.hit.o, p.cx, p.cy); return; }
     const now = performance.now();
     if (now - lastTapT < TAP2_MS && Math.hypot(p.cx - lastTapX, p.cy - lastTapY) < TAP2_PX) { lastTapT = -1e9; if (viewOk()) SC.view.reset(); } else { lastTapT = now; lastTapX = p.cx; lastTapY = p.cy; }
   };
-  cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+  scrC.addEventListener('pointerup', release); scrC.addEventListener('pointercancel', release);
   cv.addEventListener('contextmenu', e => e.preventDefault());
   const isBoostKey = e => e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp';
   document.addEventListener('keydown', e => { if (isBoostKey(e) && screen === 'climb' && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) { keyHold = true; $('#tapHint').classList.add('off'); e.preventDefault(); } });

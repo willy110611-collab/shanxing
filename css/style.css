@@ -940,6 +940,8 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 /* 主動休息：登山畫面左下（和右下的收合鈕左右對稱），坐下來時、登頂後、收起畫面資訊時不顯示 */
 .restBtn{position:absolute;left:12px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:4;transition:opacity .3s}
 .restBtn.off{opacity:0;pointer-events:none}
+/* 從浮動的東西上面開始拖也能轉視角（game.js VIEW_NO 同一份名單除外）：手指拖不給瀏覽器拿去捲動 */
+#scrClimb>*:not(.dock):not(#restSheet):not(#frShade):not(#frSheet):not(#tcPanel){touch-action:none}
 /* 切換第一視角：右下收合鈕和「下一站」牌子的上方 */
 .viewBtn{position:absolute;right:12px;bottom:calc(172px + env(safe-area-inset-bottom));z-index:4;min-width:44px;height:44px;padding:0 10px;white-space:nowrap;transition:opacity .3s,bottom .3s}
 .viewBtn.off{opacity:0;pointer-events:none}
