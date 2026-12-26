@@ -738,8 +738,8 @@ function fpScan(gr, a, b){ const n = Math.max(2, Math.round((b - a) / 0.01) + 1)
 // 只看得到一個立面的（一段只有一階的長踏面）先不算，踩進去以後照 hr.stepL
 function fpLook(gr, hr, sc, Ws, Ss){
   const S = fpScan(gr, -0.05, FPR.see), xs = [], runs = []; for (let k = 1; k < S.n; k++) if (S.R[k] > S.R[k - 1]) xs.push({ x:S.a + k * 0.01, h:Math.abs(S.G[k] - S.G[k - 1]) });
-  let i = 0; if (hr.stepL > 0) { const g = Ss * 1.05; let last = 0; while (i < xs.length && xs[i].x - last <= g) last = xs[i++].x; runs.push({ a:-1, b:last, W:Ws, S:Ss, tread:i >= 2 && xs[1].x - xs[0].x < FPR.tp * Ss / 2 }); }
-  while (i + 1 < xs.length) { const g = xs[i + 1].x - xs[i].x; if (g > FPR.gap) { i++; continue; } let j = i + 1; while (j + 1 < xs.length && xs[j + 1].x - xs[j].x <= g * 1.05 + 0.02) j++; runs.push({ a:xs[i].x - g, b:xs[j].x, W:stairParams(g * sc, xs[i].h * sc), S:2 * g, tread:true }); i = j + 1; }
+  let i = 0; if (hr.stepL > 0) { const g = Ss * 1.05; let last = 0; while (i < xs.length && xs[i].x - last <= g) last = xs[i++].x; runs.push({ a:-1, b:last, W:Ws, S:Ss, tread:i >= 2 && xs[1].x - xs[0].x < FPR.tp * Ss / 2, x0:xs.length ? xs[0].x : null }); }
+  while (i + 1 < xs.length) { const g = xs[i + 1].x - xs[i].x; if (g > FPR.gap) { i++; continue; } let j = i + 1; while (j + 1 < xs.length && xs[j + 1].x - xs[j].x <= g * 1.05 + 0.02) j++; runs.push({ a:xs[i].x - g, b:xs[j].x, W:stairParams(g * sc, xs[i].h * sc), S:2 * g, tread:true, x0:xs[i].x }); i = j + 1; }
   return d => { for (const q of runs) if (d >= q.a && d < q.b) return q; return null; };
 }
 // 這份姿勢腳跟落在身體前面多遠（walkPose 也用這兩條）：階梯、平地（fwd＝legFwd 給的往前量）
@@ -747,12 +747,12 @@ const fpU0s = (B, F, W, S) => -B.thigh.p.z + (1.5 - W.eL) * S / 2 - F.lf / 2;
 function fpU0f(B, F, W, S, fwd){ const ax = th => F.au * Math.cos(th) - F.ay * Math.sin(th), s0 = footAt(0, S, F, W), sb = footAt(W.duty - 1e-4, S, F, W); return -B.thigh.p.z + fwd - (ax(s0.th) + sb.u + ax(sb.th)) / 2; }
 // 往前推：腳 i 落地時人走到哪（dL，相對現在）、那時階梯的比重（wL）和那裡的階梯（stL）；下次離地時人走到哪（dT）、比重（wT）、階梯（stT）。
 // 相位每公尺走 1／一圈長度；不含 trail.js 剛進階梯對拍子那幾格（差最多半步，由搆得到的餘裕吸收）
-function fpAhead(Q, look, i, ph, Wf, Ws, Sf, Ss){
+function fpAhead(Q, look, i, ph, Wf, Ws, Sf, Ss, sy){   // sy：連 trail.js 在階梯段把相位對到台階上的那幾格也照著推（inc 最少 0.35 倍、半步內補上，跟 trail.js 同一條式子）
   const stp = 0.02, fr = x => ((x % 1) + 1) % 1; let d = 0, c = ph / TAU, sP = Q.sP, w = sm(clamp(sP / FPR.sw, 0, 1)), st = look(0), W1 = st ? st.W : Ws, f0 = fr(c + lerp(Wf.ph0, W1.ph0 + 1, w) + (i ? 0.5 : 0)), dL = null, wL = w, stL = st, SL = lerp(Sf, st ? st.S : Ss, w);
   let land = f0 < lerp(Wf.duty, W1.duty, w);   // 現在就踩著（再走）：只推離地
   if (land) dL = 0;
   for (let k = 0; k < 400; k++) { st = look(d); if (st) W1 = st.W; const C = st ? st.S : Sf;
-    d += stp; c += stp / C; sP = st ? sP + (1 - sP) * Math.min(1, stp / FPR.wl) : Math.max(0, Math.min(sP, FPR.sw) - FPR.sw * stp / (FPR.out * Sf)); w = sm(clamp(sP / FPR.sw, 0, 1)); const f = fr(c + lerp(Wf.ph0, W1.ph0 + 1, w) + (i ? 0.5 : 0));
+    d += stp; { const dc = stp / C; let cc = dc; if (sy && st && st.x0 != null) { const g = st.S / 2, e = (((d - st.x0) / g) % 1 + 1) % 1; let er = (e + FPR.lock) / 2 - (c + dc); er -= 0.5 * Math.round(er / 0.5); cc = Math.max(dc * 0.35, dc + er * Math.min(1, stp / g * 2)); } c += cc; } sP = st ? sP + (1 - sP) * Math.min(1, stp / FPR.wl) : Math.max(0, Math.min(sP, FPR.sw) - FPR.sw * stp / (FPR.out * Sf)); w = sm(clamp(sP / FPR.sw, 0, 1)); const f = fr(c + lerp(Wf.ph0, W1.ph0 + 1, w) + (i ? 0.5 : 0));
     if (!land) { if (f < f0 - 0.5) { land = true; dL = d - stp * f / Math.max(1e-6, f + 1 - f0); wL = w; stL = st; SL = lerp(Sf, C, w); } } else if (f >= lerp(Wf.duty, W1.duty, w)) return { dL, wL, stL, SL, dT:d, wT:w, stT:st };
     f0 = f; }
   return { dL:dL == null ? d : dL, wL, stL, SL, dT:d, wT:w, stT:st };
@@ -760,7 +760,7 @@ function fpAhead(Q, look, i, ph, Wf, Ws, Sf, Ss){
 // 落點（腳跟，相對現在的身體）。dL、dT 見上；raw＝原本的落點；from＝這隻腳現在的地方；yO＝另一隻腳踩的高度（相對身體）；nb＝照原本的走法，離地那一刻腳跟在身體後面哪裡（落點不要讓腳比這個再往後 slk[0] 以上，也不要比原本的落點再往前 slk[1] 以上）；
 // stop＝停下時用：只管現在搆得到、離 raw 最近。回傳 nat＝這一步前後都是平的，照原本的落點
 // tr：落地時人在一步一階的階梯段裡 → 這一步該踩「落地時身體所在那一階的上一階」（trail.js 對拍子對好以後就是這樣；tr＝拿來算身體在哪一階的那一點）。落點一定在那一階，不會少踩一階讓下一腳一次跨兩階
-function fpPlace(gr, F, hz, dL, dT, raw, from, SL, yO, nb, stop, tr){
+function fpPlace(gr, F, hz, dL, dT, raw, from, SL, yO, nb, stop, tr, dT2){
   const Lg = F.L1 + F.L2, R = FPR.reach * Lg, Hh = FPR.hip * Lg, Lf = F.au + F.tip, a = dL - FPR.back, S = fpScan(gr, Math.min(a, from == null ? a : from) - 0.02, Math.max(dL + 1.2 + Lf, dT + hz + FPR.fwd));
   if (!stop && S.R[S.ix(dT + hz + FPR.fwd)] === 0) return { h:raw, nat:true };
   let up = 1; const ok = h => S.R[S.ix(h - FPR.edge)] === S.R[S.ix(h + Lf + FPR.edge)] && (tr == null || S.R[S.ix(h + Lf / 2)] === S.R[S.ix(tr)] + up);
@@ -768,7 +768,7 @@ function fpPlace(gr, F, hz, dL, dT, raw, from, SL, yO, nb, stop, tr){
   const cost = h => { const y = S.G[S.ix(h + Lf / 2)], hh = Hh + Math.min(yO == null ? y : yO, y) - y, hi = Math.min(dL + hz + Math.sqrt(Math.max(0, R * R - hh * hh)) - FPR.mrg - F.au, stop ? 9 : raw + FPR.slk[1]), lo = stop ? -9 : dT + nb - FPR.slk[0];
     return stop ? 10 * Math.max(0, h - hi) + Math.abs(h - raw) : Math.max(0, lo - h, h - hi) + (from == null ? 0 : 4 * Math.max(0, Math.abs(h - from) - FPR.stride * SL)); };
   if (!stop && ok(raw) && cost(raw) < 1e-9) return { h:raw, nat:false };   // 原本的落點就合格：一公釐都不動
-  if (!stop && tr != null && S.R[S.ix(tr)] === 0) { let can = false; for (let h = a; h <= dL + 1.2 && !can; h += 0.01) can = ok(h) && !far(h); if (!can) up = 0; }
+  if (!stop && tr != null && S.R[S.ix(tr)] === 0) { let can = false; for (let h = a; h <= dL + 1.2 && !can; h += 0.01) can = ok(h) && !far(h); if (!can) { up = 0; let all = false; const back = dT2 + hz - Math.sqrt(Math.max(0, R * R - Hh * Hh)); for (let h = a; h <= dL + 1.2 && !all; h += 0.01) all = ok(h) && !far(h) && back <= h + F.au + FPR.mrg; if (!all) up = 1; } }   // 原地那層：落地搆得到、到離地那一刻（人走到 dT2）也還搆得到才用，不然照原本那一階
   let best = null; for (let h = a; h <= dL + 1.2; h += 0.01) { if (!ok(h)) continue; const c = cost(h), dr = Math.abs(h - raw); if (!best || c < best.c - 1e-9 || (c < best.c + 1e-9 && dr < best.dr)) best = { h, c, dr }; }
   return { h:best ? best.h : raw, nat:false };
 }
@@ -801,7 +801,7 @@ function fpTick(RG, hr, gr, yb, ph, Wf, Ws, Sf, Ss, wS){
   if (!(hr.stepL > 0)) { H3.fpSf = Sf; if (!((hr.up || 0) > FPR.upLv)) H3.fpS0 = Sf; } const SfM = hr.stepL > 0 && !H3.cyT ? H3.fpS0 || H3.fpSf || Sf : Sf, mix = wS > FPR.rel || wP > FPR.rel || Q.tg > 0; Q.sLen = Dc * lerp(SfM, Ss, wP);   // SfM：平地一圈多長（階梯上記著進階梯前的）；mix：階梯比重還沒歸零
   for (let i = 0; i < 2; i++) { const E = Q.leg[i], O = Q.leg[1 - i], B = RG[i], F = B.ft, hz = -B.thigh.p.z, fc = (((ph / TAU + ph0 + (i ? 0.5 : 0)) % 1) + 1) % 1, K = B.u0K || {}, u0 = w => K.w != null && K.s != null ? lerp(K.w, K.s, w) : K.s != null ? K.s : K.w != null ? K.w : 0, yO = O.act ? (O.on ? O.g : O.Y1) - yb : null;
     const plan = hn => { const lk = fpLook(gr, hr, sc, Ws, Ss), a = fpAhead(Q, lk, i, ph, Wf, Ws, SfM, Ss), sL = a.stL || { W:Ws, S:Ss }, sT = a.stT || { W:Ws, S:Ss }, from = hn != null ? hn - od : E.on ? E.h - od : E.P0 - od, uS = fpU0s(B, F, sL.W, sL.S), uF = fpU0f(B, F, Wf, SfM, Wf.fwd), uT = fpU0s(B, F, sT.W, sT.S),
-      r = fpPlace(gr, F, hz, a.dL, a.dT, a.dL + lerp(uF, uS, a.wL), from, a.SL, yO, lerp(uF - SfM * Wf.duty, uT - sT.S * sT.W.duty, a.wT), false, a.stL && a.stL.tread ? a.dL - (0.5 - FPR.lock - 2 * a.stL.W.ph0) * a.stL.S / 2 : null); r.h += od; r.pre = !!(lk(0) || lk(a.dL) || lk(a.dL + FPR.pre)); r.dLa = od + a.dL; r.dT = od + a.dT; if (r.nat) { const S = fpScan(gr, a.dT, a.dL + SfM + hz + FPR.fwd); r.far = S.R[S.n - 1] === 0; } return r; };
+      r = fpPlace(gr, F, hz, a.dL, a.dT, a.dL + lerp(uF, uS, a.wL), from, a.SL, yO, lerp(uF - SfM * Wf.duty, uT - sT.S * sT.W.duty, a.wT), false, a.stL && a.stL.tread ? a.dL - (0.5 - FPR.lock - 2 * a.stL.W.ph0) * a.stL.S / 2 : null, fpAhead(Q, lk, i, ph, Wf, Ws, SfM, Ss, true).dT); r.h += od; r.pre = !!(lk(0) || lk(a.dL) || lk(a.dL + FPR.pre)); r.dLa = od + a.dL; r.dT = od + a.dT; if (r.nat) { const S = fpScan(gr, a.dT, a.dL + SfM + hz + FPR.fwd); r.far = S.R[S.n - 1] === 0; } return r; };
     let just = false; const lift = r => { if (r.nat && !r.pre && !Q.tg && mix && (Q.nOut || 0) < FPR.outN) Q.nOut = (Q.nOut || 0) + 1;   // 平台上的前 outN 步還是腳印負責，下一步才交回
       else if (r.nat && !r.pre && (!mix || !Q.tg)) { for (const X of [E, O]) if (X.act && (X === E || X.on)) { X.act = false; X.out = true; X.pin = X.h; X.pinOd = od; X.pinN = (X.pinN || 0) + 1; } return; }   // 出階梯：兩隻腳都踩在平地上、這一步前後都是平的 → 兩隻腳在這一格一起交回平地走法（腳印和原本路線的差，walkPose 那邊踩著時整段留著、擺動時收掉）
       E.rk0 = Q.rk; E.dLa = r.dLa; E.dTa = r.dT; fpSeg(E, gr, yb, od, F, r.h, 0, false, r.nat, false); E.pr = dd / Math.max(0.05, E.dLa - od); just = true; };
