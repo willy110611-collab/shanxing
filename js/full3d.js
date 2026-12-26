@@ -2195,8 +2195,8 @@ function heroAct(s, hr, dt){
 // ───────── 3D 登山客的影子（疊在手繪地面上的畫法）─────────
 // 腳底接觸影：每隻腳底下一小塊深的，腳離地越高越淡、越散。身體影子：整個人（含背包、登山杖）照太陽方向壓到地面上，落在每一階踏面、坡面上；
 // 地面高度跟 trail.js 畫地面用同一份（tAt：階梯一階一階、坡照坡度），太陽方向、長短、陰天多淡也照 trail.js 的影子（geo().shd），跟路旁東西的影子同一個方向
-// n：地面高度取幾個點（每 dz 公尺一個，登山客前後各一半）；a：身體影子多深；foot：接觸影寬、長（公尺）、多深、腳抬多高就淡掉、抬起來放大幾倍；night：晚上身體影子留幾成（只剩頭燈，沒有太陽）、contact 晚上接觸影留幾成
-const SHADOW3 = { n:96, dz:0.05, a:0.55, col:0x1e140e, lift:0.003, foot:{ w:0.17, l:0.32, a:0.62, fade:0.1, grow:1.8 }, night:0, nightFoot:0.7 };
+// n：地面高度取幾個點（每 dz 公尺一個，登山客前後各一半）；a：身體影子多深；foot：接觸影寬、長（公尺）、多深、腳抬多高就淡掉、抬起來放大幾倍、sun 有太陽影子時留幾成（兩種疊起來才不會太黑）、rows 前後切幾排（每排貼著地面，坡地跟著斜）、edge 地面比這個還陡就是階緣，影子到那裡為止；night：晚上身體影子留幾成（只剩頭燈，沒有太陽）、contact 晚上接觸影留幾成
+const SHADOW3 = { n:96, dz:0.05, a:0.55, col:0x1e140e, lift:0.003, foot:{ w:0.46, l:0.7, a:0.85, sun:0.6, fade:0.1, grow:1.8, rows:12, edge:1.5 }, night:0, nightFoot:0.7 };
 let SH3 = null;
 function shadowBlob(){ const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.45, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new T.CanvasTexture(c); return t; }
 function shadowInit(){
@@ -2209,8 +2209,17 @@ function shadowInit(){
       + 'float gAt(float z){ float x = clamp(z / ' + f(S.dz) + ' + ' + f(S.n / 2) + ', 0.0, ' + f(S.n - 1.001) + '); float i = floor(x); int a = int(i); return mix(gK(a), gK(a + 1), x - i); }\n'
       + sh.vertexShader.replace('#include <project_vertex>', 'vec4 pw = modelMatrix * vec4(transformed, 1.0), pl = uMi * pw; float t = pl.y - gAt(pl.z); for (int k = 0; k < 4; k++) t = pl.y - gAt(pl.z + uL.z * t); pl.xyz += uL * max(t, 0.0); pl.y = gAt(pl.z) + ' + f(S.lift) + '; vec4 mvPosition = viewMatrix * (uM * pl); gl_Position = projectionMatrix * mvPosition;');
   };
-  const tex = shadowBlob(), foot = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map:tex, color:S.col, transparent:true, depthWrite:false, depthTest:true })); m.matrixAutoUpdate = false; m.renderOrder = -3; m.frustumCulled = false; scene.add(m); return m; });   // 要比深度：人先畫好，影子不會蓋到鞋子、小腿上
+  const tex = shadowBlob(), foot = [0, 1].map(() => { const m = new T.Mesh(new T.PlaneGeometry(1, 1, 1, S.foot.rows), new T.MeshBasicMaterial({ map:tex, side:T.DoubleSide, color:new T.Color(S.col).convertSRGBToLinear(), transparent:true, depthWrite:false, depthTest:true })); m.matrixAutoUpdate = false; m.renderOrder = -3; m.frustumCulled = false; scene.add(m); return m; });   // 要比深度：人先畫好，影子不會蓋到鞋子、小腿上
   SH3 = { U, mat, foot, M:new T.Matrix4(), Mi:new T.Matrix4(), v:new T.Vector3(), w:new T.Vector3(), q:new T.Quaternion(), one:new T.Vector3(1, 1, 1), tw:new WeakSet(), h:[0, 0] };   // h：兩隻腳離地多高（測試看得到）
+}
+// 一隻腳的影子貼在地上：從腳踩的那一點 z0 往前、往後鋪，每一排的高度就是那裡的地面；碰到階緣就停，不跨到上一階、下一階。每排都跟階緣平行，腳的方向 yaw 用貼圖轉
+function footPatch(m, cx, cz, yaw, w, l, z0, gnd){
+  const F = SHADOW3.foot, n = F.rows, P = m.geometry.attributes.position, V = m.geometry.attributes.uv, c = Math.cos(yaw), s = Math.sin(yaw), hx = (Math.abs(c) * w + Math.abs(s) * l) / 2, hz = (Math.abs(s) * w + Math.abs(c) * l) / 2, st = 2 * hz / n;
+  const reach = d => { const end = cz + d * hz; let z = z0, y = gnd(z0); while ((end - z) * d > 1e-6) { const z1 = d > 0 ? Math.min(end, z + st) : Math.max(end, z - st), y1 = gnd(z1);
+    if (Math.abs(y1 - y) > F.edge * Math.abs(z1 - z)) { let a = z, b = z1; for (let k = 0; k < 6; k++) { const q = (a + b) / 2; if (Math.abs(gnd(q) - y) > Math.abs(y1 - y) / 2) b = q; else a = q; } return a; } z = z1; y = y1; } return end; };
+  const zb = reach(-1), zf = reach(1);
+  for (let r = 0; r <= n; r++) { const z = lerp(zb, zf, r / n), y = gnd(z) + SHADOW3.lift * 2, dz = z - cz; for (let e = 0; e < 2; e++) { const dx = e ? hx : -hx, i = r * 2 + e; P.setXYZ(i, cx + dx, y, z); V.setXY(i, 0.5 + (dx * c - dz * s) / w, 0.5 + (dx * s + dz * c) / l); } }
+  P.needsUpdate = V.needsUpdate = true;
 }
 function shadowHide(){ if (!SH3) return; SH3.mat.visible = false; SH3.foot.forEach(m => { m.visible = false; }); }
 // dist：登山客走到哪（公尺）；yB：畫面上登山客腳下那一點的地面高度（疊圖模式畫面的 y＝0 是這個高度）
@@ -2225,8 +2234,8 @@ function shadowTick(dist, yB){
   for (let i = 0; i < 2; i++) { const B = RG[i], m = SH3.foot[i], ft = B.ft; if (!ft) { m.visible = false; continue; }
     const a = SH3.v.copy(B.foot.b.getWorldPosition(SH3.v)).applyMatrix4(SH3.Mi), t = SH3.w.copy(B.toe.b.getWorldPosition(SH3.w)).applyMatrix4(SH3.Mi);
     const h = Math.max(0, Math.min(a.y - ft.ay * sc - gnd(a.z), t.y - ft.hb * sc - gnd(t.z))), k = clamp(1 - h / S.foot.fade, 0, 1), cx = (a.x + t.x) / 2, cz = (a.z + t.z) / 2 - 0.02, yaw = Math.atan2(-(t.x - a.x), -(t.z - a.z)), gr = 1 + S.foot.grow * h;
-    SH3.h[i] = h; m.material.opacity = S.foot.a * k * k * (G.night ? S.nightFoot : 1); m.visible = m.material.opacity > 0.01;
-    m.matrix.makeRotationX(-Math.PI / 2).premultiply(new T.Matrix4().makeRotationY(yaw)).scale(SH3.w.set(S.foot.w * gr, S.foot.l * gr, 1)); m.matrix.setPosition(cx, gnd(cz) + S.lift * 2, cz); m.matrix.premultiply(SH3.M); }
+    SH3.h[i] = h; m.material.opacity = S.foot.a * k * k * lerp(1, S.foot.sun, clamp(SH3.mat.opacity / S.a, 0, 1)) * (G.night ? S.nightFoot : 1); m.visible = m.material.opacity > 0.01;
+    if (m.visible) footPatch(m, cx, cz, yaw, S.foot.w * gr, S.foot.l * gr, gnd(a.z) > gnd(t.z) ? a.z : t.z, gnd); m.matrix.copy(SH3.M); m.matrixWorldNeedsUpdate = true; }
 }
 const HERO_TURN = 0.25;   // 疊在 2D 畫面上的人：路在接點轉彎時，走幾公尺慢慢轉過去
 // 小畫布框住人多大（公尺，從腳底量）：side 左右（含斜斜的影子）、up 往上（舉手歡呼）、down 往畫面下方（往鏡頭這邊伸的影子）；near：貼進立體地面時算在離人幾公尺的近處（踩在後面的腳、往鏡頭伸的影子才不會被地面蓋掉）
