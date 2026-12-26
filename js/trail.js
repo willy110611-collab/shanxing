@@ -2230,8 +2230,7 @@ const LEAFC = ['#8fbf5a', '#d9a441', '#c9703f', '#6fa85a'];
 let vRef = 0;
 // 平路一個循環（兩步）走幾公尺：每秒 walkHz 步，步子跟著速度變；一步小於 minStep（步頻方案 C：0.38 公尺）就不再變小，改成每秒步數變少（主人 2026-12-22 選 C）
 // 3D 登山客、寵物都照這個（S.stride()），兩邊不各算一套
-function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個
-function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 一段有 n 階時，爬階梯一步走幾公尺
+function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up); } function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個；stairStepOf：一段有 n 階時，爬階梯一步走幾公尺（跟 flatCycle 同一行，人體檢查是一行一行剪去跑的）
 // 腳下這一段和往前三段各自一個循環走幾公尺（階梯段＝兩步，其他＝flatCycle）；at：那一段的起點離現在幾公尺。只交給 3D 登山客看
 function cycAhead(){ const si = Math.floor(hero.pd / SEG), a = []; for (let k = 0; k <= 3; k++) { const r = sAt(si + k) === 1 ? eAt(si + k + 1) - eAt(si + k) : 0, n = r > 0 ? stepsOf(r) : 0; a.push({ at:(si + k) * SEG - hero.pd, stair:n > 0, cycle:n ? 2 * stairStepOf(n) : flatCycle() }); } return a; }
 function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
