@@ -1234,7 +1234,7 @@ function actPose(RG, id, t, out){
   if (FC) { FC.want = ACTFACE[id] || 'normal'; FC.byAct = true; }   // 表情：歡呼、揮手用開心的臉（只有一張開心臉，沒有分大笑、微笑）
   atabLoad(); if (F3.armTab && F3.armTab.T && !RG.fixTf) { RG.fixT = Object.assign({}, F3.armTab.T); RG.fixTf = 1; }   // 讀進來的手臂表
   if (ps && ALIM.acts.includes(id) && (!(RG.fixT && RG.fixT[id]) || (RAISE2.acts.includes(id) && !(RG.rk && RG.rk[id])))) RG.fixS = poseSave(RG);   // 站姿存起來（第一次做這個動作時整段先算一遍要用）
-  const kS = IDLEA.acts.includes(id) ? 1 - (H3.mvS || 0) : 1;   // 待機、看風景是站著的動作：身體站定幾成才接手幾成（腳還跨著時接手，骨盆會把後腿拉直，膝蓋一格跳 8 度）
+  const kS = 1 - (H3.mvS || 0);   // 動作都是站著做的：身體站定幾成才接手幾成（腳還跨著時接手，骨盆會把後腿拉直、膝蓋一格跳 8 度；喘氣會把還在收的後腳壓在地上拖 6 公分、腳掌轉歪 39 度）
   RG.actId = id; const R = SX.moves3d.apply(RG, id, t, { out, poles:st, look:lk, k:kS }); H3.act = R; r.updateMatrixWorld(true); if (R && R.w > 1e-4) idleArms(RG, id, R.w, st); if (R && id === 'wave') palmOpen(RG, R.w);
   if (!ps || !R) { bottlePose(RG, R); return; }
   const w = R.w, mode = R.pole, gq = H3.g.getWorldQuaternion(new T.Quaternion()), fwd = new T.Vector3(0, 0, -1).applyQuaternion(gq), up = AQ.v2 || (AQ.v2 = new T.Vector3(0, -1, 0)), k = RG.k || 1;

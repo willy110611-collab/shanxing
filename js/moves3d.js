@@ -186,9 +186,12 @@
   }
   // 這個動作的身體用哪個動作檔（data、看風景的 LOOK.base）；IDLEB、KNEE、SHFIX.pin 照這個判斷，身體用待機的都套待機的修正，不一個個列名字
   const bodyOf = id => (META[id] && META[id].data) || (LOOK.side[id] ? LOOK.base : id);
+  // 身體站定幾成（k）才接手幾成：彎腰、低頭、肩膀、骨盆、兩隻手全部照同一個份量
+  const selfK = (S, k) => { if (!S || k >= 1) return S; const c = (o, ks) => { const n = Object.assign({}, o); for (const x of ks) if (n[x] != null) n[x] *= k; return n; };
+    const h = o => c(o, ['a', 'c', 'rel', 'roll']); return Object.assign(c(S, ['w', 'hw', 'zb', 'yb', 'nk', 'clav']), { lean:S.lean.map(v => v * k), hands:Array.isArray(S.hands) ? S.hands.map(o => o && h(o)) : S.hands && h(S.hands) }); };
   function apply(RG, id, t, ctx){
-    const A = META[id], SB = SELF[id] ? SELF[id](t, ctx && ctx.out) : null, D = SB ? SB : DATA[id]; if (!A || !D || !REST || !RG || !RG.hips) return null;
-    const w = (SB ? SB.w : ctx && ctx.w != null ? ctx.w : weight(A, t, ctx && ctx.out)) * (ctx && ctx.k != null ? ctx.k : 1), info = { y:0, w, pole:w > 1e-4 ? D.pole || 'hold' : 'hold', ph:D.prop || null, prop:null };
+    const kS = ctx && ctx.k != null ? ctx.k : 1, A = META[id], SB = SELF[id] ? selfK(SELF[id](t, ctx && ctx.out), kS) : null, D = SB ? SB : DATA[id]; if (!A || !D || !REST || !RG || !RG.hips) return null;
+    const w = SB ? SB.w : (ctx && ctx.w != null ? ctx.w : weight(A, t, ctx && ctx.out)) * kS, info = { y:0, w, pole:w > 1e-4 ? D.pole || 'hold' : 'hold', ph:D.prop || null, prop:null };
     const x = (A.loop ? ((t % A.loop) + A.loop) % A.loop : Math.min(Math.max(slowT(id, t), 0), A.dur - (SLOW[id] ? SLOW[id][2] : 0))) * D.fps, n = D.n;
     if (D.prop) { const p = D.prop, tt = x / D.fps; info.prop = { id:p.id, hand:p.hand, w:sm((tt - p.grab + 0.1) / 0.2) * (1 - sm((tt - p.rel + 0.1) / 0.2)), m:p.mouth ? sm((tt - p.mouth[0]) / (p.mouth[1] - p.mouth[0])) * (1 - sm((tt - p.mouth[2]) / (p.mouth[3] - p.mouth[2]))) : 0 }; }   // m：水壺口對著嘴喝（0～1）
     if (w <= 1e-4) return info;   // 份量 0：站姿原封不動（第一格、做完那格跟站好時一模一樣）
