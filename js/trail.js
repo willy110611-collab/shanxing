@@ -2251,21 +2251,21 @@ function updHero(s, t, dt, dist, sp){
   const gr = nSt ? 0 : (eAt(si + 3) - eAt(si)) / (3 * SEG);
   hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dt * 2);
   climbUpd(si, dt);
+  const stT = nSt ? clamp(rise / SEG / 0.45, 0.4, 1) : 0, phErr = ph => { const u = (dist / SEG - si) * nSt * sm, e = u - Math.floor(u), r = Math.PI * (e - STAIR_UP + STAIR_PLANT) - ph; return r - Math.PI * Math.round(r / Math.PI); };   // stT：這裡的階梯比重；phErr：階梯上這一步走到哪（0～1）→ 相位該在哪，差多少
   if (Math.abs(dd) < 3 && hero.pd >= 0) {
     let inc = dd / (nSt ? 2 * stepL : flatCycle()) * TAU;
     if (nSt && dd > 0) {
-      // 這一步走到哪（0～1）→ 相位該在哪；差多少在接下來半步內慢慢補上（只往前補，腳不會倒著走），從一般走路圖換過來步伐接得上
-      const u = (dist / SEG - si) * nSt * sm, e = u - Math.floor(u);
-      let err = Math.PI * (e - STAIR_UP + STAIR_PLANT) - (hero.ph + inc); err -=Math.PI * Math.round(err / Math.PI);
+      // 差多少在接下來半步內慢慢補上（只往前補，腳不會倒著走），從一般走路圖換過來步伐接得上
+      const err = phErr(hero.ph + inc);
       inc = Math.max(inc * 0.35, inc + err * Math.min(1, dd / stepL * 2));
     }
     hero.ph += inc;
     if (s.pet) hero.pph += dd / petStride(s.pet) * TAU;   // 寵物步伐：每座山一樣的節奏（PET_GAIT）
-  } else { hero.ph = dist / strideOf() * TAU; if (s.pet) hero.pph = dist / petStride(s.pet) * TAU; }   // 一下子跳很遠（換山、補進度）就直接重算
+  } else { hero.ph = dist / strideOf() * TAU; if (s.pet) hero.pph = dist / petStride(s.pet) * TAU; hero.far = true; hero.fit = { ph:hero.ph + (nSt ? phErr(hero.ph) : 0), stair:stT }; }   // 一下子跳很遠（換山、補進度）就直接重算。far、fit 只給 3D 登山客：第一格就擺成走到這裡的樣子
   hero.pd = dist;
   // 會飛的寵物：休息、睡覺時慢慢飛下來停在旁邊，走了再飛回肩膀旁邊（暫停喝水、看風景不下來）
   const fy = s.rest || s.sleep ? 0 : 1; hero.fly = fy > hero.fly ? Math.min(fy, hero.fly + dt / PET_FLY.land) : Math.max(fy, hero.fly - dt / PET_FLY.land);
-  hero.stair += ((nSt ? clamp(rise / SEG / 0.45, 0.4, 1) : 0) - hero.stair) * Math.min(1, dt * 3);
+  hero.stair += (stT - hero.stair) * Math.min(1, dt * 3);
   // 背包：阻尼彈簧跟著步伐上下彈
   const tgt = -Math.abs(Math.sin(hero.ph)) * 3 * hero.mv;
   hero.pv += ((tgt - hero.py) * 140 - hero.pv * 14) * dt; hero.py += hero.pv * dt;
@@ -2279,7 +2279,8 @@ function updHero(s, t, dt, dist, sp){
   hero.turn += (tg - hero.turn) * Math.min(1, dt * 2.5); if (!tg && Math.abs(hero.turn) < 0.002) hero.turn = 0;
   // 每次落腳揚起一點塵土
   const st = Math.floor(hero.ph / Math.PI + 0.5);
-  if (st !== hero.st) { if (hero.st !== -1 && mv && !isRain && !isSnow) S.burst(hero.sx + ((st & 1) ? 10 : -10) * hero.u, hero.sy - 2, 'dust', 2); hero.st = st; }
+  hero.dst = mv && !isRain && !isSnow;
+  if (st !== hero.st) { if (hero.st !== -1 && hero.dst && !hero.g3) S.burst(hero.sx + ((st & 1) ? 10 : -10) * hero.u, hero.sy - 2, 'dust', 2); hero.st = st; }
   updGait(s, dt, dist);
 }
 // 爬坡感（地平線不動）：參數在 LOOK.climb
@@ -2872,6 +2873,7 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
   const h3 = (!sit && !onB) || (bart && SX.full3d && SX.full3d.sits && SX.full3d.sits()) ? SX.full3d && SX.full3d.hero && SX.full3d.hero(s) : null;   // 3D 登山客（js/full3d.js）：畫好的人和他的影子；沒有就畫手繪的
+  hero.g3 = !!h3; if (h3 && h3.step && hero.dst) S.burst(h3.step.x, h3.step.y - 2, 'dust', 2);   // 3D 登山客：腳真正落地那一格、那隻腳的位置揚塵土
   if (h3) { /* 影子跟人畫在同一張（照兩隻腳和太陽方向） */ }
   else if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
   else if (onB) ctx.drawImage(CONTACT, X - 34 * u, Y - 8 * u, 68 * u, 14 * u);
