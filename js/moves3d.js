@@ -186,6 +186,9 @@
   }
   // 這個動作的身體用哪個動作檔（data、看風景的 LOOK.base）；IDLEB、KNEE、SHFIX.pin 照這個判斷，身體用待機的都套待機的修正，不一個個列名字
   const bodyOf = id => (META[id] && META[id].data) || (LOOK.side[id] ? LOOK.base : id);
+  // 腳尖朝哪（水平方向）：照腳掌的左右軸算，腳跟抬多高都一樣。直接看腳趾在腳踝的哪邊，腳跟抬到 50 度時會偏到旁邊，靴子跟著往外撇
+  function footFwd(RG, L, V, Q){ const a = RG.rest && L.toe && RG.rest.get(L.foot.b), b = a && RG.rest.get(L.toe.b); if (!b) return null; const up = new V(0, 1, 0), z = new V(), p = new V(), qa = new Q(), t = new V().setFromMatrixPosition(b); a.decompose(p, qa, z); t.sub(p).transformDirection(RG.root.matrixWorld); t.y = 0; if (t.lengthSq() < 1e-10) return null;
+    const s = new V().crossVectors(up, t).applyQuaternion(L.foot.b.getWorldQuaternion(new Q()).multiply(RG.root.getWorldQuaternion(new Q()).multiply(qa).invert())); s.y = 0; return s.lengthSq() < 1e-10 ? null : s.cross(up); }
   // 身體站定幾成（k）才接手幾成：彎腰、低頭、肩膀、骨盆、兩隻手全部照同一個份量
   const selfK = (S, k) => { if (!S || k >= 1) return S; const c = (o, ks) => { const n = Object.assign({}, o); for (const x of ks) if (n[x] != null) n[x] *= k; return n; };
     const h = o => c(o, ['a', 'c', 'rel', 'roll']); return Object.assign(c(S, ['w', 'hw', 'zb', 'yb', 'nk', 'clav']), { lean:S.lean.map(v => v * k), hands:Array.isArray(S.hands) ? S.hands.map(o => o && h(o)) : S.hands && h(S.hands) }); };
@@ -205,8 +208,8 @@
     // 站姿先記下來：兩隻腳的位置和朝向、膝蓋往哪邊彎、腳尖朝哪（大腿、小腿自己的座標裡），擺完動作再照這些把腿放回去
     const legs = [0, 1].map(i => { const L = RG[i]; if (!L || !L.foot || !L.thigh || !L.shin) return null;
       const wp = o => o.getWorldPosition(new V()), H = wp(L.thigh.b), K = wp(L.shin.b), Af = wp(L.foot.b), dn = Af.clone().sub(H).normalize(), kp = K.clone().sub(H); kp.addScaledVector(dn, -kp.dot(dn));
-      const fw = L.toe ? wp(L.toe.b).sub(Af) : new V(0, 0, 1).applyQuaternion(L.foot.b.getWorldQuaternion(new Q())); fw.y = 0; fw.normalize();
-      return { P:Af.clone(), W:L.foot.b.getWorldQuaternion(new Q()), toe:L.toe, kp:kp.lengthSq() > 1e-6 ? kp.normalize() : null, fw, fT:fw.clone().applyQuaternion(L.thigh.b.getWorldQuaternion(new Q()).invert()), fS:fw.clone().applyQuaternion(L.shin.b.getWorldQuaternion(new Q()).invert()) }; });
+      const fw = footFwd(RG, L, V, Q) || (L.toe ? wp(L.toe.b).sub(Af) : new V(0, 0, 1).applyQuaternion(L.foot.b.getWorldQuaternion(new Q()))); fw.y = 0; fw.normalize();
+      return { P:Af.clone(), r0:Math.max(REACH, Af.distanceTo(H) / (H.distanceTo(K) + K.distanceTo(Af))), W:L.foot.b.getWorldQuaternion(new Q()), toe:L.toe, kp:kp.lengthSq() > 1e-6 ? kp.normalize() : null, fw, fT:fw.clone().applyQuaternion(L.thigh.b.getWorldQuaternion(new Q()).invert()), fS:fw.clone().applyQuaternion(L.shin.b.getWorldQuaternion(new Q()).invert()) }; });
     const keep = new Set(); for (let k = 0; k < 2; k++) { const L = RG[k]; if (legs[k]) [L.thigh, L.shin, L.foot, L.toe].forEach(o => o && keep.add(o.b)); }   // 腿照站姿的轉角出發，等一下反算（動作檔的大腿轉角帶著扭轉，照抄會 O 型腿）
     const pm = D.pole || 'hold', fr = new RegExp('^(' + [pm !== 'oneL' || D.prop ? 'Right' : '', 'Left'].filter(Boolean).join('|') + ')Digit');   // 握著杖（或水壺）的手，手指照站姿握著不打開
     for (const name in D.q) if (fr.test(name) && B.m[name]) keep.add(B.m[name]);
@@ -233,8 +236,9 @@
       if (gy.length === 2) { const g0 = Math.min(gy[0], gy[1]); for (let k = 0; k < 2; k++) if (legs[k].hA != null) legs[k].P.y += (g0 + legs[k].hA - legs[k].P.y) * w; } }
     if (SB) selfHips(RG, B, SB, legs, V);
     // 腳搆不到（彎腰、往後坐時骨盆往後跑）：骨盆往下放到兩隻腳都踩得到
-    const reach = () => { if (!hp) return; let dr = 0; for (let k = 0; k < 2; k++) { const L = RG[k]; if (!legs[k]) continue;
-        const H = L.thigh.b.getWorldPosition(new V()), K = L.shin.b.getWorldPosition(new V()), Af = L.foot.b.getWorldPosition(new V()), R = (H.distanceTo(K) + K.distanceTo(Af)) * REACH, P = legs[k].P, h2 = (P.x - H.x) ** 2 + (P.z - H.z) ** 2;
+    const reach = () => { if (!hp) return; let dr = 0;   // 腿最多伸到幾成：從站姿現在伸到幾成（r0）照份量換到 REACH（膝蓋角度跟「少伸幾成」的平方根成正比）。以前份量快到 0 還照 REACH，動作一結束膝蓋一格打直 5～7 度
+      const cl = g => 1 - (Math.sqrt(Math.max(0, 1 - g.r0)) * (1 - w) + Math.sqrt(1 - REACH) * w) ** 2; for (let k = 0; k < 2; k++) { const L = RG[k]; if (!legs[k]) continue;
+        const H = L.thigh.b.getWorldPosition(new V()), K = L.shin.b.getWorldPosition(new V()), Af = L.foot.b.getWorldPosition(new V()), R = (H.distanceTo(K) + K.distanceTo(Af)) * cl(legs[k]), P = legs[k].P, h2 = (P.x - H.x) ** 2 + (P.z - H.z) ** 2;
         if (H.distanceTo(P) > R && h2 < R * R) dr = Math.max(dr, H.y - P.y - Math.sqrt(R * R - h2)); }
       if (dr > 0) { const p = hp.getWorldPosition(new V()); p.y -= dr; hp.position.copy(hp.parent.worldToLocal(p)); B.root.updateMatrixWorld(true); } }; reach();
     if (hp && IDLEB.acts.includes(bodyOf(id)) && legs[0] && legs[1]) { const P0 = legs[0].P, P1 = legs[1].P, d = new V(P1.x - P0.x, 0, P1.z - P0.z), L2 = d.lengthSq(), p = hp.getWorldPosition(new V());
@@ -244,7 +248,7 @@
       const a0 = Math.min(1, Math.max(0, 0.5 + (ys[1].h2 - ys[0].h2) / (2 * IDLEB.h2))), a = a0 * a0 * (3 - 2 * a0), yS = a * ys[0].y(IDLEB.knee[0]) + (1 - a) * ys[1].y(IDLEB.knee[0]), yF = a * ys[1].y(IDLEB.knee[1]) + (1 - a) * ys[0].y(IDLEB.knee[1]), k = IDLEB.soft;   // a：左腳是支撐腳的成數（腳在骨盆正下方比較近的那隻）
       const lo = Math.min(yS, yF), yT = lo - k * Math.log(Math.exp((lo - yS) / k) + Math.exp((lo - yF) / k)), Hy = a * ys[0].H.y + (1 - a) * ys[1].H.y, dy = (yT - Hy) * w;
       if (yT > -1e8) { const p = hp.getWorldPosition(new V()); p.y += dy; hp.position.copy(hp.parent.worldToLocal(p)); B.root.updateMatrixWorld(true); } }
-    if (ctx && ctx.look < 0) reach();   // 看左邊：骨盆轉到另一邊，待機算完高度後再確認一次兩隻腳都踩得到
+    if (ctx && ctx.look) reach();   // 看風景：骨盆會轉，待機算完高度後再確認一次兩隻腳都踩得到
     for (let k = 0; k < 2; k++) { const L = RG[k], g = legs[k]; if (!g) continue;
       const H = L.thigh.b.getWorldPosition(new V()), dn = g.P.clone().sub(H).normalize(), fq = g.fw.clone(); if ((SB || KNEE.acts.includes(bodyOf(id))) && RG[0] && RG[1] && RG[0].thigh && RG[1].thigh) { const hl = RG[0].thigh.b.getWorldPosition(new V()).sub(RG[1].thigh.b.getWorldPosition(new V())), pf = new V(-hl.z, 0, hl.x); if (pf.lengthSq() > 1e-10) { pf.normalize(); if (pf.dot(g.fw) < 0) pf.negate(); fq.add(pf).normalize(); } }
       const fp = fq.addScaledVector(dn, -fq.dot(dn)).normalize();   // 膝蓋往腳尖那邊彎
