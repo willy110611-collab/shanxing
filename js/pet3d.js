@@ -19,8 +19,14 @@ const PET3D = {
   look:[0.7, 0.35],               // 階梯上身體斜著時，頭轉回來幾成、最多幾弧度（眼睛還是看前面的路）
   hop:10,                         // 旁邊那隻腳已經踩在上一階：這隻幾格之內跟上去
   fit:[0.02, 0.25, 0.06],         // 腿長不夠時身體上下讓一點：走多遠讓到位、走多遠回來、最多讓多少（公尺）
+  // 怎麼畫（每隻寵物共用）。see：往下看幾度（手繪登山客差不多這個角度）；level：階梯上身體斜著，再放平幾成；flat：跟地面比遠近時整隻算在後腳往鏡頭幾公尺、自己前後留幾成；
+  // leg：踩地的腳跟著路面走時，腿最多伸縮幾公尺
+  // soft：毛的花紋淡掉幾成、模糊到多粗；shade：背光、側光剩幾成；ink：外框的顏色和多粗（公尺，跟 3D 登山客同樣粗細）
+  paint:{ see:10, level:0.6, leg:0.07, flat:[0.15, 0.1], soft:[0.45, 2.5], shade:[0.72, 0.89], ink:[0.29, 0.208, 0.141, 0.0086] },
+  tone:{ shiba:[0.95, 0.79, 0.62, 1.06, 0.96, 0.8] },   // 毛色往手繪那隻靠：深色的毛乘多少（紅、綠、藍）、淺色的毛乘多少
   back:[0.7, 0.06],               // 腿伸太長、胸口快頂到下一階時，身體前後讓一點：讓幾成、最多幾公尺
   belly:{ gap:0.015, near:[0, 0.03, 0.06], slope:1.2 },   // 階梯上肚子跟階邊至少留幾公尺；階邊前後幾公尺內就先慢慢抬、慢慢放，抬放多陡
+  climb:5.5,                      // 階梯上每往前走 1 公尺，肩膀、屁股最多抬高（放低）幾公尺
   carry:0.8,                      // 腳踩的地方往前後挪時，身體跟著挪幾成
   turnIn:0.04                     // 走上階梯時，走多遠從「整隻傾斜」換成「逐隻腳」
 };
@@ -139,7 +145,7 @@ Walker.prototype = {
   // 這一腳跨到現在，肩膀（屁股）該抬到幾成
   lift(L){ return L.on ? 1 : ease((L.u - L.ub) / (1 - L.ub) / PET3D.rise); },
   body(gd, ds){
-    const D = this.D, now = !this.top, part = m => now ? 1 : 1 - Math.exp(-Math.abs(ds) / m);   // now：剛站過來，直接擺好
+    const D = this.D, now = !this.top, p0 = [this.hF, this.hB], part = m => now ? 1 : 1 - Math.exp(-Math.abs(ds) / m);   // now：剛站過來，直接擺好
     this.w += ((this.st ? 1 : 0) - this.w) * part(PET3D.turnIn); if (this.w < 0.002) this.w = 0;
     const lin = [gd.lin(this.s + D.span), gd.lin(this.s)], h = [-1e9, -1e9]; this.legs.forEach((L, q) => { const z = D.legIx[q].fore ? 0 : 1; h[z] = Math.max(h[z], L.r0 + (L.nx - L.r0) * this.lift(L)); });
     this.top = [lin[0] + (h[0] - lin[0]) * this.w, lin[1] + (h[1] - lin[1]) * this.w];
@@ -157,6 +163,7 @@ Walker.prototype = {
       for (const [u, y] of D.under) { const x = this.s + u * c - (y - this.py) * s + this.sh, h = this.hB + this.py + (y - this.py) * c + u * s; let g = -1e9; for (const d of B.near) g = Math.max(g, gd.lvl(x + d) - d * B.slope, gd.lvl(x - d) - d * B.slope); if (g + B.gap - h > need) { need = g + B.gap - h; k = clamp(u / D.span, 0, 1); } }
       if (need < 5e-4) break; const q = need * this.w / (k * k + (1 - k) * (1 - k)); this.hF += q * k; this.hB += q * (1 - k); this.th = Math.atan2(this.hF - this.hB, D.span); lean();
     }
+    if (!now && this.w > 0) { const m = Math.abs(ds) * PET3D.climb, go = (v, v0) => clamp(v, v0 - m, v0 + m); this.hF = go(this.hF, p0[0]); this.hB = go(this.hB, p0[1]); this.th = Math.atan2(this.hF - this.hB, D.span); lean(); }   // 肚子快碰到階邊、換踩另一階那一刻，身體不一格抬上去
   },
   // 擺姿勢：每根骨頭在「牠自己」座標裡的轉角 W、關節位置 O；整隻的高度 hB、傾斜 th 另外給畫圖的人用
   pose(){
@@ -208,5 +215,20 @@ function load(id){
   }).then(([ab]) => { if (S.id !== id) return; const D = decode(ab); S.D = D; S.img = im; S.W = new Walker(D); }).catch(() => { S.bad[id] = 1; if (S.id === id) S.id = null; });
 }
 SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, has:id => PET3D.ids.includes(id) && typeof DecompressionStream === 'function', load, ready:id => S.id === id && !!S.W,
-  draw(c, at, k){ const D = S.D, W = S.W; return c.actor({ mesh:D.mesh, img:S.img, mat:matrices(D, W.pose(), W, at, MAT), k, light:at.light }); } };
+  // 擺好骨頭，再把整隻繞四隻腳正中間轉到從 paint.see 度往下看的樣子（跟登山客的畫法一致，階梯上再放平一點）。只用身體的高度和斜度算，兩個都是慢慢變的，所以角度也是。
+  // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
+  place(at, gnd){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, W.pose(), W, at, MAT);
+    const y0 = at.y + rise / 2, z0 = at.z + D.span / 2, d = Math.max(0, Math.atan2(-y0, z0) - V.see * Math.PI / 180) + Math.max(0, W.th) * W.w * V.level, c = Math.cos(d), s = Math.sin(d);
+    const turn = v => { const y = v[1] - y0, z = v[2] - z0; return [v[0], y0 + y * c - z * s, z0 + y * s + z * c]; };
+    const paw = D.legIx.map(l => { const r = D.rest[l.b[3]], k = l.b[3] * 12, p = [0, 4, 8].map(o => MAT[k + o] * r[0] + MAT[k + o + 2] * r[2] + MAT[k + o + 3]), y = gnd(p[2]); return { g:turn([p[0], y, p[2]]), p, up:p[1] - y }; });
+    for (let k = 0; k < D.nb * 12; k += 12) for (let j = 0; j < 4; j++) { const e = j === 3 ? 1 : 0, y = MAT[k + 4 + j] - e * y0, z = MAT[k + 8 + j] - e * z0; MAT[k + 4 + j] = y * c - z * s + e * y0; MAT[k + 8 + j] = y * s + z * c + e * z0; }
+    // 轉過以後，腳在畫面上走得比路面慢，看起來像在滑：踩著地的腳跟著路面走（差多少從踩下去那刻記著），小腿跟著拉長縮短一點；抬著的時候慢慢換到下一步的位置
+    const body = [[at.x, at.y, at.z], [at.x, at.y + rise, at.z + D.span]], off = v => { const t = turn(v); return [t[0] / t[2] - v[0] / v[2], t[1] / t[2] - v[1] / v[2]]; };
+    D.legIx.forEach((l, q) => { const L = W.legs[q], w = paw[q], rest = off(body[l.fore ? 1 : 0]), now = off(w.p), z = turn(w.p)[2], on = L.on && !L.hop; if (!L.keep) { L.keep = rest; L.ku = 0; }
+      if (!on) { const u = L.hop ? L.hop.t : L.u, k = L.ku < 1 ? clamp((u - L.ku) / (1 - L.ku), 0, 1) : 1; L.keep = [0, 1].map(i => L.keep[i] + (rest[i] - L.keep[i]) * k); L.ku = Math.max(L.ku, u); } else L.ku = 0;
+      const k = l.fore ? 1 - W.w : 1, e = [0, 1].map(i => V.leg * Math.tanh((L.keep[i] - now[i]) * z * k / V.leg)), J = n => { const r = D.rest[l.b[n]], b = l.b[n] * 12; return [0, 4, 8].map(o => MAT[b + o] * r[0] + MAT[b + o + 1] * r[1] + MAT[b + o + 2] * r[2] + MAT[b + o + 3]); }, h = J(0), a = sub(J(2), h), m = dot(a, a);
+      l.b.forEach((b, n) => { for (let j = 0; j < 4; j++) { const o = b * 12 + j, u = j === 3 ? 1 : 0, f = n < 2 ? ((MAT[o] - u * h[0]) * a[0] + (MAT[o + 4] - u * h[1]) * a[1] + (MAT[o + 8] - u * h[2]) * a[2]) / m : u; MAT[o] += e[0] * f; MAT[o + 4] += e[1] * f; } });   // 大腿、小腿：離屁股關節越遠跟越多，整條腿平均伸縮；腳掌整個跟著走，不變形
+      w.g[0] += e[0]; w.g[1] += e[1]; });
+    S.flat = [at.z - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
+  draw(c, k, lit){ const V = PET3D.paint; return c.actor({ mesh:S.D.mesh, img:S.img, mat:MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[V.soft[0], V.shade[0], V.shade[1], V.soft[1]], ink:V.ink, ...lit }); } };
 })();

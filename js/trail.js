@@ -2796,11 +2796,14 @@ function pet3d(s, x, y, u, t){
   if (!P3D.on) { w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; P3D.k = fresh ? 0 : 1; }
   P3D.mt = M.id; if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
   const span = E.state.D.span, z = w.s - cam, q = clamp(w.s / SEG - bG, 0, DRAW), j = Math.floor(q), bend = pW[j] + (pW[j + 1] - pW[j]) * (q - j) - p3G.lin(w.s);
-  const mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); }, side = (x - W / 2) * HZ / F - mid(HZ), zm = z + span / 2;
-  // 影子：身體底下一片（跟著太陽），前腳、後腳底下各一小片
-  const at = (z0, x0, f) => f(W / 2 + (mid(z0) + side) * F / z0, HOR - (p3G.lvl(x0) + bend - camY) * F / z0, F / z0 / 100);
-  at(zm, w.s + span / 2, (a, b, v) => footShadow(a, b, v, 50, 40, PET_H[s.pet], 1, jhG)); for (const [d, n] of [[span, 1], [0, 2]]) at(z + d, w.s + d, (a, b, v) => { for (let i = 0; i < n; i++) ctx.drawImage(CONTACT, a - 18 * v, b - 5 * v, 36 * v, 10 * v); });
-  E.draw(ctx, { x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span), light:[LIT.sunR ? 0.5 : -0.5, 0.75, 0.43] }, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H]);
+  const mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); }, side = (x - W / 2) * HZ / F - mid(HZ);
+  const { paw, body } = E.place({ x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span) }, z1 => p3G.lvl(z1 + cam) + bend - camY), at = v => [W / 2 + v[0] * F / v[2], HOR - v[1] * F / v[2], F / v[2] / 100];
+  // 影子（方向、濃淡跟登山客同一套）：身體底下一片，從後腳蓋到前腳；四隻腳底下各一小片，腳抬高就變淡
+  const [b0, b1] = body.map(at), v = (b0[2] + b1[2]) / 2, a0 = ctx.globalAlpha;
+  footShadow((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, v, 50, Math.abs(b0[1] - b1[1]) / v + 26, PET_H[s.pet], LOOK.shadow.hero, jhG);
+  for (const f of paw) { const p = at(f.g); ctx.globalAlpha = a0 * clamp(1 - f.up / 0.1, 0, 1); for (let n = 0; n < 2; n++) ctx.drawImage(CONTACT, p[0] - 11 * p[2], p[1] - 4 * p[2], 22 * p[2], 8 * p[2]); } ctx.globalAlpha = a0;
+  const col = (c, a) => [c[0] / 255, c[1] / 255, c[2] / 255, a];
+  E.draw(ctx, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H], { light:[LIT.sunR ? 0.5 : -0.5, 0.75, 0.43], back:col(LOOK.backCol, LIT.back), rim:col(LOOK.rimCol, LIT.rim) });
   if (P3D.k > 0) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * P3D.k; drawPet(s, x, y - 6 * u, u, t, hero.pph); ctx.globalAlpha = a0; P3D.k = Math.max(0, P3D.k - s.dt / P3D.fade); }
   return true;
 }
