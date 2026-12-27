@@ -5,6 +5,7 @@
 'use strict';
 const SX = window.SX = window.SX || {};
 const PET3D = {
+  on:true,                        // 總開關：改成 false 就全部用手繪的，3D 的檔也不下載
   ids:['shiba'],
   lag:0.15,                       // 走路時站在手繪位置後面幾公尺：停下來還會往前走一點，前後各差這麼多，不會全部往前跑
   up:0.45, down:0.34, hold:0.6,   // 每秒幾公尺換成小跑、換回走路；要連續這麼多秒才換（中間留一段，不會來回切）
@@ -214,7 +215,7 @@ function load(id){
     return Promise.all([get(u(id + '.bin')).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'art/pets/' + u(id + '.webp'); })]);
   }).then(([ab]) => { if (S.id !== id) return; const D = decode(ab); S.D = D; S.img = im; S.W = new Walker(D); }).catch(() => { S.bad[id] = 1; if (S.id === id) S.id = null; });
 }
-SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, has:id => PET3D.ids.includes(id) && typeof DecompressionStream === 'function', load, ready:id => S.id === id && !!S.W,
+SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, has:id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStream === 'function', load, ready:id => S.id === id && !!S.W,
   // 擺好骨頭，再把整隻繞四隻腳正中間轉到從 paint.see 度往下看的樣子（跟登山客的畫法一致，階梯上再放平一點）。只用身體的高度和斜度算，兩個都是慢慢變的，所以角度也是。
   // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
   place(at, gnd){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, W.pose(), W, at, MAT);
