@@ -320,26 +320,55 @@ async function checkPw(p, pw){
   if (!p || !p.pw_hash) { await pbkdf2(pw, DUMMY_SALT, PW_ITER); return false; }
   return sameBytes(await pbkdf2(pw, unhex(p.pw_salt), p.pw_iter || PW_ITER), unhex(p.pw_hash));
 }
-// 猜密碼限制：login_fails 每個 key（n:登入名、ip:位址）記錯幾次、從什麼時候開始算
-async function loginLocked(env, keys){
-  for (const [k, max] of keys) {
-    const r = await env.DB.prepare('SELECT n, first FROM login_fails WHERE k = ?').bind(k).first();
-    if (r && now() - r.first < LOGIN_WINDOW && r.n >= max) return true;
-  }
-  return false;
-}
-async function loginFailed(env, keys){
+// 猜錯次數限制（login_fails：n:登入名、ip:來源、adm:管理金鑰的來源），每個 key 記試了幾次、從什麼時候開始算。
+// 先記一次再比對：一句 SQL 加完次數並回傳，同時送很多次也一次都不會漏算；回 true＝超過上限，這一次不比對
+async function failHit(env, keys){
   const t = now();
-  await env.DB.batch(keys.map(([k]) => env.DB.prepare(
-    'INSERT INTO login_fails (k, n, first) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ? - first >= ? THEN 1 ELSE n + 1 END, first = CASE WHEN ? - first >= ? THEN ? ELSE first END'
-  ).bind(k, t, t, LOGIN_WINDOW, t, LOGIN_WINDOW, t)));
+  const rs = await env.DB.batch(keys.map(([k]) => env.DB.prepare(
+    'INSERT INTO login_fails (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n'
+  ).bind(k, t, LOGIN_WINDOW)));
+  return keys.some(([, max], i) => rs[i].results[0].n > max);
+}
+// 比對通過：把剛剛先記的那一次還回去（正常使用不會累積）。回傳還沒執行的那一句，叫的人自己 run 或放進 batch
+const failUndo = (env, k) => env.DB.prepare('UPDATE login_fails SET n = MAX(0, n - 1) WHERE k = ?').bind(k);
+// 同一個來源：IPv4 就是位址；IPv6 取前 64 位元（一個家用網路拿到的是一整段，後半可以自己隨便換）
+const ipOf = req => {
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.split('::'), h = a ? a.split(':') : [], t = b ? b.split(':') : [];
+  if (b !== undefined) while (h.length + t.length < 8) h.push('0');
+  return h.concat(t).slice(0, 4).map(x => x.toLowerCase().replace(/^0+(?=.)/, '')).join(':') + '::/64';
+};
+// 一句 SQL 算次數（rate_limits）：回傳這段時間內第幾次
+const rlHit = async (env, k, win) => (await env.DB.prepare('INSERT INTO rate_limits (k, n, first) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN ?2 - first >= ?3 THEN 1 ELSE n + 1 END, first = CASE WHEN ?2 - first >= ?3 THEN ?2 ELSE first END RETURNING n').bind(k, now(), win).first()).n;
+// 開新帳號：同一個來源一小時、一天各最多幾次（暱稱重複被退回的也算一次；一家人、一間教室共用網路夠用，整批灌假帳號會被擋）
+const REG = { HOUR: 3600e3, HOUR_MAX: 10, DAY: 864e5, DAY_MAX: 30, MSG: '這個網路開太多新帳號了，晚點再試' };
+
+// ───────── 管理金鑰 ─────────
+// 金鑰只在「換通行碼」（POST /api/admin/session，標頭 X-Admin-Key）收一次，不收網址上的；同一個來源 LOGIN_WINDOW 內錯 ADMIN_FAIL 次就鎖。
+// 換到的通行碼（標頭 X-Admin-Token）有效 ADMIN_TTL：到期時間＋用金鑰簽的章，伺服器不用存；換了金鑰舊的通行碼全部失效。
+const ADMIN_FAIL = 10, ADMIN_TTL = 3600e3;
+const adminSig = async (env, exp) => hex(await crypto.subtle.sign('HMAC', await crypto.subtle.importKey('raw', new TextEncoder().encode(env.ADMIN_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), new TextEncoder().encode('admin-session:' + exp)));
+async function adminSession(env, req){
+  const k = req.headers.get('X-Admin-Key');
+  if (!env.ADMIN_KEY || !k) return E(env, req, 'forbidden', 403);
+  const fk = 'adm:' + ipOf(req);
+  if (await failHit(env, [[fk, ADMIN_FAIL]])) return E(env, req, LOGIN_LOCK, 429);
+  if (!sameBytes(unhex(await sha(k)), unhex(await sha(env.ADMIN_KEY)))) return E(env, req, 'forbidden', 403);
+  await failUndo(env, fk).run();
+  const exp = now() + ADMIN_TTL;
+  return J(env, req, { token: exp + '.' + await adminSig(env, exp), ttl: ADMIN_TTL });
+}
+async function isAdmin(env, req){
+  const m = /^(\d{13,16})\.([0-9a-f]{64})$/.exec(req.headers.get('X-Admin-Token') || '');
+  return !!env.ADMIN_KEY && !!m && +m[1] > now() && sameBytes(unhex(m[2]), unhex(await adminSig(env, m[1])));
 }
 
 function cors(env, req){
   const o = req.headers.get('Origin') || '';
   const ok = (env.ALLOW_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
   const allow = ok.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o) ? o : ok[0] || '*';
-  return { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Admin-Key', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Vary': 'Origin' };
+  return { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Admin-Key, X-Admin-Token', 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Vary': 'Origin' };
 }
 const J = (env, req, data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...cors(env, req) } });
 const E = (env, req, msg, status = 400) => J(env, req, { error: msg }, status);
@@ -364,7 +393,6 @@ async function maintGet(env, fresh){
   const r = await env.DB.prepare('SELECT start, eta FROM maint WHERE id = 1').first().catch(() => null);
   maintC = r ? { start: r.start, eta: r.eta } : false; maintT = now(); return maintC;
 }
-const isAdmin = (env, req) => env.ADMIN_KEY && (req.headers.get('X-Admin-Key') === env.ADMIN_KEY || new URL(req.url).searchParams.get('k') === env.ADMIN_KEY);
 // 台灣時間每週一 00:00 換週
 const weekNo = () => Math.floor((now() + 8 * 3600e3 - 4 * 864e5) / (7 * 864e5));
 const friendMax = env => +env.FRIEND_MAX > 0 ? +env.FRIEND_MAX : FRIEND_MAX;
@@ -415,7 +443,7 @@ export default {
     await env.DB.prepare('DELETE FROM login_fails WHERE first < ?').bind(now() - LOGIN_WINDOW).run();   // 猜密碼紀錄過了時間就清掉
     await env.DB.prepare('DELETE FROM gifts WHERE at < ?').bind(now() - GIFT.KEEP_DAYS * 864e5).run();   // 好友送禮：太久以前的紀錄（沒收的明信片圖也一起清掉）
     const old = twDay(now() - 3 * 864e5);   // 入園名額：三天前的紀錄用不到了
-    await env.DB.batch([env.DB.prepare('DELETE FROM quota_spots WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM quota_count WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM rate_limits WHERE first < ?').bind(now() - Math.max(QUOTA_RL_WINDOW, AFF.RL_WINDOW, TEAM.RL_WINDOW, PHOTO.SEEN_RL_WINDOW, GIFT.RL_WINDOW)), env.DB.prepare('DELETE FROM aff_tops WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM photo_views WHERE week < ?').bind(twDay(now() - PHOTO.VIEWS_KEEP_DAYS * 864e5))]);   // 一起登頂的紀錄也只留三天
+    await env.DB.batch([env.DB.prepare('DELETE FROM quota_spots WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM quota_count WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM rate_limits WHERE first < ?').bind(now() - Math.max(QUOTA_RL_WINDOW, AFF.RL_WINDOW, TEAM.RL_WINDOW, PHOTO.SEEN_RL_WINDOW, GIFT.RL_WINDOW, REG.DAY)), env.DB.prepare('DELETE FROM aff_tops WHERE day < ?').bind(old), env.DB.prepare('DELETE FROM photo_views WHERE week < ?').bind(twDay(now() - PHOTO.VIEWS_KEEP_DAYS * 864e5))]);   // 一起登頂的紀錄也只留三天
     // 好友跟隨：關著遊戲的隊員預估時間到了就算登頂 → 全員登頂的隊伍通知隊長 → 隊長太久沒上線的交接；很久以前走完的那幾趟清掉
     const t = now();
     await env.DB.prepare('UPDATE team_runs SET summited = eta WHERE summited = 0 AND eta > 0 AND eta <= ?').bind(t).run();
@@ -438,6 +466,8 @@ export default {
 
       // 註冊：給一個暱稱，回傳 token（請存好，換手機用）
       if (path === '/api/register' && M === 'POST') {
+        const src = ipOf(req);
+        if (await rlHit(env, 'regh:' + src, REG.HOUR) > REG.HOUR_MAX || await rlHit(env, 'regd:' + src, REG.DAY) > REG.DAY_MAX) return E(env, req, REG.MSG, 429);
         const b = await req.json().catch(() => ({}));
         const name = cleanName(b.name) || NAME_DEFAULT;
         if (await nameTaken(env, name)) return E(env, req, NAME_TAKEN, 409);
@@ -452,13 +482,13 @@ export default {
       if (path === '/api/login' && M === 'POST') {
         const b = await req.json().catch(() => ({}));
         const login = loginKey(b.name), pw = String(b.password || '');
-        const keys = [['ip:' + (req.headers.get('CF-Connecting-IP') || 'local'), FAIL_IP]];
+        const ipk = 'ip:' + ipOf(req), keys = [[ipk, FAIL_IP]];
         if (login) keys.unshift(['n:' + login, FAIL_NAME]);
-        if (await loginLocked(env, keys)) return E(env, req, LOGIN_LOCK, 429);
+        if (await failHit(env, keys)) return E(env, req, LOGIN_LOCK, 429);
         const p = login && pw.length <= PW_MAX ? await env.DB.prepare('SELECT * FROM players WHERE login = ?').bind(login).first() : null;
         const ok = await checkPw(p, pw.slice(0, PW_MAX));
-        if (!ok || p.banned) { await loginFailed(env, keys); return E(env, req, LOGIN_BAD, 400); }
-        await env.DB.prepare('DELETE FROM login_fails WHERE k = ?').bind('n:' + login).run();
+        if (!ok || p.banned) return E(env, req, LOGIN_BAD, 400);
+        await env.DB.batch([env.DB.prepare('DELETE FROM login_fails WHERE k = ?').bind('n:' + login), failUndo(env, ipk)]);
         const token = rid(24);
         await env.DB.batch([
           env.DB.prepare('INSERT INTO sessions (token_hash, player, created) VALUES (?, ?, ?)').bind(await sha(token), p.id, now()),
@@ -473,7 +503,7 @@ export default {
       if ((m = path.match(/^\/api\/photo\/([0-9a-f]{16,40})$/)) && M === 'GET') {
         const ph = await env.DB.prepare('SELECT owner, status FROM photos WHERE id = ?').bind(m[1]).first();
         if (!ph) return E(env, req, 'not found', 404);
-        if (ph.status !== 'ok' && !isAdmin(env, req)) {
+        if (ph.status !== 'ok' && !await isAdmin(env, req)) {
           const me = await auth(env, req, url.searchParams.get('t'));
           if (!me || me.id !== ph.owner) return E(env, req, 'not found', 404);
         }
@@ -484,7 +514,8 @@ export default {
 
       // 管理（照片審核）
       if (path.startsWith('/api/admin/')) {
-        if (!isAdmin(env, req)) return E(env, req, 'forbidden', 403);
+        if (path === '/api/admin/session' && M === 'POST') return adminSession(env, req);
+        if (!await isAdmin(env, req)) return E(env, req, 'forbidden', 403);
         // 維修：預約／立刻開始（start、eta 毫秒時間，start 填現在就是立刻開始）、結束或取消（DELETE）
         if (path === '/api/admin/maint' && M === 'POST') {
           const b = await req.json().catch(() => ({})), st = Math.round(+b.start), eta = Math.round(+b.eta);

@@ -818,9 +818,6 @@ const RULES = [
     const lg = (s.match(/path === '\/api\/login'[\s\S]*?\r?\n {6}\}\r?\n/) || [''])[0];
     if (!lg) out.push('server/src/index.js 找不到 /api/login（登入名＋密碼登入）');
     else {
-      const iL = lg.indexOf('loginLocked('), iC = lg.indexOf('checkPw(');
-      if (iL < 0 || iC < 0 || iL > iC) out.push('server/src/index.js 的 /api/login 要先用 loginLocked 檢查有沒有被鎖住，再 checkPw 算密碼：不然可以一直猜');
-      if (!/loginFailed\(/.test(lg)) out.push('server/src/index.js 的 /api/login 猜錯時要呼叫 loginFailed 記一次：猜錯上限才有作用');
       if (!/'n:' \+ login/.test(lg) || !/'ip:' \+/.test(lg)) out.push('server/src/index.js 的 /api/login 猜錯上限要同時算「每個登入名」（n:）和「每個網路位址」（ip:）');
       if (/E\(env, req, '[^']*(沒有這個|不存在|找不到)/.test(lg)) out.push('server/src/index.js 的 /api/login 錯誤訊息透露名字存不存在：不管名字錯還是密碼錯都回 LOGIN_BAD 同一句話');
     }
@@ -1464,6 +1461,10 @@ const RULES = [
     if (!/GUIDE_SKIP_MS = \d+/.test(g) || !/gdSkip/.test(g)) out.push('game.js 的新手引導要留著「先跳過」（GUIDE_SKIP_MS 毫秒後出現）：不然某一步做不到的人會卡死');
     if (!/if \(!SV\.guideGift\)/.test(g)) out.push('走完引導送山幣要用 SV.guideGift 擋：一輩子只送一次，重看不再送');
     return out;
+  }],
+  ['資安：假帳號灌不進來、猜密碼和猜管理金鑰同時送也不會漏算、管理金鑰不收網址上的、遊戲不能被別的網站包進框裡；正常玩家和主人不受影響（server/test/security.test.mjs 在本機真的跑一次）', () => {
+    try { execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'server/test/security.test.mjs')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return []; }
+    catch (e) { return String((e.stdout || '') + (e.stderr || '') || e.message).split(/\r?\n/).filter(l => l.trim()).slice(0, 12); }
   }],
 ];
 
