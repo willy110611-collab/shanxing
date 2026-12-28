@@ -55,7 +55,7 @@ function decode(ab){
     for (let q = 0; q < ch; q++) { let v = 0; for (let f = 0; f < N; f++) { const o = q * N + f; v = (v + (b[o] | b[T + o] << 8)) << 16 >> 16; F[f * ch + q] = v; } }
     c.len = c.loop ? N * c.every : N - 1; if (c.adv.length < 2) c.adv = null;
   }
-  const M = D.mesh; M.vb = new Uint8Array(ab, base + M.v, M.nv * 24); M.ib = new Uint16Array(ab, base + M.i, M.ni);
+  const M = D.mesh; M.vb = new Uint8Array(ab, base + M.v, M.nv * 24); M.ib = new Uint16Array(ab, base + M.i, M.ni + M.no);   // 前 ni 個是身體，後 no 個是外框（面數少很多，外形一樣）
   D.legIx = Object.keys(D.legs).map(k => ({ k, fore:k[0] === 'F', b:D.legs[k].map(n => D.ix[n]) }));
   D.helpIx = []; for (const h in D.help) for (const s of 'LR') { const [a, b] = D.help[h]; D.helpIx.push([D.ix[h + s], D.ix[a] != null ? D.ix[a] : D.ix[a + s], D.ix[b + s]]); }
   D.hindZ = D.rest[D.legIx.find(l => l.k === 'BL').b[3]][2]; D.span = D.hindZ - D.rest[D.legIx.find(l => l.k === 'FL').b[3]][2];   // 後腳的位置（前面是 -z）、前後腳離多遠

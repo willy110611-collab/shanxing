@@ -725,10 +725,10 @@ P.actor = function(o){
   gl.uniform4fv(U.M, o.mat); gl.uniform3fv(U.Lo, m.lo); gl.uniform3fv(U.Sz, m.size); gl.uniform3fv(U.K, o.k); gl.uniform2f(U.Z, (ZF + ZN) / (ZF - ZN), -2 * ZF * ZN / (ZF - ZN)); gl.uniform3fv(U.L, o.light);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); this.setBlend('source-over');
   gl.uniform3fv(U.Tone, o.tone); gl.uniform4fv(U.Fur, o.fur); gl.uniform4fv(U.Back, o.back); gl.uniform4fv(U.Rim, o.rim);
-  gl.uniform3f(U.B, 0, o.flat[0], o.flat[1]); gl.uniform4f(U.Ink, 0, 0, 0, 0); gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_SHORT, 0);
-  gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.uniform3f(U.B, o.ink[3], o.flat[0], o.flat[1]); gl.uniform4f(U.Ink, o.ink[0], o.ink[1], o.ink[2], 1); gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_SHORT, 0); gl.disable(gl.CULL_FACE);   // 外框：身體往外推一點、只畫背面（跟 3D 登山客同一種）
+  gl.uniform3f(U.B, 0, o.flat[0], o.flat[1]); gl.uniform4f(U.Ink, 0, 0, 0, 0); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_SHORT, 0);   // 身體是封起來的，背面看不到，不畫
+  gl.cullFace(gl.FRONT); gl.uniform3f(U.B, o.ink[3], o.flat[0], o.flat[1]); gl.uniform4f(U.Ink, o.ink[0], o.ink[1], o.ink[2], 1); gl.drawElements(gl.TRIANGLES, m.no, gl.UNSIGNED_SHORT, m.ni * 2); gl.disable(gl.CULL_FACE);   // 外框：身體往外推一點、只畫背面（跟 3D 登山客同一種）
   gl.depthMask(false); if (!dt) gl.disable(gl.DEPTH_TEST);
-  this.st.frameBatches++; this.st.frameVerts += m.ni;
+  this.st.frameBatches++; this.st.frameVerts += m.ni + m.no;
   gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); this.slots.length = 0; this.bound.fill(null);
   return true;
 };
