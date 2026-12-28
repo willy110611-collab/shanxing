@@ -40,6 +40,8 @@ srv.listen(0, '127.0.0.1', async () => {
     if (!ok) { out.errors.push({ step:'開遊戲', error:'等了 ' + WAIT.boot / 1000 + ' 秒遊戲還沒開好' + (raw.length ? '：' + raw[0] : '') }); return end(1, out); }
     await sleep(1500);
     await step('封面', async () => { await J("document.querySelector('#cover').click();1"); await sleep(600); await J("document.querySelector('#cover').click();1"); for (let i = 0; i < 40; i++) { await sleep(400); if (!(await J("document.querySelector('#cover').classList.contains('on')"))) break; } });
+    // 全新玩家雲一散開看到的第一眼地圖：地圖和雲的美術圖要已經換上，不能是程式畫的暫代版（2026-12-28 主人看到）
+    if (await J("document.querySelector('#scrMap').classList.contains('on')") && !(await J("!!(SX.art.get(SX.MAP_ART)&&SX.art.get('map_cloud'))"))) out.errors.push({ step:'第一眼的地圖', error:'地圖或雲的美術圖還沒準備好，看到的是暫代的地圖' });
     await J("SXG.SV.guide={done:'2026-01-01'};SXG.SV.unlockAll=true;1");
     // 照玩家的走法進地圖：全新存檔一開始就停在地圖，先去相簿再回來，進地圖時才會做的事（拿本週山景）才會發生
     await J("SXG.go('album');1"); await sleep(WAIT.step); await J(RESET); await sleep(WAIT.ann);

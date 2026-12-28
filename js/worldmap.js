@@ -45,7 +45,8 @@ function irr(c, x, y, w, h, r, sd){
 }
 function puffSprite(seed, W, H){
   const c = mk(W, H), g = c.getContext('2d'), r = rng(seed), n = 6 + (r() * 3 | 0), cs = [];
-  for (let i = 0; i < n; i++){ const t = (i + .5) / n, rad = H * (.24 + .22 * Math.sin(Math.PI * t) * (.7 + r() * .5));
+  for (let i = 0; i < n; i++){ const t = (i + .5) / n, rad = H * Math.min(.36, .24 + .22 * Math.sin(Math.PI * t) * (.7 + r() * .5));   // 最大 .36：再大雲頂會超出畫布被切平
+   
     cs.push([W * (.16 + .68 * t), H * .66 - rad * .6 + (r() - .5) * H * .08, rad]); }
   const pass = (dx, dy, dr, col) => { g.fillStyle = col; g.beginPath(); cs.forEach(p => { const rr = Math.max(1, p[2] + dr); g.moveTo(p[0]+dx+rr, p[1]+dy); g.arc(p[0]+dx, p[1]+dy, rr, 0, TAU); }); g.fill(); };
   pass(0, 0, 2.4, 'rgba(105,118,140,.75)');   // 淡墨藍輪廓
