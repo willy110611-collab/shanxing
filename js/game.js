@@ -3180,8 +3180,11 @@
 
   // ───────── 啟動 ─────────
   renderMap();
-  // 美術圖：只解開開場要進去的那個畫面的圖（正在爬山的人進登山畫面，其他人進山友大廳；跟下面 enterNow 同一個判斷）
-  { const tr0 = onTrail(); SX.art.boot(tr0 ? 'climb' : 'lobby', artOpts(tr0 ? 'climb' : 'lobby', undefined, tr0 && SX.M[tr0])); }
+  const guideNew = () => !SV.guide && !SV.intro && !Object.keys(SV.done).length && !(SV.stats.walked > 0) && !SV.cur;   // 全新的存檔才強制新手引導
+  // 開場進哪個畫面，只在這裡決定（準備哪些圖、enterNow 都問它）：正在爬山的人回步道，全新的存檔和引導還沒走完的人到地圖，其他人進山友大廳
+  function bootTo(){ const g = SV.guide; return onTrail() ? 'climb' : guideNew() || (g && !g.done && g.i >= 0) ? 'map' : 'lobby'; }
+  // 美術圖：只解開開場要進去的那個畫面的圖
+  { const to = bootTo(), tr0 = onTrail(); SX.art.boot(to, artOpts(to, undefined, tr0 && SX.M[tr0])); }
   if (SV.set.gps) setGps(true);
   // 開場讀取畫面：美術圖全部載完才收起來（玩家不會看到程式畫的備用圖）
   // 讀取進度：進度條和上面跑的小柴犬用同一個百分比
@@ -3209,7 +3212,7 @@
   function enterNow(){
     if (entered) return; entered = true; clearTimeout(slowLoadT);
     const L = $('#loading'); if (L) { const f = $('#ldFill'), d = $('#ldDog'); if (f) f.style.width = '100%'; if (d) d.style.left = '100%'; L.classList.add('done'); }
-    showCover(() => { if (guideBoot()) return; const tr = onTrail(); if (tr) startClimb(tr, true); else go('lobby'); });   // 全新的存檔先跟柴柴走一遍新手引導
+    showCover(() => { if (guideBoot()) return; const tr = onTrail(); if (tr) startClimb(tr, true); else go(bootTo()); });   // 全新的存檔先跟柴柴走一遍新手引導
   }
   // 封面：讀取畫面跑完後蓋在最上面（每次打開遊戲一次），輕點任何地方才進去。
   // 點下去就先切到要去的畫面（登山畫面的「你不在的時候」日記照常打開），封面再淡出；淡出完才開始跳排隊的背景通知
@@ -3274,7 +3277,6 @@
   };
   const GUIDE_SKIP_MS = 20000;
   let gd = null, gdEl = null, gdT = 0;
-  const guideNew = () => !SV.guide && !SV.intro && !Object.keys(SV.done).length && !(SV.stats.walked > 0) && !SV.cur;   // 全新的存檔才強制
   const guideStep = () => gd && SX.GUIDE[gd.i];
   function guideStart(i){
     gd = { i:i || 0, t0:Date.now() }; SV.guide = { i:gd.i }; SV.intro = SV.intro || today(); save();   // 引導取代第一次出發的玩法小卡
