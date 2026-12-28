@@ -2791,7 +2791,7 @@ function pet3d(s, x, y, u, t){
   const E = SX.pet3d, no = () => { P3D.on = false; return false; };
   if (!E || !E.has(s.pet) || !ctx.gpu || !ctx.hasDepth || GMK) return no();
   E.load(s.pet); if (isRain || !E.ready(s.pet)) { P3D.mt = M.id; return no(); }
-  const fresh = P3D.mt !== M.id; if (!P3D.on && !fresh && hero.mv > 0.3 && s.dt > 0) return false;   // 走到一半載好的：先畫手繪，等停下來再換
+  const fresh = P3D.mt !== M.id; if (!P3D.on && (!(s.dt > 0) || !fresh && hero.mv > 0.3)) return false;   // 走到一半載好的：先畫手繪，等停下來再換。拍照、暫停的那一格時間不動，腳還沒踩好，也不換
   const w = E.state.W, cam = s.dist - HZ, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
   if (!P3D.on) { w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; P3D.k = fresh ? 0 : 1; }
   P3D.mt = M.id; if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
