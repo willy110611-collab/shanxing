@@ -3180,6 +3180,7 @@
 
   // ───────── 啟動 ─────────
   renderMap();
+  const guideNew = () => !SV.guide && !SV.intro && !Object.keys(SV.done).length && !(SV.stats.walked > 0) && !SV.cur;   // 全新的存檔才強制新手引導
   // 開場進哪個畫面，只在這裡決定（準備哪些圖、enterNow 都問它）：正在爬山的人回步道，全新的存檔和引導還沒走完的人到地圖，其他人進山友大廳
   function bootTo(){ const g = SV.guide; return onTrail() ? 'climb' : guideNew() || (g && !g.done && g.i >= 0) ? 'map' : 'lobby'; }
   // 美術圖：只解開開場要進去的那個畫面的圖
@@ -3276,7 +3277,6 @@
   };
   const GUIDE_SKIP_MS = 20000;
   let gd = null, gdEl = null, gdT = 0;
-  function guideNew(){ return !SV.guide && !SV.intro && !Object.keys(SV.done).length && !(SV.stats.walked > 0) && !SV.cur; }   // 全新的存檔才強制
   const guideStep = () => gd && SX.GUIDE[gd.i];
   function guideStart(i){
     gd = { i:i || 0, t0:Date.now() }; SV.guide = { i:gd.i }; SV.intro = SV.intro || today(); save();   // 引導取代第一次出發的玩法小卡
