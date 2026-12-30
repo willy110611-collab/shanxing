@@ -501,21 +501,24 @@ function loadModel(){
 // ───────── 登山客的臉：頭骨下掛一片很薄、順著臉彎的透明面，貼主人用 Gemini 畫的五官（正常、眨眼、開心、累，四張拼成一張圖，用貼圖位移切換）
 // 模型的臉已經抹成一片平的膚色。位置照模型量的（模型原本的座標，身高 1.8）：五官中心 y 1.51（帽沿下面看得到的那塊，主人的五官圖在遊戲裡對過）、最前面 z 約 0.35（遊戲裡實測），左右往後彎
 const FACE = { ids:['normal', 'blink', 'happy', 'tired'], cy:1.51, z:0.352, w:0.2, h:0.2, bx:3.5, by:3, gap:0.006, blink:[3, 5], blinkT:0.12, canvas:TEXS.face, cell:TEXS.face / 2, pn:16 };
-// 五官在一格裡怎麼擺（原圖 512 見方）：照上下切成幾條，每條從原圖第 y0～y1 列剪下來，以（cx, cy）為中心放大 sx、sy 倍、往下移 dy；ink：線條往外加粗幾格。
+// 五官在一格裡怎麼擺（原圖 512 見方）：照上下切成幾條，每條從原圖第 y0～y1 列剪下來，以（cx, cy）為中心放大 sx、sy 倍、往下移 dy；ink：線條往外加粗幾格；warm：把這條的線染成 FACE_WARM 幾成（原圖是紫灰色，加粗後看起來發灰）；line：嘴巴只是一條線的那幾張（FACE_LINE）另外用的數字，收窄、嘴角翹一點。
 // 臉在手機上只有四十幾個像素寬，原圖的鼻子、嘴巴線只剩四分之一個像素，看不見；加粗到跟主人過關的那張臉差不多的比例。圖還是 Gemini 畫的那四張
-const FACE_PART = [ { y0:0, y1:218, cx:253, cy:150, sx:1.14, sy:1.22, dy:24, ink:1 }, { y0:218, y1:325, cx:253, cy:300, sx:1.1, sy:1, dy:12, ink:2.5 }, { y0:325, y1:512, cx:253, cy:350, sx:1.25, sy:1.1, dy:9, ink:7 } ];
-function faceDraw(g, m, x0, y0){
+const FACE_PART = [ { y0:0, y1:218, cx:253, cy:150, sx:1.14, sy:1.22, dy:24, ink:1 }, { y0:218, y1:325, cx:253, cy:300, sx:1.1, sy:1, dy:12, ink:2.5, warm:0.8 },
+  { y0:325, y1:512, cx:253, cy:350, sx:1.1, sy:1.1, dy:9, ink:4, line:{ sx:1, sy:1.7, dy:9, ink:5, warm:0.8 } } ], FACE_LINE = ['normal', 'blink'], FACE_WARM = '#7a4434';
+function faceDraw(g0, m, x0, y0, id){
   const k = FACE.cell / 512, q = m.naturalWidth / 512, n = 12;
-  g.save(); g.beginPath(); g.rect(x0, y0, FACE.cell, FACE.cell); g.clip(); g.imageSmoothingQuality = 'high';
-  for (const p of FACE_PART) for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = i < n ? p.ink : 0;   // 先往四周各錯開一點畫一圈（線變粗），最後正中間再畫一次
-    g.drawImage(m, 0, p.y0 * q, 512 * q, (p.y1 - p.y0) * q, x0 + (p.cx - p.cx * p.sx + Math.cos(a) * r) * k, y0 + (p.cy + p.dy + (p.y0 - p.cy) * p.sy + Math.sin(a) * r) * k, 512 * p.sx * k, (p.y1 - p.y0) * p.sy * k); }
-  g.restore();
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = FACE.cell; g.imageSmoothingQuality = 'high';   // 每條先畫在自己的小畫布上（染色只染到這條的線），再貼到那一格
+  for (const p0 of FACE_PART) { const p = p0.line && FACE_LINE.indexOf(id) >= 0 ? Object.assign({}, p0, p0.line) : p0; g.clearRect(0, 0, FACE.cell, FACE.cell);
+    for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = i < n ? p.ink : 0;   // 先往四周各錯開一點畫一圈（線變粗），最後正中間再畫一次
+      g.drawImage(m, 0, p.y0 * q, 512 * q, (p.y1 - p.y0) * q, (p.cx - p.cx * p.sx + Math.cos(a) * r) * k, (p.cy + p.dy + (p.y0 - p.cy) * p.sy + Math.sin(a) * r) * k, 512 * p.sx * k, (p.y1 - p.y0) * p.sy * k); }
+    if (p.warm) { g.globalCompositeOperation = 'source-atop'; g.globalAlpha = p.warm; g.fillStyle = FACE_WARM; g.fillRect(0, 0, FACE.cell, FACE.cell); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
+    g0.drawImage(cv, x0, y0); }
 }
 let FC = null;   // { mesh, tex, cur, next, until }
 function faceLoad(done){
   done = done || faceSet;
   const im = [], cv = document.createElement('canvas'); cv.width = cv.height = FACE.canvas; let left = FACE.ids.length, ok = false;
-  FACE.ids.forEach((id, k) => { const m = new Image(); m.onload = function(){ faceDraw(cv.getContext('2d'), m, (k % 2) * FACE.cell, (k >> 1) * FACE.cell); if (k === 0) ok = true; if (--left === 0 && ok) done(cv); };
+  FACE.ids.forEach((id, k) => { const m = new Image(); m.onload = function(){ faceDraw(cv.getContext('2d'), m, (k % 2) * FACE.cell, (k >> 1) * FACE.cell, id); if (k === 0) ok = true; if (--left === 0 && ok) done(cv); };
     m.onerror = function(){ if (--left === 0 && ok) done(cv); }; m.src = art3('hiker3d_face_' + id + '.webp'); });   // 沒有正常那張：不貼臉，照舊
 }
 // 給一張 FACE.canvas 見方（每格 FACE.cell；新的臉圖每張 512，不縮小，線性取樣）、2×2 拼好的五官圖（左上正常、右上眨眼、左下開心、右下累）
@@ -540,6 +543,9 @@ function faceAttach(){
   m.frustumCulled = false; m.renderOrder = 2; GLB.add(m); GLB.updateMatrixWorld(true); H3.rig.head.attach(m); FC.mesh = m;
   bones.forEach((b, i) => { b.position.copy(sv[i][0]); b.quaternion.copy(sv[i][1]); b.scale.copy(sv[i][2]); }); GLB.updateMatrixWorld(true);   // 先放在模型座標，再掛到頭骨下（保持位置），頭轉臉跟著轉
 }
+// 耳朵的描邊往後推一點：耳垂比臉頰和脖子凸出來，原本它的描邊會整圈浮在皮膚上（耳朵旁那圈深色怪線）；推到皮膚後面，就只在頭的輪廓外看得到。範圍是模型座標（公尺），back 的單位跟 inkBack 一樣
+const EAR = { x:0.092, y:[1.455, 1.545], z:[0.06, 0.125], back:0.35 };
+function earInk(P, v){ for (let i = 0; i < P.count; i++) { const y = P.getY(i), z = P.getZ(i); if (Math.abs(P.getX(i)) > EAR.x && y > EAR.y[0] && y < EAR.y[1] && z > EAR.z[0] && z < EAR.z[1]) v[i] = Math.max(v[i], EAR.back); } }
 // 表情：平常正常，每 3～5 秒眨一次眼（0.12 秒）。開心、累先預留：F3.face('happy')
 function faceTick(){
   if (!FC || !FC.mesh) return; const now = performance.now() / 1000;
@@ -567,7 +573,7 @@ function attachModel(){
       if (rb && pot(im.width) && pot(im.height)) { old.map.generateMipmaps = true; old.map.minFilter = T.LinearMipmapLinearFilter; old.map.magFilter = T.LinearFilter; old.map.anisotropy = 4; old.map.needsUpdate = true; } }   // 衣服格子遠看不閃（三線性取樣）：只給帶 refBox 的新模型、邊長是 2 的次方的貼圖；舊模型照原本載入的樣子，不重送顯示卡
     m.material = new T.MeshToonMaterial({ map:old.map || null, vertexColors:!!m.geometry.attributes.color, gradientMap:toonGM(), skinning:sk }); m.frustumCulled = false;
     let ib = null; if (sk) root.traverse(o => { if (o.userData && o.userData.inkBack) ib = o.userData.inkBack; });
-    if (ib && m.geometry.index) { const ix = m.geometry.index.array, v = new Float32Array(m.geometry.attributes.position.count); for (let i = ib[0] * 3; i < (ib[0] + ib[1]) * 3; i++) v[ix[i]] = 1; m.geometry.setAttribute('inkBack', new T.BufferAttribute(v, 1)); }
+    if (ib && m.geometry.index) { const ix = m.geometry.index.array, v = new Float32Array(m.geometry.attributes.position.count); for (let i = ib[0] * 3; i < (ib[0] + ib[1]) * 3; i++) v[ix[i]] = 1; earInk(m.geometry.attributes.position, v); m.geometry.setAttribute('inkBack', new T.BufferAttribute(v, 1)); }
     const h = sk ? new T.SkinnedMesh(m.geometry, inkMat(true)) : new T.Mesh(m.geometry, inkMat(true)); if (sk) h.bind(m.skeleton, m.bindMatrix); h.frustumCulled = false; m.parent.add(h); }
   // 每根要轉的骨頭記下：站好時的方向（指向下一節）和站好時的朝向，都換算到登山客自己的座標
   H3.g.updateMatrixWorld(true); H3.g.getWorldQuaternion(gi); gi.invert();
@@ -1960,14 +1966,22 @@ function gearSkin(h, e, m0){
   const RG = h.rig, hd = m0.userData.hide, all = RG.idxAll || body.geometry.index;
   if (hd && all && all.count === m0.userData.hideN * 3) { (RG.hides || (RG.hides = new Map())).set(e, atob(hd)); bodyFaces(RG); e.undo = () => { RG.hides.delete(e); bodyFaces(RG); e.undo = null; }; }
 }
-// 帽子正前方往上掀一點（像往後戴）：從正面看，帽簷才不會蓋住眉毛和眼睛。只掀正前方，越前面掀越多，兩側和後腦不動，所以從背後看幾乎一樣，也不會往下壓到頭髮和背包。
-// up：帽簷最前面掀幾公尺（模型座標）；z0：從哪裡開始掀；z1：帽簷最前面；band：頭燈最多照這裡掀（0.25 會碰到帽簷）；x0、x1：離正中間多遠開始收、收到不掀
+// 帽子載好後調一下形狀，臉和頭髮才看得到（鏡頭是從斜上方往下看頭，帽簷垂多低就遮多少）。身體和帽子檔都不動。
+// 一、正前方往上掀（像往後戴）：越前面掀越多。up：帽簷最前面掀幾公尺（模型座標）；z0：從哪裡開始掀；z1：帽簷最前面；band：頭燈最多照這裡掀（0.25 會碰到帽簷）；x0、x1：離正中間多遠開始收、收到不掀
+// 二、圓邊帽的帽簷（BRIM）：兩側原本垂到眼睛下面，側面看不到眼睛、鬢角、耳朵。side、back：兩側、後面的帽簷邊往上抬幾公尺；pull：帽簷往內收幾成。cz、rx、rz：帽身的中心和半徑，帽身不動；w：帽身外到帽簷邊是幾倍半徑
 const HATUP = { up:{ hat_old:0.036, hat_wind:0.03, hat_wool:0.015 }, z0:0.12, z1:0.33, band:0.28, x0:0.08, x1:0.2 };
-const hatUp = (hat, x, z, lamp) => { const t = Math.max(0, (lamp ? Math.min(z, HATUP.band) : z) - HATUP.z0) / (HATUP.z1 - HATUP.z0); return (HATUP.up[hat] || 0) * t * t * (1 - sm(clamp((Math.abs(x) - HATUP.x0) / (HATUP.x1 - HATUP.x0), 0, 1))); };
-function hatGeo(m, hat, lamp){   // 掀好的網格（法線跟著轉），每個檔只算一次
-  const u = m.geometry.userData; if (u.up) return u.up; const g = u.up = m.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, d = 1e-3;
-  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), y = hatUp(hat, x, z, lamp); P.setY(i, P.getY(i) + y);
-    if (N) { const ny = N.getY(i), nx = N.getX(i) - (hatUp(hat, x + d, z, lamp) - y) / d * ny, nz = N.getZ(i) - (hatUp(hat, x, z + d, lamp) - y) / d * ny, l = Math.hypot(nx, ny, nz) || 1; N.setXYZ(i, nx / l, ny / l, nz / l); } }
+const BRIM = { hat_old:{ side:0.04, back:0.018, pull:0.15, cz:0.1, rx:0.134, rz:0.15, w:0.5 } };
+function hatPut(hat, lamp, x, y, z, v){   // 原本在 (x, y, z) 的點搬到哪裡
+  const t = Math.max(0, (lamp ? Math.min(z, HATUP.band) : z) - HATUP.z0) / (HATUP.z1 - HATUP.z0), B = lamp ? null : BRIM[hat]; y += (HATUP.up[hat] || 0) * t * t * (1 - sm(clamp((Math.abs(x) - HATUP.x0) / (HATUP.x1 - HATUP.x0), 0, 1)));
+  if (B) { const dx = x / B.rx, dz = (z - B.cz) / B.rz, d = Math.hypot(dx, dz), o = Math.max(0, d - 1);
+    if (o > 0) { const c = dz / d, k = 1 - B.pull * o / d; y += o / B.w * lerp(B.side, c > 0 ? 0 : B.back, c * c); x *= k; z = B.cz + (z - B.cz) * k; } }
+  return v.set(x, y, z);
+}
+function hatGeo(m, hat, lamp){   // 調好的網格（法線跟著轉），每個檔只算一次
+  const u = m.geometry.userData; if (u.up) return u.up; const g = u.up = m.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, e = 1e-3, V = () => new T.Vector3(), p = V(), n = V(), q = V(), a = V(), b = V(), c = V(), f = V();
+  for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); hatPut(hat, lamp, p.x, p.y, p.z, q);
+    if (N) { n.fromBufferAttribute(N, i); a.set(Math.abs(n.x) < 0.9 ? 1 : 0, Math.abs(n.x) < 0.9 ? 0 : 1, 0).cross(n).normalize(); b.crossVectors(n, a); for (const t of [a, b]) { hatPut(hat, lamp, p.x + t.x * e, p.y + t.y * e, p.z + t.z * e, f); t.copy(f.sub(q)); } c.crossVectors(a, b).normalize(); N.setXYZ(i, c.x, c.y, c.z); }
+    P.setXYZ(i, q.x, q.y, q.z); }
   return g;
 }
 function gearAttach(h, e, src){
