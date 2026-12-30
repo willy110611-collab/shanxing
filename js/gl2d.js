@@ -14,7 +14,7 @@ const G = SX.gl2d = {};
 const API = ['drawImage', 'fillRect', 'strokeRect', 'beginPath', 'moveTo', 'lineTo', 'closePath', 'quadraticCurveTo', 'bezierCurveTo', 'arc', 'ellipse', 'rect', 'roundRect',
   'fill', 'stroke', 'save', 'restore', 'translate', 'rotate', 'scale', 'setTransform', 'transform', 'createPattern', 'createLinearGradient', 'createRadialGradient',
   'measureText', 'fillText', 'strokeText', 'fillStyle', 'strokeStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'globalCompositeOperation', 'font', 'textAlign', 'textBaseline',
-  'gpu', 'begin', 'grade', 'flush', 'drop', 'prep', 'stats', 'lost', 'uvs', 'mesh', 'depthAt', 'depth3', 'hasDepth', 'fresh'];
+  'gpu', 'begin', 'grade', 'flush', 'drop', 'prep', 'stats', 'lost', 'uvs', 'mesh', 'depthAt', 'depth3', 'hasDepth', 'fresh', 'actor'];
 G.API = API;
 const SLOTS = 16;                // 一批最多同時用幾張貼圖（WebGL2 保證至少能同時綁 16 張；換圖不用另外送一批）
 const CAP = 1 << 16;             // 一批最多幾個頂點（滿了先送出去）
@@ -222,7 +222,7 @@ function Ctx(canvas, gl){
   this.onLost = null; this.onRestored = null;
   const self = this;
   canvas.addEventListener('webglcontextlost', function(e){ e.preventDefault(); self.lost = true; if (self.onLost) self.onLost(); });
-  canvas.addEventListener('webglcontextrestored', function(){ self.lost = false; self.texs = new WeakMap(); self.grads.clear(); self.texts.clear(); self.list.clear(); self.slots = []; self.n = 0; self.scr = null; self.bound = []; self.pages = []; self.pageOf.clear(); self.bytes = 0; if (self.init() && self.onRestored) self.onRestored(); });
+  canvas.addEventListener('webglcontextrestored', function(){ self.lost = false; self.texs = new WeakMap(); self.grads.clear(); self.texts.clear(); self.list.clear(); self.slots = []; self.act = null; self.n = 0; self.scr = null; self.bound = []; self.pages = []; self.pageOf.clear(); self.bytes = 0; if (self.init() && self.onRestored) self.onRestored(); });
 }
 const P = Ctx.prototype;
 
@@ -696,6 +696,53 @@ P.mesh = function(m){
   this.st.frameBatches++; this.st.frameVerts += m.ni;
   gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
   this.slots.length = 0; this.bound.fill(null);   // 立體地面用掉前面好幾個貼圖位置：全部當成沒綁過，下一批重綁（以前只清前兩個，後面位置剛好排到同一張圖時會貼到地面的圖或白圖，變成一塊一塊白色方塊）
+};
+
+// ───────── 3D 寵物（js/pet3d.js 算好骨頭）─────────
+// 一個帶骨頭的模型：o = { mesh:{ vb, ib, nv, ni, lo, size }, img 貼圖, mat 每根骨頭 3×4（已經是鏡頭座標，公尺）, k 跟 mesh 一樣的鏡頭, light:[往右, 往上, 往鏡頭] }；跟地面同一套遠近，自己前後擋得對
+const AVS = `#version 300 es
+in vec4 aP; in vec4 aN; in vec4 aJ; in vec4 aW; in vec2 aT;
+uniform vec4 uM[120]; uniform vec3 uLo; uniform vec3 uSz; uniform vec3 uK; uniform vec2 uZ; uniform vec3 uB;
+out vec2 vT; out vec3 vN;
+void main(){
+  vec4 p = vec4(uLo + aP.xyz * uSz, 1.0), r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
+  for (int i = 0; i < 4; i++) { int b = int(aJ[i] + 0.5) * 3; r0 += uM[b] * aW[i]; r1 += uM[b + 1] * aW[i]; r2 += uM[b + 2] * aW[i]; }
+  vec3 q = vec3(dot(r0, p), dot(r1, p), dot(r2, p)), n = normalize(vec3(dot(r0.xyz, aN.xyz), dot(r1.xyz, aN.xyz), -dot(r2.xyz, aN.xyz)));
+  q += vec3(n.xy, -n.z) * uB.x; float d = uB.y + (q.z - uB.y) * uB.z; vT = aT; vN = n; gl_Position = vec4(q.x * uK.x, q.y * uK.y + q.z * uK.z, (uZ.x + uZ.y / d) * q.z, q.z);
+}`;
+const AFS = `#version 300 es
+precision mediump float;
+in vec2 vT; in vec3 vN; uniform sampler2D uT; uniform vec3 uL; uniform vec3 uTone[2]; uniform vec4 uFur; uniform vec4 uBack; uniform vec4 uRim; uniform vec4 uInk; out vec4 o;
+void main(){
+  vec3 n = normalize(vN), c = mix(texture(uT, vT).rgb, texture(uT, vT, uFur.w).rgb, uFur.x); float s = dot(n, uL);
+  c *= mix(uTone[0], uTone[1], smoothstep(0.45, 0.72, c.b / max(c.r, 0.01)));
+  c *= mix(uFur.y, uFur.z, smoothstep(-0.25, 0.0, s)); c *= mix(uFur.z, 1.0, smoothstep(0.2, 0.62, s));
+  c = mix(c, uInk.rgb, uInk.a); c = mix(c, uBack.rgb, uBack.a);
+  float e = length(n.xy) * smoothstep(0.1, 0.5, dot(n.xy, normalize(vec2(uL.x, 0.5))));
+  o = vec4(mix(c, uRim.rgb, uRim.a * mix(smoothstep(0.88, 0.97, e), smoothstep(0.1, 0.5, e), uInk.a)), 1.0);
+}`;
+P.actorInit = function(){
+  const gl = this.gl, p = compile(gl, AVS, AFS), u = n => gl.getUniformLocation(p, n), A = this.act = { p, u:{ M:u('uM[0]'), Lo:u('uLo'), Sz:u('uSz'), K:u('uK'), Z:u('uZ'), L:u('uL'), T:u('uT'), B:u('uB'), Tone:u('uTone[0]'), Fur:u('uFur'), Back:u('uBack'), Rim:u('uRim'), Ink:u('uInk') }, vao:gl.createVertexArray(), vb:gl.createBuffer(), ib:gl.createBuffer(), mesh:null };
+  gl.bindVertexArray(A.vao); gl.bindBuffer(gl.ARRAY_BUFFER, A.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, A.ib);
+  [['aP', 4, gl.UNSIGNED_SHORT, true, 0], ['aN', 4, gl.BYTE, true, 8], ['aJ', 4, gl.UNSIGNED_BYTE, false, 12], ['aW', 4, gl.UNSIGNED_BYTE, true, 16], ['aT', 2, gl.UNSIGNED_SHORT, true, 20]].forEach(a => { const l = gl.getAttribLocation(p, a[0]); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, a[1], a[2], a[3], 24, a[4]); });
+  return A;
+};
+P.actor = function(o){
+  if (!this.hasDepth || this.lost) return false;
+  this.flush();
+  const gl = this.gl, A = this.act || this.actorInit(), U = A.u, m = o.mesh, dt = gl.isEnabled(gl.DEPTH_TEST), t = this.tex(o.img, 's');
+  gl.useProgram(A.p); gl.bindVertexArray(A.vao); gl.bindBuffer(gl.ARRAY_BUFFER, A.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, A.ib);
+  if (A.mesh !== m) { A.mesh = m; gl.bufferData(gl.ARRAY_BUFFER, m.vb, gl.STATIC_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.ib, gl.STATIC_DRAW); }
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t || this.white); gl.uniform1i(U.T, 0);
+  gl.uniform4fv(U.M, o.mat); gl.uniform3fv(U.Lo, m.lo); gl.uniform3fv(U.Sz, m.size); gl.uniform3fv(U.K, o.k); gl.uniform2f(U.Z, (ZF + ZN) / (ZF - ZN), -2 * ZF * ZN / (ZF - ZN)); gl.uniform3fv(U.L, o.light);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); this.setBlend('source-over');
+  gl.uniform3fv(U.Tone, o.tone); gl.uniform4fv(U.Fur, o.fur); gl.uniform4fv(U.Back, o.back); gl.uniform4fv(U.Rim, o.rim);
+  gl.uniform3f(U.B, 0, o.flat[0], o.flat[1]); gl.uniform4f(U.Ink, 0, 0, 0, 0); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_SHORT, 0);   // 身體是封起來的，背面看不到，不畫
+  gl.cullFace(gl.FRONT); gl.uniform3f(U.B, o.ink[3], o.flat[0], o.flat[1]); gl.uniform4f(U.Ink, o.ink[0], o.ink[1], o.ink[2], 1); gl.drawElements(gl.TRIANGLES, m.no, gl.UNSIGNED_SHORT, m.ni * 2); gl.disable(gl.CULL_FACE);   // 外框：身體往外推一點、只畫背面（跟 3D 登山客同一種）
+  gl.depthMask(false); if (!dt) gl.disable(gl.DEPTH_TEST);
+  this.st.frameBatches++; this.st.frameVerts += m.ni + m.no;
+  gl.useProgram(this.prog); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo); this.slots.length = 0; this.bound.fill(null);
+  return true;
 };
 
 // ───────── 文字：畫在一張小 2D 畫布上（內容一樣就重複用），再當圖貼上 ─────────

@@ -2797,6 +2797,37 @@ function girlPos(t, moving){
   if (girlS.ph === 3) { const k = Math.min(1, e / G.back), q = k * k * (3 - 2 * k); if (k >= 1) { girlS.ph = 0; girlS.at = t; girlS.wait = G.next[0] + Math.random() * (G.next[1] - G.next[0]); } return [ah[0] + (bh[0] - ah[0]) * q, ah[1] + (bh[1] - ah[1]) * q, ah[2] + (bh[2] - ah[2]) * q, Math.min(1, e / 0.4)]; }
   return [bh[0], bh[1], bh[2], 1];
 }
+// 3D 寵物（js/pet3d.js）：登山畫面自己帶的那一隻，走路和短暫停下用；坐著、睡覺、下雨（3D 沒有雨衣）、隊友的、廣場的照舊手繪。
+// 位置照手繪：登山客右邊同一個地方、同一個大小；腳踩的地面跟畫面上的踏面同一套（stepsOf）。回 false 就照舊畫手繪的
+// fade：從手繪換過來時，手繪的幾秒淡掉（k：還剩多少）。換的時機只挑停著的時候或剛進這座山，不在走到一半換
+const P3D = { fade:0.25, on:false, k:0, mt:null };
+const p3G = {
+  lin(x){ const q = x / SEG, i = Math.floor(q); return lerp(eAt(i), eAt(i + 1), q - i); },
+  step(x){ const q = x / SEG, i = Math.floor(q), r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; return r > 0 ? { i, r, n:stepsOf(r), f:q - i } : null; },
+  stair(x){ return !!p3G.step(x); },
+  lvl(x){ const s = p3G.step(x); return s ? eAt(s.i) + s.r * Math.floor(s.f * s.n) / s.n : p3G.lin(x); },
+  edge(x){ const s = p3G.step(x), i = Math.floor(x / SEG); if (s) { const k = Math.floor(s.f * s.n); return [(s.i + k / s.n) * SEG, (s.i + (k + 1) / s.n) * SEG]; } return [p3G.stair((i - 0.5) * SEG) ? i * SEG : -1e9, p3G.stair((i + 1.5) * SEG) ? (i + 1) * SEG : 1e9]; },
+};
+function pet3d(s, x, y, u, t){
+  const E = SX.pet3d, no = () => { P3D.on = false; return false; };
+  if (!E || !E.has(s.pet) || !ctx.gpu || !ctx.hasDepth || GMK) return no();
+  E.load(s.pet); if (isRain || !E.ready(s.pet)) { P3D.mt = M.id; return no(); }
+  const fresh = P3D.mt !== M.id; if (!P3D.on && (!(s.dt > 0) || !fresh && hero.mv > 0.3)) return false;   // 走到一半載好的：先畫手繪，等停下來再換。拍照、暫停的那一格時間不動，腳還沒踩好，也不換
+  const w = E.state.W, cam = s.dist - HZ, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
+  if (!P3D.on) { w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; P3D.k = fresh ? 0 : 1; }
+  P3D.mt = M.id; if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
+  const span = E.state.D.span, z = w.s - cam, q = clamp(w.s / SEG - bG, 0, DRAW), j = Math.floor(q), bend = pW[j] + (pW[j + 1] - pW[j]) * (q - j) - p3G.lin(w.s);
+  const mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); }, side = (x - W / 2) * HZ / F - mid(HZ);
+  const { paw, body } = E.place({ x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span) }, z1 => p3G.lvl(z1 + cam) + bend - camY), at = v => [W / 2 + v[0] * F / v[2], HOR - v[1] * F / v[2], F / v[2] / 100];
+  // 影子（方向、濃淡跟登山客同一套）：身體底下一片，從後腳蓋到前腳；四隻腳底下各一小片，腳抬高就變淡
+  const [b0, b1] = body.map(at), v = (b0[2] + b1[2]) / 2, a0 = ctx.globalAlpha;
+  footShadow((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, v, 50, Math.abs(b0[1] - b1[1]) / v + 26, PET_H[s.pet], LOOK.shadow.hero, jhG);
+  for (const f of paw) { const p = at(f.g); ctx.globalAlpha = a0 * clamp(1 - f.up / 0.1, 0, 1); for (let n = 0; n < 2; n++) ctx.drawImage(CONTACT, p[0] - 11 * p[2], p[1] - 4 * p[2], 22 * p[2], 8 * p[2]); } ctx.globalAlpha = a0;
+  const col = (c, a) => [c[0] / 255, c[1] / 255, c[2] / 255, a];
+  E.draw(ctx, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H], { light:[LIT.sunR ? 0.5 : -0.5, 0.75, 0.43], back:col(LOOK.backCol, LIT.back), rim:col(LOOK.rimCol, LIT.rim) });
+  if (P3D.k > 0) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * P3D.k; drawPet(s, x, y - 6 * u, u, t, hero.pph); ctx.globalAlpha = a0; P3D.k = Math.max(0, P3D.k - s.dt / P3D.fade); }
+  return true;
+}
 function drawPet(s, x, y, u, t, ph){
   if (!s.pet) return;
   if (petArt(s, x, y, u, t, ph || 0)) return;
@@ -2885,6 +2916,7 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   ctx.globalAlpha = 1;
   LIT.on = true; benchArt = !!bart;   // 自己和寵物照登山畫面的陽光上光（artFrame）
   if (s.pet === 'redgirl' && !onB && !rock && !sit) { const g = girlPos(t, hero.mv > 0.3); if (g[3] > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * g[3]; drawPet(s, X + g[0] * u, Y + g[1] * u - 6 * u, u * g[2], t, hero.pph); ctx.globalAlpha = a0; } }   // 紅衣小女孩：跟在後面、偶爾一閃不見從前面冒出來（girlPos）
+  else if (!ORB.on && !sit && !onB && pet3d(s, X + 68 * u, Y, u, t)) { /* 3D 寵物畫好了 */ }
   else if (!ORB.on) drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);

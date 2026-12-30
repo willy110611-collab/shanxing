@@ -31,3 +31,19 @@ art/raw_unused/
 art/terrain/xiangshan.bin
 art/terrain/*-grids.json
 art/terrain/xiangshan.json
+
+# 只放本機、不能推上去的資料夾和檔案（交付包、給 Gemini 的參考圖、參考資料、購買的高度資料、網址清單）
+_交付/
+_給Gemini畫圖/
+參考資料/
+97/
+網址.md
+# 高程網格檔（地形格子的原始檔和剪好的檔）
+*.hgt
+*.asc
+*.bil
+*.flt
+*.dem
+*.tif
+*.tiff
+art/terrain/*.bin
