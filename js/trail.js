@@ -5386,7 +5386,7 @@ function farW(j){ return j < TURF_J ? 5 : j < HEDGE_J + 2 ? 3.5 : j < RAIL_J ? 2
 const FAR_BLEED = 2;     // 快取最近那段的地面往下多畫幾像素
 const FAR_MINJ = 3;      // 鏡頭走近到快取邊界剩不到幾段：這張太舊不用，整段現場畫
 const FAR_AGE = 0.5;     // 鏡頭沒動（休息、停下來看風景）時，隔幾秒重做一次（光斑、寶箱閃光才會動）
-function farSnap(){ return { pC:new Float32Array(DRAW + 3), pW:new Float32Array(DRAW + 3), pZ:new Float32Array(DRAW + 3), pS:new Float32Array(DRAW + 3), pX:new Float32Array(DRAW + 3), pY:new Float32Array(DRAW + 3), b:0, off:0, camX:0, camY:0, t:0, iK:0, hits:[] }; }
+function farSnap(){ return { pC:new Float32Array(DRAW + OB + 3), pW:new Float32Array(DRAW + OB + 3), pZ:new Float32Array(DRAW + OB + 3), pS:new Float32Array(DRAW + OB + 3), pX:new Float32Array(DRAW + OB + 3), pY:new Float32Array(DRAW + OB + 3), b:0, off:0, camX:0, camY:0, t:0, iK:0, hits:[] }; }
 const FAR = { on:true, fc:null, bc:null, front:null, back:farSnap(), live:farSnap(), cur:-1, jK:0, age:0, ok:false, A:new Float64Array(6) };
 FAR.front = farSnap();
 function farCopy(d, s){ d.pC.set(s.pC); d.pW.set(s.pW); d.pZ.set(s.pZ); d.pS.set(s.pS); d.pX.set(s.pX); d.pY.set(s.pY); d.b = s.b; d.off = s.off; d.camX = s.camX; d.camY = s.camY; }
