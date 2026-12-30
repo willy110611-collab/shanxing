@@ -501,16 +501,26 @@ function loadModel(){
 // ───────── 登山客的臉：頭骨下掛一片很薄、順著臉彎的透明面，貼主人用 Gemini 畫的五官（正常、眨眼、開心、累，四張拼成一張圖，用貼圖位移切換）
 // 模型的臉已經抹成一片平的膚色。位置照模型量的（模型原本的座標，身高 1.8）：五官中心 y 1.51（帽沿下面看得到的那塊，主人的五官圖在遊戲裡對過）、最前面 z 約 0.35（遊戲裡實測），左右往後彎
 const FACE = { ids:['normal', 'blink', 'happy', 'tired'], cy:1.51, z:0.352, w:0.2, h:0.2, bx:3.5, by:3, gap:0.006, blink:[3, 5], blinkT:0.12, canvas:TEXS.face, cell:TEXS.face / 2, pn:16 };
+// 五官在一格裡怎麼擺（原圖 512 見方）：照上下切成幾條，每條從原圖第 y0～y1 列剪下來，以（cx, cy）為中心放大 sx、sy 倍、往下移 dy；ink：線條往外加粗幾格。
+// 臉在手機上只有四十幾個像素寬，原圖的鼻子、嘴巴線只剩四分之一個像素，看不見；加粗到跟主人過關的那張臉差不多的比例。圖還是 Gemini 畫的那四張
+const FACE_PART = [ { y0:0, y1:218, cx:253, cy:150, sx:1.14, sy:1.22, dy:24, ink:1 }, { y0:218, y1:325, cx:253, cy:300, sx:1.1, sy:1, dy:12, ink:2.5 }, { y0:325, y1:512, cx:253, cy:350, sx:1.25, sy:1.1, dy:9, ink:7 } ];
+function faceDraw(g, m, x0, y0){
+  const k = FACE.cell / 512, q = m.naturalWidth / 512, n = 12;
+  g.save(); g.beginPath(); g.rect(x0, y0, FACE.cell, FACE.cell); g.clip(); g.imageSmoothingQuality = 'high';
+  for (const p of FACE_PART) for (let i = 0; i <= n; i++) { const a = i / n * TAU, r = i < n ? p.ink : 0;   // 先往四周各錯開一點畫一圈（線變粗），最後正中間再畫一次
+    g.drawImage(m, 0, p.y0 * q, 512 * q, (p.y1 - p.y0) * q, x0 + (p.cx - p.cx * p.sx + Math.cos(a) * r) * k, y0 + (p.cy + p.dy + (p.y0 - p.cy) * p.sy + Math.sin(a) * r) * k, 512 * p.sx * k, (p.y1 - p.y0) * p.sy * k); }
+  g.restore();
+}
 let FC = null;   // { mesh, tex, cur, next, until }
 function faceLoad(done){
   done = done || faceSet;
   const im = [], cv = document.createElement('canvas'); cv.width = cv.height = FACE.canvas; let left = FACE.ids.length, ok = false;
-  FACE.ids.forEach((id, k) => { const m = new Image(); m.onload = function(){ cv.getContext('2d').drawImage(m, (k % 2) * FACE.cell, (k >> 1) * FACE.cell, FACE.cell, FACE.cell); if (k === 0) ok = true; if (--left === 0 && ok) done(cv); };
+  FACE.ids.forEach((id, k) => { const m = new Image(); m.onload = function(){ faceDraw(cv.getContext('2d'), m, (k % 2) * FACE.cell, (k >> 1) * FACE.cell); if (k === 0) ok = true; if (--left === 0 && ok) done(cv); };
     m.onerror = function(){ if (--left === 0 && ok) done(cv); }; m.src = art3('hiker3d_face_' + id + '.webp'); });   // 沒有正常那張：不貼臉，照舊
 }
 // 給一張 FACE.canvas 見方（每格 FACE.cell；新的臉圖每張 512，不縮小，線性取樣）、2×2 拼好的五官圖（左上正常、右上眨眼、左下開心、右下累）
 function faceSet(cv){
-  const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.repeat.set(0.5, 0.5); t.offset.set(0, 0.5); ST.texMB += cv.width * cv.height * 4 * 1.34 / 1048576;
+  const t = new T.CanvasTexture(cv); t.encoding = T.sRGBEncoding; t.premultiplyAlpha = true; t.anisotropy = 4; t.repeat.set(0.5, 0.5); t.offset.set(0, 0.5); ST.texMB += cv.width * cv.height * 4 * 1.34 / 1048576;
   if (FC) { FC.tex.dispose(); FC.tex = t; FC.mesh.material.map = t; FC.mesh.material.needsUpdate = true; return; }
   FC = { tex:t, mesh:null, cur:'normal', want:'normal', next:0, until:0 }; if (H3 && H3.rig) faceAttach();
 }
@@ -522,7 +532,8 @@ function faceAttach(){
     if (q >= 0) pos.push(fp[q], fp[q + 1], fp[q + 2]); else pos.push(x, y, FACE.z + FACE.gap - FACE.bx * x * x - FACE.by * (y - FACE.cy) * (y - FACE.cy)); uv.push(u, v); }
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i; idx.push(a, a + 1, a + n + 1, a + 1, a + n + 2, a + n + 1); }
   const g = new T.BufferGeometry(); g.setIndex(idx); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
-  const m = new T.Mesh(g, new T.MeshToonMaterial({ map:FC.tex, gradientMap:toonGM(), transparent:true, alphaTest:0.05, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }));
+  // 貼圖先乘好透明度再縮小（premultiplyAlpha），混色也照這樣混：不然縮小時會混進透明處的黑色，眼睛周圍髒成一圈黑
+  const m = new T.Mesh(g, new T.MeshToonMaterial({ map:FC.tex, gradientMap:toonGM(), transparent:true, blending:T.CustomBlending, blendSrc:T.OneFactor, blendDst:T.OneMinusSrcAlphaFactor, alphaTest:0.05, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 }));
   // 臉圖晚到時人可能正在走路或做動作：先把整副骨架（不只走路用的骨頭，動作會動到的髖、脊椎、脖子也算）擺回原始姿勢、走路骨頭擺回站好，照站好的頭掛上去，再全部擺回來
   const RG = H3.rig, bones = []; GLB.traverse(o => { if (o.isBone) bones.push(o); }); const sv = bones.map(b => [b.position.clone(), b.quaternion.clone(), b.scale.clone()]);
   GLB.traverse(o => { if (o.isSkinnedMesh) o.skeleton.pose(); }); if (RG.all) RG.all.forEach(r => r.b.quaternion.copy(r.r));
@@ -1949,6 +1960,16 @@ function gearSkin(h, e, m0){
   const RG = h.rig, hd = m0.userData.hide, all = RG.idxAll || body.geometry.index;
   if (hd && all && all.count === m0.userData.hideN * 3) { (RG.hides || (RG.hides = new Map())).set(e, atob(hd)); bodyFaces(RG); e.undo = () => { RG.hides.delete(e); bodyFaces(RG); e.undo = null; }; }
 }
+// 帽子正前方往上掀一點（像往後戴）：從正面看，帽簷才不會蓋住眉毛和眼睛。只掀正前方，越前面掀越多，兩側和後腦不動，所以從背後看幾乎一樣，也不會往下壓到頭髮和背包。
+// up：帽簷最前面掀幾公尺（模型座標）；z0：從哪裡開始掀；z1：帽簷最前面；band：頭燈最多照這裡掀（0.25 會碰到帽簷）；x0、x1：離正中間多遠開始收、收到不掀
+const HATUP = { up:{ hat_old:0.036, hat_wind:0.03, hat_wool:0.015 }, z0:0.12, z1:0.33, band:0.28, x0:0.08, x1:0.2 };
+const hatUp = (hat, x, z, lamp) => { const t = Math.max(0, (lamp ? Math.min(z, HATUP.band) : z) - HATUP.z0) / (HATUP.z1 - HATUP.z0); return (HATUP.up[hat] || 0) * t * t * (1 - sm(clamp((Math.abs(x) - HATUP.x0) / (HATUP.x1 - HATUP.x0), 0, 1))); };
+function hatGeo(m, hat, lamp){   // 掀好的網格（法線跟著轉），每個檔只算一次
+  const u = m.geometry.userData; if (u.up) return u.up; const g = u.up = m.geometry.clone(), P = g.attributes.position, N = g.attributes.normal, d = 1e-3;
+  for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), y = hatUp(hat, x, z, lamp); P.setY(i, P.getY(i) + y);
+    if (N) { const ny = N.getY(i), nx = N.getX(i) - (hatUp(hat, x + d, z, lamp) - y) / d * ny, nz = N.getZ(i) - (hatUp(hat, x, z + d, lamp) - y) / d * ny, l = Math.hypot(nx, ny, nz) || 1; N.setXYZ(i, nx / l, ny / l, nz / l); } }
+  return g;
+}
 function gearAttach(h, e, src){
   const RG = h.rig, body = RG.skin, ms = []; if (!body) return; src.updateMatrixWorld(true); src.traverse(o => { if (o.isSkinnedMesh) gearSkin(h, e, o); else if (o.isMesh) ms.push(o); });
   if (e.fit && ms.some(m => m.name === e.fit)) for (let i = ms.length; i--;) if (ms[i].name !== e.fit) ms.splice(i, 1);
@@ -1961,9 +1982,9 @@ function gearAttach(h, e, src){
     if (m0.name === 'Strap') { e.strapSrc = m0; continue; }   // 腕帶：strapTick 套到手腕上
     if (/^Pole/.test(m0.name)) { m0.geometry.computeBoundingBox(); e.len = -m0.geometry.boundingBox.min.y; poles.push(m0); continue; }
     const bn = Object.keys(RG.bones).find(n => m0.name === n || m0.name.indexOf(n + '_') === 0 || m0.name.indexOf(n + '.') === 0), b = bn && RG.bones[bn], k = b ? body.skeleton.bones.indexOf(b) : -1; if (k < 0) continue;
-    const M = toBody.clone().multiply(m0.matrixWorld), bt = e.slot === 'pack' && bn === 'Bag' ? bottleSplit(m0) : null;   // 背包：水壺分出來（喝水時拿到手上）
-    if (bt) { parts.push({ g:bt.rest, M, k }, { g:bt.body, M, k:body.skeleton.bones.length }); if (bt.cap) parts.push({ g:bt.cap, M, k:body.skeleton.bones.length + 2 }); e.bottle = { k, M, g:bt.bottle, isB:bt.isB }; } else parts.push({ g:m0.geometry, M, k, see:/_see$/.test(m0.name) });
-    if (e.slot === 'lamp') { m0.geometry.computeBoundingBox(); const bb = m0.geometry.boundingBox, c = new T.Vector3((bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, bb.max.z).applyMatrix4(m0.matrixWorld); e.lampAt = { b, p:c.applyMatrix4(new T.Matrix4().copy(RG.rest.get(b)).invert()) }; }
+    const up = e.slot === 'hat' ? hatGeo(m0, e.id) : e.slot === 'lamp' ? hatGeo(m0, e.fit.replace('Head_', ''), true) : m0.geometry, M = toBody.clone().multiply(m0.matrixWorld), bt = e.slot === 'pack' && bn === 'Bag' ? bottleSplit(m0) : null;   // 背包：水壺分出來（喝水時拿到手上）
+    if (bt) { parts.push({ g:bt.rest, M, k }, { g:bt.body, M, k:body.skeleton.bones.length }); if (bt.cap) parts.push({ g:bt.cap, M, k:body.skeleton.bones.length + 2 }); e.bottle = { k, M, g:bt.bottle, isB:bt.isB }; } else parts.push({ g:up, M, k, see:/_see$/.test(m0.name) });
+    if (e.slot === 'lamp') { up.computeBoundingBox(); const bb = up.boundingBox, c = new T.Vector3((bb.min.x + bb.max.x) / 2, (bb.min.y + bb.max.y) / 2, bb.max.z).applyMatrix4(m0.matrixWorld); e.lampAt = { b, p:c.applyMatrix4(new T.Matrix4().copy(RG.rest.get(b)).invert()) }; }
   }
   const mk1 = (list, skel, bm) => { const m = new T.SkinnedMesh(mergeGear(list), new T.MeshToonMaterial(tex ? { map:tex, gradientMap:toonGM(), skinning:true } : { vertexColors:true, gradientMap:toonGM(), skinning:true })), ik = new T.SkinnedMesh(m.geometry, inkMat(true, HK.inkW / RG.k));
     if (e.bottle && skel !== body.skeleton) botInk(ik.material, body.skeleton.bones.length);
