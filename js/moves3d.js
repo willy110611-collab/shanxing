@@ -17,7 +17,7 @@
   const KNEE = { acts:['idle'] };   // 骨盆照動作檔移動時，各方向乘多少（主控 2026-12-26：待機動作左膝左右歪 16.4 度、左踝 23 度，骨盆往下放太多、膝蓋彎太深）
   const DIR = 'art/moves3d/', BLEND_IN = 0.35, BACK_OUT = 0.6, REACH = 0.995;   // REACH：腿最多伸直到幾成（全直膝蓋會卡住）
   // <ACTS> 由 tools/moves3d.py 產生，不要手改
-  const ACTS = [{"id":"idle", "name":"待機", "group":"停下來", "loop":2.542, "in":0.6}, {"id":"drink", "name":"喝水", "group":"停下來", "once":true, "dur":2.5, "back":0, "out":2.5}, {"id":"bench", "name":"坐長椅", "group":"停下來", "once":true, "dur":2.8, "back":0}, {"id":"benchidle", "name":"坐著", "group":"停下來", "loop":3, "in":0.6, "out":2.7}, {"id":"tired", "name":"喘氣", "group":"停下來", "loop":2.56, "in":0.8, "out":0.8}, {"id":"look", "name":"看風景", "group":"停下來", "loop":5.084, "in":0.6}, {"id":"look_l", "name":"看風景（左邊）", "group":"停下來", "loop":5.084, "in":0.6}, {"id":"wave", "name":"揮手", "group":"互動", "once":true, "dur":4.917, "back":0.8, "blend":0.6}, {"id":"cheer", "name":"歡呼", "group":"互動", "once":true, "dur":3.433, "back":1.4, "blend":0.9}];
+  const ACTS = [{"id":"idle", "name":"待機", "group":"停下來", "loop":2.542, "in":0.6}, {"id":"drink", "name":"喝水", "group":"停下來", "once":true, "dur":3.2, "back":0, "out":3.2}, {"id":"bench", "name":"坐長椅", "group":"停下來", "once":true, "dur":2.8, "back":0}, {"id":"benchidle", "name":"坐著", "group":"停下來", "loop":3, "in":0.6, "out":2.7}, {"id":"tired", "name":"喘氣", "group":"停下來", "loop":2.56, "in":0.8, "out":0.8}, {"id":"look", "name":"看風景", "group":"停下來", "loop":5.084, "in":0.6}, {"id":"look_l", "name":"看風景（左邊）", "group":"停下來", "loop":5.084, "in":0.6}, {"id":"wave", "name":"揮手", "group":"互動", "once":true, "dur":5.1, "back":0, "out":0.8}, {"id":"cheer", "name":"歡呼", "group":"互動", "once":true, "dur":3.433, "back":1.4, "blend":0.9}];
   // </ACTS>
   const META = {}; for (const a of ACTS) META[a.id] = a;
   const DATA = {}; let REST = null, readyP = null;
@@ -78,10 +78,10 @@
   // 肩膀骨扶正（主控 2026-12-25，主人：身體和大臂的銜接點很怪）：動作檔的肩膀骨（LeftShoulder、RightShoulder）一直歪 47～57 度，手臂根部被抬高約 8 公分，像聳肩。
   // 這幾個動作的肩膀骨先回到綁定姿勢，再照上臂方向加鎖骨（雨衣視窗的小函式 clav.js 的數字和做法：舉手才抬、往前往後送一點）。
   // 手：握著水壺、手插腰握著兩支杖（oneL 的左手）、喘氣撐在膝蓋上（pin 裡的動作，兩隻手）留在原地，其他的手讓上臂、前臂保持原本的世界方向，整隻手跟著肩膀移（杖照手重擺，杖尖還在地上）
-  const SHFIX = { acts:['idle', 'cheer', 'wave'], pin:['idle'], out:['idle', 'wave', 'drink'], up:36, from:25, to:150, fwd:9, back:12, roll:8 };
-  function clavAngle(lat, up, fwd){ const D = Math.PI / 180, C = SHFIX, n = Math.hypot(lat, up, fwd) || 1; lat /= n; up /= n; fwd /= n;
+  const SHFIX = { acts:['idle', 'cheer'], pin:['idle'], out:['idle', 'drink'], up:36, from:25, to:150, fwd:9, back:12, roll:8 };
+  function clavAngle(lat, up, fwd, mx){ const D = Math.PI / 180, C = SHFIX, n = Math.hypot(lat, up, fwd) || 1; lat /= n; up /= n; fwd /= n;
     const el = Math.acos(Math.min(1, Math.max(-1, -up))) / D, s = sm((el - C.from) / (C.to - C.from));   // el：0＝垂手、90＝平舉、180＝舉過頭
-    return { up:C.up * s * D, fwd:(C.fwd * fwd - C.back * s * Math.max(0, 1 - 1.2 * Math.max(0, fwd))) * D, roll:C.roll * s * D }; }
+    return { up:(mx || C.up) * s * D, fwd:(C.fwd * fwd - C.back * s * Math.max(0, 1 - 1.2 * Math.max(0, fwd))) * D, roll:C.roll * s * D }; }
   function shoulderFix(RG, id, info, w, V, Q){
     if (!RG.chest || !RG.rest || !RG.root || !(w > 1e-4)) return; const wq = b => b.getWorldQuaternion(new Q()), wp = b => b.getWorldPosition(new V());
     const rq = m => { const q = new Q(), p = new V(), z = new V(); m.decompose(p, q, z); return q; }, gq = wq(RG.root).multiply(rq(RG.rest.get(RG.chest.b))).multiply(RG.chest.q.clone().invert());   // 登山客自己的座標（站好時胸口的方向回推）
@@ -90,7 +90,7 @@
       const pin = SHFIX.pin.includes(bodyOf(id)) || (info.pole === 'oneL' && i === 0) || (info.prop && info.prop.w > 0.01 && ((info.prop.hand === 'R') === (i === 1)));
       const A = wp(a), E = wp(f), W = wp(h), qa = wq(a), qf = wq(f), qh = wq(h), q0 = c.quaternion.clone(), k = i ? 1 : -1;
       c.quaternion.copy(rq(RG.rest.get(c.parent).clone().invert().multiply(RG.rest.get(c)))); c.updateMatrixWorld(true);
-      const d = E.clone().sub(wp(a)).normalize().applyQuaternion(M.clone().invert()), cr = clavAngle(d.x * k, d.y, -d.z);
+      const d = E.clone().sub(wp(a)).normalize().applyQuaternion(M.clone().invert()), cr = clavAngle(d.x * k, d.y, -d.z, ARMS[id] && ARMS[id].clav);
       const v = new V(cr.roll, k * cr.fwd, k * cr.up), n = v.length(); if (n > 1e-9) set(c, M.clone().multiply(new Q().setFromAxisAngle(v.divideScalar(n), n)).multiply(M.clone().invert()).multiply(wq(c)));
       c.quaternion.copy(q0.clone().slerp(c.quaternion, w)); c.updateMatrixWorld(true);   // 照動作的份量換過去（剛開始、結束時接回原本的樣子）
       if (!pin) { set(a, qa); set(f, qf); set(h, qh); continue; }   // 手跟著肩膀移：上臂、前臂、手的世界方向都不變
@@ -105,7 +105,7 @@
   //   拄杖的手（待機兩隻手、揮手和喝水拿兩支杖的左手；主控 2026-12-26 第二次）：上臂貼著身體側邊接近垂直，手肘朝後下方，前臂往前，手在身體前側、約與肩同寬，手肘照需要彎。
   //     待機：杖尖釘在站姿的地方不動，杖頂往前斜，手放在握把上；揮手、喝水（oneL）：手放在站姿握杖的地方往前 fwd，杖照拳頭擺（full3d）
   //   from、to：動作檔的手（肩到手）離垂直往下幾度時開始換、換完（動作剛開始、結束手還垂著的時候照動作檔）
-  const ARMS = { cheer:{ el:145, fwd:0.18, bend:25, from:40, to:125 }, wave:{ el:42, fwd:0.3, upF:0.12, from:30, to:95, arm:1, sw:[0.15, 0.22, 0.8] }, handle:0.07, up:[0.08, 0.17], fore:0.25, elb:[0.25, -0.45, 0.85] };   // up：拄杖那隻手上臂往外、往前多少（對往下 1）；fore：前臂往下多少（對往前 1）；elb：拄杖那隻手手肘朝哪（外、上、後；上臂貼身體側邊、手肘朝後下方）   // sw：揮手前臂左右擺（中間往外多少、擺多少、幾秒一下；動作檔的前臂幾乎不動，只有手腕在動）；handle：握把可以握的長度（公尺，照杖的比例），待機手可以往下滑到握把下段
+  const ARMS = { cheer:{ el:135, fwd:0.43, bend:19, turn:100, clav:14.5, from:40, to:125 }, handle:0.07, up:[0.08, 0.17], fore:0.25, elb:[0.25, -0.45, 0.85] };   // up：拄杖那隻手上臂往外、往前多少（對往下 1）；fore：前臂往下多少（對往前 1）；elb：拄杖那隻手手肘朝哪（外、上、後；上臂貼身體側邊、手肘朝後下方）   // sw：揮手前臂左右擺（中間往外多少、擺多少、幾秒一下；動作檔的前臂幾乎不動，只有手腕在動）；handle：握把可以握的長度（公尺，照杖的比例），待機手可以往下滑到握把下段
   function armPose(RG, id, pre, t, V, Q){
     const C = ARMS[id], D = Math.PI / 180; if (!C && id !== 'idle' && id !== 'drink') return; const wq = b => b.getWorldQuaternion(new Q()), wp = b => b.getWorldPosition(new V());
     const set = (b, q) => { b.quaternion.copy(wq(b.parent).invert().multiply(q)); b.updateMatrixWorld(true); }, aim = (b, kid, d) => set(b, new Q().setFromUnitVectors(wp(kid).sub(wp(b)).normalize(), d.clone().normalize()).multiply(wq(b)));
@@ -127,7 +127,7 @@
       if (!(r > 1e-4)) continue;
       const fd = toB(wp(L.hand).sub(wp(L.fore.b))).normalize(), e = C.el * D, s = Math.sqrt(Math.max(0, 1 - C.fwd * C.fwd)), ut = toW(new V(k * Math.sin(e) * s, -Math.cos(e), -Math.sin(e) * C.fwd).normalize());
       const ud = wp(L.fore.b).sub(A).normalize(); aim(L.arm.b, L.fore.b, ud.clone().applyQuaternion(new Q().slerp(new Q().setFromUnitVectors(ud, ut), r)));   // 上臂：從動作檔的方向換到設定圖的方向（換幾成照手舉多高）
-      let ft; if (id === 'cheer') { const n = new V().crossVectors(ut, toW(new V(0, 0, -1))).normalize(); ft = ut.clone().applyAxisAngle(n, -k * C.bend * D); if (ft.dot(toW(new V(k, 0, 0))) > ut.dot(toW(new V(k, 0, 0)))) ft = ut.clone().applyAxisAngle(n, k * C.bend * D); }   // 手肘往身體那邊彎（前臂比上臂更直、更靠中間）
+      let ft; if (id === 'cheer') { const n = new V().crossVectors(ut, toW(new V(0, 0, -1))).normalize(); if (n.clone().cross(ut).dot(toW(new V(k, 0, 0))) > 0) n.negate(); ft = ut.clone().applyAxisAngle(n.applyAxisAngle(ut, k * C.turn * D), C.bend * D); }   // 手肘彎 bend 度：turn 0＝往身體那邊彎，90＝往前彎，中間照角度
       else { const sx = k * (C.sw[0] + C.sw[1] * Math.sin(2 * Math.PI * t / C.sw[2])); ft = toW(new V(sx, Math.sqrt(Math.max(0.1, 1 - sx * sx - C.upF * C.upF)), -C.upF).normalize()); }   // 揮手：前臂往上、左右擺
       const fc = wp(L.hand).sub(wp(L.fore.b)).normalize(); aim(L.fore.b, L.hand, fc.clone().applyQuaternion(new Q().slerp(new Q().setFromUnitVectors(fc, ft), r))); }
   }
@@ -141,23 +141,32 @@
   const PANT = { per:1.28, back:0.055, knee:[17, 13], lean:[10, 4, 5, 6], inh:[0, -1, -3, -5], nk:[2, -4], clav:[0, 6.5], tip:[-0.03, 0.33], lift:0.03, th:-1, ox:4, el:[0.2, -0.75, 0.6], roll:0 };
   const SIT = { hip:[0.36, 0.4885],  per:3, lean:[-2, 3, 3, 3], hinge:[16, 6, 5, 4], rise:[16, 5, 4, 3], inh:[0, -0.5, -1.2, -1.8], nk:[0, -1.5], clav:[0, 1.5], tip:[-0.03, 0.44], lift:0.03, th:[0, 20, -1], ox:4.5, el:[0.2, -0.8, 0.5], roll:0, stow:{ tip:[-0.05, 0.1], th:10, ox:9, el:[0.3, -0.85, 0.3], roll:-8, slide:0.15 }, rest:{ at:[0.16, 0.64, 0.24], bump:[0.03, 0, 0.045], pitch:18, yaw:24, tilt:30, open:0.3, el:[0.35, -0.5, 0.7] } };
   Object.assign(META.bench, { out:META.benchidle.out, back:META.benchidle.out });   // 坐到一半就喊停：也要這麼久才站得回來
-  // 喝水：lean、nk 喝的時候往後仰；ret 右肩往後收幾度；pole 杖靠到身側的斜度；g 拳頭握在水壺中心下面多少 [側袋, 嘴邊]；o 手腕到拳頭往哪、el 手肘朝哪、cap 瓶蓋朝哪；side 側袋時拳頭離水壺中心多少 [外, 上, 後]、out 拳頭中心離手心多少（瓶子比杖粗）、close 手指包幾成 [側袋, 嘴邊]、lip 嘴在頭骨下面、前面多少；roll 手轉的角度前臂分幾成（x 右、y 上、z 後）
-  // 沒有動作檔、照時間算的動作，要給檢查和手臂表看的資料（格式跟動作檔一樣）。release＝右手第幾格放開杖、第幾格握回（主人 2026-12-26 同意，只限喝水）
-  const SELFDATA = { drink:{ id:'drink', fps:30, n:76, release:[{ hand:'R', from:11, to:65 }] } };
-  const SIP = { lean:[0, 0, -2, -3], nk:-6, ret:10, pole:{ th:-5.2, ox:8.2, el:[0.3, -0.5, 0.8] }, out:0.06, side:[0.043, 0, -0.043], close:[0.8, 1], lip:[0.05, 0.162], g:[0.09, 0.1], roll:0.5, take:0.74, put:1.82,
-    pocket:{ cap:[-0.796, 0.53, -0.199], o:[-0.333, -0.073, 0.89], el:[0.886, 0.377, 0.326] }, mouth:{ cap:[-0.34, -0.13, 0.93], o:[-0.84, 0.5, -0.24], el:[0.45, -0.84, -0.3] },
-    leave:[0.08, 0, 0.01], thumb:[-27.5, 18.5, 11.5], exit:[[0.14, 0, 0, 0.2], [0.2, 0.08, -0.05, 0.039]],   // thumb：離開、回來握杖時大拇指多張開幾度（手的座標三個軸），不然會擦過握把；leave：手離開杖、回來握杖時先往外讓多少；exit：手進出側袋時先往外（去拿、抽出來）
-    via:[{ at:[0.24, -0.34, -0.04], cap:[0, -0.1, -1], o:[0.05, -1, 0.1], el:[0.3, 0, 1] }, { at:[0.376, -0.053, 0.163], cap:[0.772, 0.95, -1.2], o:[0.577, -0.22, -0.778], el:[0.737, -0.29, 0.94] }] };   // via：途中經過的手勢（at 拳頭離肩膀）：手自然垂在身邊、拿著水壺在腰側
+  // 喝水：lean、nk 喝的時候往後仰；ret 右肩往後收幾度；pole 杖靠到身側的斜度；g 拳頭握在水壺中心下面多少 [側袋, 嘴邊]；o 手腕到拳頭往哪、el 手肘朝哪、cap 瓶蓋朝哪；side 側袋時拳頭離水壺中心多少 [外, 上, 後]、out 拳頭中心離手心多少（瓶子比杖粗）、close 在側袋時手指包幾成、seat 抽出來以後壺坐進手心：out、fw 壺中心離手心、往指尖多少，curl 每根手指包幾成 [食, 中, 無名, 小, 大拇指]，thumb 大拇指轉到對面幾度、lip 嘴在頭骨下面、前面多少；roll 手轉的角度前臂分幾成（x 右、y 上、z 後）
+  // 沒有動作檔、照時間算的動作，要給檢查和手臂表看的資料（格式跟動作檔一樣）。release＝右手第幾格放開杖、第幾格握回（主人 2026-12-26 同意，喝水；2026-12-28 同意揮手）
+  //   格數不手抄：照每個動作自己的時間公式掃一遍（下面 SELF 後面）
+  const HOLD = 0.1, letGo = f => f > HOLD;   // 手指張開超過一成＝放開杖；收到一成以內才算握住（主控 2026-12-29）
+  const SIP = { lean:[0, 0, -2, -3], nk:-6, ret:10, pole:{ th:-5.2, ox:8.2, el:[0.3, -0.5, 0.8] }, out:0.06, side:[0, 0, 0], close:[0.8], seat:{ out:0.019, fw:0.006, curl:[0.3, 0.61, 0.69, 0.36, 0.8], thumb:[-25.6, 39.9, -31.9] }, lip:[0.046, 0.173], g:[0.1, 0.074], roll:0.5, unfold:-0.17, take:0.72, put:2.48,
+    pocket:{cap:[-0.954,0.513,-0.969], o:[-0.155,-0.468,0.144], el:[0.659,0.605,0.131]}, mouth:{ cap:[-0.543, -0.403, 0.736], o:[-0.908, 0.409, -0.094], el:[0.8, -0.97, 0.76] },
+    leave:[0.08, 0, 0.01], thumb:[-27.5, 18.5, 11.5], pull:{h:0.1395, loose:0, turn:0.9, sit:0.6, piv:0.12, path:{pack_old:[[0,0.003,0.006,0.009,0.011,0.014,0.015,0.023,0.041,0.042],[0,0.001,0.002,0.002,0.002,0.001,0.001,0,-0.002,-0.003],[0,-0.012,0.007,-0.001,-0.022,-0.023,-0.035,-0.168,-0.391,-0.509],[0,-0.101,-0.116,-0.134,-0.111,-0.103,-0.08,-0.114,-0.187,-0.253]], pack_light:[[0,0,0,0,0,0,0.001,0.002,0.018,0.042],[0,0,-0.001,-0.001,-0.001,-0.001,-0.001,-0.006,-0.003,-0.003],[0,0.001,0.002,-0.001,-0.002,0.027,0.039,-0.199,-0.462,-0.509],[0,-0.002,0,-0.006,-0.007,-0.027,-0.037,-0.212,-0.285,-0.253]], pack_frame:[[0,0.007,0.007,0.01,0.012,0.014,0.014,0.026,0.039,0.042],[0,0.001,0.008,0.012,0.013,0.014,0.015,0.008,-0.001,-0.003],[0,-0.016,0.15,0.2,0.2,0.2,0.197,0.004,-0.362,-0.509],[0,-0.176,-0.174,-0.236,-0.316,-0.363,-0.328,-0.138,-0.204,-0.253]]}, el:[0.566,0.55,0.215], to:0.25, at:0.235, grip:0.55},   // unfold：放開杖時手肘已經側折一點，伸手的時候補回來幾弧度；thumb：離開、回來握杖時大拇指多張開幾度（手的座標三個軸），不然會擦過握把；leave：揮手放開杖時手先往外讓多少；pull：水壺順著瓶身抽出 h 公尺（壺底高過袋口），path 是抽的時候邊往外、往後挪幾公尺，繞左右軸、前後軸斜幾弧度（從側袋到抽出來平均分 10 點，以瓶身中心下面 piv 公尺為中心；每種包一條，量過不擦到袋子）；抽到 to 為止，走過 at 就開始往嘴邊；el 抽出來時手肘朝哪；to 到 grip 之間瓶身轉到跟拳頭對正，先鬆 loose 成、前 turn 成轉正，過了 sit 成才坐進手心包緊
+    via:[[{d:[0.144, 0.059, 0.057], r:0.6, el:[0.196, 0.38, 0.93]}, {d:[0.098, -0.132, -0.124], r:1, el:[0.436, -0.019, 0.774]}], [{d:[0.283, -0.15, -0.3], r:0.086, el:[0.753, -0.565, 0.503]}, {d:[-0.004, -0.125, 0.015], r:1, el:[0.39, -0.207, -0.103]}]],   // via：途中的點，[去側袋, 去嘴邊] 各兩個：d 離起點、離終點多遠，r 手的轉角走到幾成，el 手肘朝哪
+    even:{ a:[0, 0.021, 0.047, 0.085, 0.13, 0.183, 0.248, 0.333, 0.42, 0.5, 0.571, 0.634, 0.689, 0.739, 0.786, 0.828, 0.868, 0.904, 0.939, 0.97, 1],
+      b:[0, 0.099, 0.176, 0.209, 0.236, 0.284, 0.342, 0.391, 0.435, 0.475, 0.513, 0.55, 0.588, 0.627, 0.67, 0.718, 0.77, 0.825, 0.882, 0.941, 1] } };   // even：時間攤平表（tools 量出來的）
+  // 揮手：右杖靠到身側（跟喝水一樣）、右手放開舉起來左右揮、再握回杖。arm 上臂 [離垂直往下幾度, 往前]，fore 前臂 [中間往外, 左右擺, 往前]，per 幾秒一下，palm 手心往外轉幾度，roll 手轉的角度前臂分幾成；via 途中（上臂方向、前臂方向、手指方向、手心方向，外、上、前）
+  const WAVE = { arm:[62, 0.3], fore:[0.3, 0.2, 0.12], per:0.8, palm:0, roll:0.7, via:[[0.45, -1, 0.1], [0.5, 0.1, 1], [0.4, 0.3, 1], [-1, 0, 0]], up:[0.51, 0.8], down:[1.43, 0.92] };
   const SELF = {
-    drink:t => { const C = SIP, S = (a, d) => sm5((t - a) / d), a = S(0.24, 0.5) * (1 - S(1.8, 0.46)), b = S(0.74, 0.58) * (1 - S(1.28, 0.56)), f = S(0.12, 0.36) * (1 - S(2, 0.36)), th = S(0.02, 0.27) * (1 - S(0.42, 0.28)) + S(1.8, 0.3) * (1 - S(2.2, 0.28)), e = S(0.44, 0.3) * (1 - S(1.84, 0.3)), c = S(0, 0.28) * (1 - S(2.22, 0.28)), w = S(0, 0.28) * (1 - S(2.22, 0.28));
+    wave:(t, out) => { const E = META.wave.dur, S = (a, d) => sm5((t - a) / d), k = out != null ? 1 - sm5(out / META.wave.out) : 1, W = WAVE, a = S(W.up[0], W.up[1]) * (1 - S(E - W.down[0], W.down[1])) * k, f = S(0.4, 0.24) * (1 - S(E - 0.64, 0.24)) * k, th = (S(0.4, 0.2) * (1 - S(0.73, 0.28)) + S(E - 1.01, 0.28) * (1 - S(E - 0.6, 0.2))) * k, c = S(0, 0.42) * (1 - S(E - 0.42, 0.42)) * k;
+      return { pole:'self', w:c, hw:0, hip:[0, null], knee:0, lean:[0, 0, 0, 0], nk:0, clav:0, ret:0, hands:{ a:c, tip:[0, 0], lift:0, th:SIP.pole.th, ox:SIP.pole.ox, el:SIP.pole.el, roll:0 },
+        drink:Object.assign({}, SIP, { a:0, b:0, c, f, e:0, th, free:letGo(f), hold:false, hang:false, wave:Object.assign({ a, s:Math.sin(PI2 * (t - W.up[0] - 0.4) / W.per) * S(W.up[0] + 0.3, 0.6) * (1 - S(E - W.down[0] - 0.4, 0.6)) }, W) }) }; },
+    drink:t => { const C = SIP, S = (a, d) => sm5((t - a) / d), H = (x, r) => { const p = 1 / (1 - r), h = x > 0.5 ? 1 - x : x, u = h / r, v = p * (h < r ? r * u * u * u * (1 - u / 2) : h - r / 2); return x > 0.5 ? 1 - v : v; }, E = (a, d, r = 0.29) => H(Math.min(1, Math.max(0, (t - a) / d)), r), a = E(C.take - 0.46, 0.46) * (1 - E(C.put, 0.46)), b = E(C.take, 0.82, 0.17) * (1 - E(C.put - 0.82, 0.82, 0.17)), f = S(0.2, 0.34) * (1 - S(2.65, 0.36)), th = S(0.1, 0.27) * (1 - S(0.5, 0.28)) + S(2.46, 0.3) * (1 - S(2.82, 0.28)), e = S(0.44, 0.3) * (1 - S(2.54, 0.3)), c = S(0, 0.28) * (1 - S(2.92, 0.28)), w = c;
       return { pole:'self', w, hw:0, hip:[0, null], knee:0, lean:C.lean.map(v => v * b), nk:C.nk * b, clav:0, ret:C.ret * a * (1 - b), hands:{ a:c, tip:[0, 0], lift:0, th:C.pole.th, ox:C.pole.ox, el:C.pole.el, roll:0 },
-        drink:Object.assign({}, C, { a, b, c, f, e, th, free:f > 0.02 && t < C.put, hold:t >= C.take && t <= C.put, hang:false }) }; },
+        drink:Object.assign({}, C, { a, b, c, f, e, th, free:letGo(f), hold:t >= C.take && t <= C.put, hang:false }) }; },
     tired:(t, out) => { const C = PANT, w = sm5(t / META.tired.in) * (out != null ? 1 - sm5(out / META.tired.out) : 1), b = brOf(t, C.per);
       return { pole:'self', w, hw:w, hip:[C.back, null], knee:mix(C.knee[0], C.knee[1], b), lean:C.lean.map((v, i) => (v + C.inh[i] * b) * w), nk:mix(C.nk[0], C.nk[1], b) * w, clav:mix(C.clav[0], C.clav[1], b) * w,
         hands:{ a:w, tip:C.tip, lift:C.lift, th:C.th, ox:C.ox, el:C.el, roll:C.roll * w } }; },
     bench:(t, out) => sitAt(t, out || 0),   // 坐下；做完停在坐好的樣子
     benchidle:(t, out) => sitAt(META.bench.dur + t - META.benchidle.in, out || 0),   // 坐著：從第 in 秒接，姿勢就是坐下的最後一格；喊停 out 之後站起來
   };
+  const SELFDATA = {}; for (const id of ['drink', 'wave']) { const fps = 30, n = Math.round(META[id].dur * fps) + 1, F = Array.from({ length:n }, (x, j) => SELF[id](j / fps).drink.free); SELFDATA[id] = { id, fps, n, release:[{ hand:'R', from:F.indexOf(true) - 1, to:F.lastIndexOf(true) + 1 }] }; }   // from 最後一格還握著、to 第一格又握住
   // 坐：t 坐下開始幾秒、u 站起來開始幾秒（0＝還沒要站）
   function sitAt(t, u){
     const C = SIT, S = (x, a, d) => sm5((x - a) / d);
@@ -275,5 +284,5 @@
     for (const name in REST.q) { const b = B.m[name]; if (b && !B.inAll.has(b)) { const r = REST.q[name]; b.quaternion.set(r[0], r[1], r[2], r[3]); } }
     if (B.m.Hips) B.m.Hips.position.set(REST.hips[0], REST.hips[1], REST.hips[2]);
   }
-  SX.moves3d = { ACTS, backOut:BACK_OUT, ready, apply, reset, has:id => !!DATA[id] || !!SELF[id] || !!LOOK.side[id], self:id => !!SELF[id], LOOK, dataKey:() => JSON.stringify([REST, ACTS, ACTS.map(a => DATA[a.id] || SELFDATA[a.id] || null)]) };   // dataKey：手臂表核對動作資料的指紋用
+  SX.moves3d = { ACTS, backOut:BACK_OUT, ready, apply, reset, has:id => !!DATA[id] || !!SELF[id] || !!LOOK.side[id], self:id => !!SELF[id], LOOK, dataKey:() => JSON.stringify([REST, ACTS, ACTS.map(a => SELFDATA[a.id] || DATA[a.id] || null)]) };   // dataKey：手臂表核對動作資料的指紋用
 })();
