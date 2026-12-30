@@ -2808,7 +2808,10 @@ const p3G = {
   lvl(x){ const s = p3G.step(x); return s ? eAt(s.i) + s.r * Math.floor(s.f * s.n) / s.n : p3G.lin(x); },
   edge(x){ const s = p3G.step(x), i = Math.floor(x / SEG); if (s) { const k = Math.floor(s.f * s.n); return [(s.i + k / s.n) * SEG, (s.i + (k + 1) / s.n) * SEG]; } return [p3G.stair((i - 0.5) * SEG) ? i * SEG : -1e9, p3G.stair((i + 1.5) * SEG) ? (i + 1) * SEG : 1e9]; },
 };
-function pet3d(s, x, y, u, t){
+// 分兩步：pet3dGo 決定這一格能不能用 3D、把走路狀態往前算（一格只叫一次，轉不轉視角、第一視角都叫，步子才連續）；pet3dDraw 只管畫。
+// 轉視角時（ORB.on）：位置、姿勢、踏面照沒轉過的鏡頭算好，再整隻換到轉過的鏡頭（跟地面網格同一套轉法），影子也照轉過的位置
+function pet3d(s, x, y, u, t){ return pet3dGo(s) && pet3dDraw(s, x, y, u, t); }
+function pet3dGo(s){
   const E = SX.pet3d, no = () => { P3D.on = false; return false; };
   if (!E || !E.has(s.pet) || !ctx.gpu || !ctx.hasDepth || GMK) return no();
   E.load(s.pet); if (isRain || !E.ready(s.pet)) { P3D.mt = M.id; return no(); }
@@ -2816,15 +2819,24 @@ function pet3d(s, x, y, u, t){
   const w = E.state.W, cam = s.dist - HZ, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
   if (!P3D.on) { w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; P3D.k = fresh ? 0 : 1; }
   P3D.mt = M.id; if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
-  const span = E.state.D.span, z = w.s - cam, q = clamp(w.s / SEG - bG, 0, DRAW), j = Math.floor(q), bend = pW[j] + (pW[j + 1] - pW[j]) * (q - j) - p3G.lin(w.s);
-  const mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); }, side = (x - W / 2) * HZ / F - mid(HZ);
-  const { paw, body } = E.place({ x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span) }, z1 => p3G.lvl(z1 + cam) + bend - camY), at = v => [W / 2 + v[0] * F / v[2], HOR - v[1] * F / v[2], F / v[2] / 100];
+  return true;
+}
+const p3Mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW + (ORB.on ? OB : 0)), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); };   // 離鏡頭 z0 公尺那裡的路中心（還沒減 camX）
+const p3Side = () => 0.68 + hero.turn * TURN_X - camX;   // 轉視角時站在登山客右邊多遠：跟平常傳進來的 x 同一個位置
+function pet3dDraw(s, x, y, u, t){
+  const E = SX.pet3d, w = E.state.W, cam = s.dist - HZ, orb = ORB.on;
+  const span = E.state.D.span, z = w.s - cam, q = clamp(w.s / SEG - bG, 0, DRAW + (orb ? OB : 0)), j = Math.floor(q), bend = pW[j] + (pW[j + 1] - pW[j]) * (q - j) - p3G.lin(w.s);
+  const mid = p3Mid, side = orb ? p3Side() : (x - W / 2) * HZ / F - mid(HZ);
+  const { paw, body } = E.place({ x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span) }, z1 => p3G.lvl(z1 + cam) + bend - camY, orb ? { c:ORB.c, s:ORB.s, tx:ORB.tx, tz:ORB.tz, up:ORB.eye - CAMH } : null), at = v => [W / 2 + v[0] * F / v[2], HOR - v[1] * F / v[2], F / v[2] / 100, v[2]];
   // 影子（方向、濃淡跟登山客同一套）：身體底下一片，從後腳蓋到前腳；四隻腳底下各一小片，腳抬高就變淡
   const [b0, b1] = body.map(at), v = (b0[2] + b1[2]) / 2, a0 = ctx.globalAlpha;
-  footShadow((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, v, 50, Math.abs(b0[1] - b1[1]) / v + 26, PET_H[s.pet], LOOK.shadow.hero, jhG);
+  const dx = SHD.dx, dy = SHD.dy; if (orb) { SHD.dx = ORB.c * dx - ORB.s * dy; SHD.dy = ORB.s * dx + ORB.c * dy; ctx.depthAt(Math.min(b0[3], b1[3]) - 0.35); }   // 太陽不動、鏡頭在轉（跟路旁東西同一套）；影子比牠自己再往鏡頭伸一點，不被腳下的地面切掉
+  footShadow((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, v, orb ? 50 * Math.abs(ORB.c) + (Math.abs(b0[0] - b1[0]) / v + 26) * Math.abs(ORB.s) : 50, Math.abs(b0[1] - b1[1]) / v + 26, PET_H[s.pet], LOOK.shadow.hero, jhG);
+  SHD.dx = dx; SHD.dy = dy;
   for (const f of paw) { const p = at(f.g); ctx.globalAlpha = a0 * clamp(1 - f.up / 0.1, 0, 1); for (let n = 0; n < 2; n++) ctx.drawImage(CONTACT, p[0] - 11 * p[2], p[1] - 4 * p[2], 22 * p[2], 8 * p[2]); } ctx.globalAlpha = a0;
   const col = (c, a) => [c[0] / 255, c[1] / 255, c[2] / 255, a];
-  E.draw(ctx, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H], { light:[LIT.sunR ? 0.5 : -0.5, 0.75, 0.43], back:col(LOOK.backCol, LIT.back), rim:col(LOOK.rimCol, LIT.rim) });
+  const lx = LIT.sunR ? 0.5 : -0.5, light = orb ? [ORB.c * lx - ORB.s * 0.43, 0.75, Math.abs(ORB.c * 0.43 + ORB.s * lx)] : [lx, 0.75, 0.43];   // 轉視角：光左右跟著轉，但一直從鏡頭這一面照過來，轉到正面臉才不會整張在暗處
+  E.draw(ctx, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H], { light, near:orb ? ORB.w1 : 0, back:col(LOOK.backCol, LIT.back), rim:col(LOOK.rimCol, LIT.rim) });
   if (P3D.k > 0) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * P3D.k; drawPet(s, x, y - 6 * u, u, t, hero.pph); ctx.globalAlpha = a0; P3D.k = Math.max(0, P3D.k - s.dt / P3D.fade); }
   return true;
 }
@@ -2974,7 +2986,7 @@ S.hashStr = hashStr;
 // drag：每像素轉幾弧度、高低幾公尺；eye：鏡頭離腳底多高的範圍（公尺）；clear：鏡頭和視線離地面至少多高；chest：視線要看得到的登山客高度；
 // near：離鏡頭幾公尺內的東西慢慢淡掉；gap：鏡頭和登山客之間的東西離登山客還有幾公尺時開始淡
 const ORBC = { drag:[0.0075, 0.012], eye:[0.5, 5.6], maxEye:8.5, clear:0.12, foot:0.05, w1:[0.05, 0.4], sun:[0.6, 1.65], ease:14, near:[0.9, 2.2], hide:0.1, gap:34, fpEye:1.58, fpF:0.8, fpHor:0.47, fpLook:[-260, 300], fpT:0.45, fpDrag:0.0045, haze:[9, 26], hem:110, rise:[50, 170], tuft:[0.4, 0.75], wall:0.85, riser:0.8, lamp:[0.2, 0.6], canopy:[0.2, 0.6], back:7, side:46, land:320 };
-const ORB = { on:false, snap:false, fp:false, fpK:0, yawT:0, yaw:0, hT:0, h:0, lookT:0, look:0, w:1, up:0, d:HZ, c:1, s:0, tx:0, tz:0, m:[1, 0, 0, 0, 0, 0], h3:false, w1:0, hb:[0, 0, 0, 0], eye:0, kh:1, sun:1, pass:0, bg:false, trunk:false, prop:null, a0:0, a:0, h0:0, l0:0, vis:new Uint8Array(DRAW + OB + 3), lo:0, hi:0, it:[], ix:[], n:0, hor:0 };
+const ORB = { on:false, snap:false, fp:false, fpK:0, yawT:0, yaw:0, hT:0, h:0, lookT:0, look:0, w:1, up:0, d:HZ, c:1, s:0, tx:0, tz:0, m:[1, 0, 0, 0, 0, 0], h3:false, w1:0, hb:[0, 0, 0, 0], pb:[0, 0, 0, 0], pz:0, eye:0, kh:1, sun:1, pass:0, bg:false, trunk:false, prop:null, a0:0, a:0, h0:0, l0:0, vis:new Uint8Array(DRAW + OB + 3), lo:0, hi:0, it:[], ix:[], n:0, hor:0 };
 let gX = 0, gZ = 0;   // 轉視角時 proj 記下的位置（沒轉過的鏡頭座標：右、前）
 S.view = {
   drag:function(dx, dy){ if (!S.view.ok()) return false; ORB.yawT -= dx * (ORB.fp ? -ORBC.fpDrag : ORBC.drag[0]); if (ORB.fp) ORB.lookT = clamp(ORB.lookT + dy, ORBC.fpLook[0], ORBC.fpLook[1]); else ORB.hT = clamp(ORB.hT + dy * ORBC.drag[1], ORBC.eye[0] - CAMH, ORBC.eye[1] - CAMH); return true; },
@@ -3029,6 +3041,7 @@ function orbAdd(sp, x, y, sc, sh, a){
 function orbHide(x0, y0, x1, y1, z){
   let k = clamp((z - ORBC.near[0]) / (ORBC.near[1] - ORBC.near[0]), 0, 1); const B = ORB.hb;
   if (ORB.d > 1.2 && z < ORB.d) { const g = Math.max(B[0] - x1, x0 - B[2], B[1] - y1, y0 - B[3]) / (ORBC.gap * U); k = Math.min(k, lerp(1, lerp(ORBC.hide, 1, ease01(g)), clamp((ORB.d - z) / 0.5, 0, 1))); }
+  if (ORB.pz > 0 && z < ORB.pz) { const P = ORB.pb, g = Math.max(P[0] - x1, x0 - P[2], P[1] - y1, y0 - P[3]) / (ORBC.gap * U); k = Math.min(k, lerp(1, lerp(ORBC.hide, 1, ease01(g)), clamp((ORB.pz - z) / 0.5, 0, 1))); }   // 3D 寵物也一樣
   return lerp(1, k, ORB.w1);
 }
 function orbRail(p, q){   // 一根柱子或橫木（兩端，沒轉過的鏡頭座標）
@@ -3044,9 +3057,10 @@ function orbLine(P, z0, Q, z1, L, a){   // 鐵鍊的一小段
 function orbFog(d){ const fx = clamp((d - fogD0) / (fogD - fogD0), 0, 1), fz = clamp(((DRAW - 1) * SEG - d) / (FAR_FADE * SEG), 0, 1); return 1 - (1 - fx * (2 - fx)) * ease01((fz - FAR_FADE_H) / (1 - FAR_FADE_H)); }
 const orbCmp = (p, q) => ORB.it[q].z - ORB.it[p].z;
 function orbFlush(s, t){
+  const p3 = !!s.pet && s.pet !== 'redgirl' && !s.rest && !s.sleep && !benchO && pet3dGo(s);   // 第一視角不畫寵物，但走路狀態照樣往前算，轉回來才接得上
   if (ORB.d > 1.2) {   // 登山客和寵物也排進去（第一視角不畫）
     orbPut(null, 0, 0, 1, -1, 1, 0, HZ).kind = 1; ORB.it[ORB.n - 1].z = ORB.d;
-    if (s.pet && s.pet !== 'redgirl') { const Y = heroGround() - camY; orbPut(null, Y, Y, 1, -1, 1, 0.68, HZ).kind = 2; }
+    if (s.pet && s.pet !== 'redgirl') { const Y = heroGround() - camY; const o = orbPut(null, Y, Y, 1, -1, 1, 0.68, HZ); o.kind = 2; if (p3) { const D = SX.pet3d.state, z = D.W.s + D.D.span / 2 - s.dist + HZ; o.z = ORB.c * z - ORB.s * (p3Mid(z) + p3Side()) + ORB.tz; } }   // 3D 的排遠近看身體正中間
   }
   const IX = ORB.ix; IX.length = ORB.n; for (let q = 0; q < ORB.n; q++) IX[q] = q; IX.sort(orbCmp);
   const dx = SHD.dx, dy = SHD.dy; SHD.dx = ORB.c * dx - ORB.s * dy; SHD.dy = ORB.s * dx + ORB.c * dy;   // 太陽不動、鏡頭在轉：影子在畫面上的方向跟著轉
@@ -3058,6 +3072,7 @@ function orbFlush(s, t){
       if (o.sp) { const y = HOR - o.yr * o.k; drawSpr(o.sp, o.x, y, o.m * o.k, orbFog(o.z), Math.max(0, o.sh), o.a); if (ps === 2 && o.prop) orbProp(o, y, t); }
       else if (o.mt) drawMate(o.mt[0], o.mt[1], o.mt[2], t, o.a);
       else if (o.kind === 1) drawHero(s, t);
+      else if (o.kind === 2 && p3) { LIT.on = true; pet3dDraw(s, o.x, HOR - o.yr * o.k, o.k / 100, t); LIT.on = false; }
       else if (o.kind === 2) { LIT.on = true; drawPet(s, o.x, HOR - o.yr * o.k - 6 * o.k / 100, o.k / 100, t, hero.pph); LIT.on = false; }
       else if (o.kind === 3) { const A = o.ln[0], B = o.ln[1], L = o.ln[2]; ctx.lineCap = 'round'; for (let e = 0; e < 2; e++) { const lw = clamp(A[2] * L.w, 1, 5); ctx.globalAlpha = o.a; ctx.strokeStyle = e ? L.hi : L.link; ctx.lineWidth = e ? lw * 0.3 : lw; ctx.beginPath(); ctx.moveTo(A[0], A[1] - (e ? lw * 0.3 : 0)); ctx.lineTo(B[0], B[1] - (e ? lw * 0.3 : 0)); ctx.stroke(); } }
     }
@@ -3139,6 +3154,10 @@ function orbRender(s, t, dt, sp, dist, b, off, x, crX, crS, bob){
   HOR = Math.round(lerp(hor3, horF, fk)); eye = lerp(eye, ORBC.fpEye + Math.abs(Math.sin(hero.ph)) * 0.02 * bob, fk); camY = gh + eye; ORB.eye = eye; ORB.kh = clamp(eye / CAMH * HZ / Math.max(ORB.d, HZ), 0.35, 2);
   ORB.tx = -ORB.s * HZ; ORB.tz = ORB.d - ORB.c * HZ; ORB.m[0] = ORB.c; ORB.m[1] = ORB.s; ORB.m[2] = ORB.tx; ORB.m[3] = ORB.tz; ORB.m[4] = ORB.w1; ORB.m[5] = camY; ORB.sun = 1 - ease01((Math.abs(A) - ORBC.sun[0]) / (ORBC.sun[1] - ORBC.sun[0]));
   { const k = F / Math.max(ORB.d, 1.4), fy = HOR + eye * k, B = ORB.hb; B[0] = W / 2 - 0.42 * k; B[2] = W / 2 + 0.42 * k; B[1] = fy - 1.85 * k; B[3] = fy + 0.12 * k; }   // 登山客在畫面上的範圍
+  ORB.pz = 0; if (ORB.d > 1.2 && P3D.on && !s.rest && !s.sleep && !benchO && SX.pet3d.ready(s.pet)) {   // 3D 寵物在畫面上的範圍（pz：離鏡頭多遠，0＝沒有）
+    const D = SX.pet3d.state, z0 = D.W.s + D.D.span / 2 - s.dist + HZ, x0 = p3Mid(z0) + p3Side(), z = ORB.c * z0 - ORB.s * x0 + ORB.tz, k = F / Math.max(z, 0.5), x = W / 2 + (ORB.c * x0 + ORB.s * z0 + ORB.tx) * k, y = HOR - (heroGround() - camY) * k, B = ORB.pb;
+    ORB.pz = z; B[0] = x - 0.42 * k; B[2] = x + 0.42 * k; B[1] = y - 0.75 * k; B[3] = y + 0.15 * k;
+  }
   for (j = 0; j <= n + 1; j++) { const X = pC[j] - camX, Z = (j - offG) * SEG, xr = ORB.c * X + ORB.s * Z + ORB.tx, zr = ORB.c * Z - ORB.s * X + ORB.tz, zq = Math.max(zr, 0.05); pZ[j] = Math.max(NEAR_Z, Math.hypot(xr, zr)); pS[j] = F / pZ[j]; pX[j] = W / 2 + xr * F / zq; pY[j] = HOR - (pW[j] - camY) * F / zq; }
   orbRange();
   drawBG(t, dist); hitN = 0; ctx.setTransform(DPR, 0, 0, DPR, 0, 0); SKY_OK = false;

@@ -246,18 +246,27 @@ function load(id){
 SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, has:id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStream === 'function', load, ready:id => S.id === id && !!S.W,
   // 擺好骨頭，再把整隻繞四隻腳正中間轉到從 paint.see 度往下看的樣子（跟登山客的畫法一致，階梯上再放平一點）。只用身體的高度和斜度算，兩個都是慢慢變的，所以角度也是。
   // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
-  place(at, gnd){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, W.pose(), W, at, MAT);
-    const y0 = at.y + rise / 2, z0 = at.z + D.span / 2, d = Math.max(0, Math.atan2(-y0, z0) - V.see * Math.PI / 180) + Math.max(0, W.th) * W.w * V.level, c = Math.cos(d), s = Math.sin(d);
-    const turn = v => { const y = v[1] - y0, z = v[2] - z0; return [v[0], y0 + y * c - z * s, z0 + y * s + z * c]; };
-    const paw = D.legIx.map(l => { const r = D.rest[l.b[3]], k = l.b[3] * 12, p = [0, 4, 8].map(o => MAT[k + o] * r[0] + MAT[k + o + 2] * r[2] + MAT[k + o + 3]), y = gnd(p[2]); return { g:turn([p[0], y, p[2]]), p, up:p[1] - y }; });
+  // vw：轉視角時鏡頭怎麼轉（[c, s, tx, tz] 跟地面網格同一套；up：鏡頭比平常高幾公尺），沒轉就不給。姿勢和踏面先照沒轉過的算，再整隻換過去，最後才對著鏡頭放平
+  place(at, gnd, vw){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, W.pose(), W, at, MAT);
+    const flat = [[at.x, at.y, at.z], [at.x, at.y + rise, at.z + D.span]], ctr = [at.x, at.y + rise / 2, at.z + D.span / 2];
+    // 一個鏡頭看過去：go 換到那個鏡頭，turn 再繞四隻腳正中間放平，off 放平以後在畫面上差多少。放平多少照平常的鏡頭高度算，玩家把鏡頭抬高就真的看到背上；「階梯上再放平」是前後方向的，轉到側面就沒有、正面反過來
+    const look = (q, up = 0) => { const go = q ? v => [q.c * v[0] + q.s * v[2] + q.tx, v[1], q.c * v[2] - q.s * v[0] + q.tz] : v => v, [, y0, z0] = go([ctr[0], ctr[1] + up, ctr[2]]), see = y => Math.max(0, Math.atan2(-y, z0) - V.see * Math.PI / 180), d = (q ? Math.min(see(y0), see(y0 + q.up)) : see(y0)) + Math.max(0, W.th) * W.w * V.level * (q ? q.c : 1), c = Math.cos(d), s = Math.sin(d);
+      const turn = v => { const y = v[1] - y0, z = v[2] - z0; return [v[0], y0 + y * c - z * s, z0 + y * s + z * c]; };
+      return { go, turn, y0, z0, c, s, off:v => { const t = turn(v); return [t[0] / t[2] - v[0] / v[2], t[1] / t[2] - v[1] / v[2]]; } }; };
+    const { go, turn, y0, z0, c, s, off } = look(vw);
+    const paw = D.legIx.map(l => { const r = D.rest[l.b[3]], k = l.b[3] * 12, p = [0, 4, 8].map(o => MAT[k + o] * r[0] + MAT[k + o + 2] * r[2] + MAT[k + o + 3]), y = gnd(p[2]); return { g:turn(go([p[0], y, p[2]])), p:go(p), up:p[1] - y }; });
+    if (vw) for (let k = 0; k < D.nb * 12; k += 12) for (let j = 0; j < 4; j++) { const x = MAT[k + j], z = MAT[k + 8 + j]; MAT[k + j] = vw.c * x + vw.s * z + (j === 3 ? vw.tx : 0); MAT[k + 8 + j] = vw.c * z - vw.s * x + (j === 3 ? vw.tz : 0); }
     for (let k = 0; k < D.nb * 12; k += 12) for (let j = 0; j < 4; j++) { const e = j === 3 ? 1 : 0, y = MAT[k + 4 + j] - e * y0, z = MAT[k + 8 + j] - e * z0; MAT[k + 4 + j] = y * c - z * s + e * y0; MAT[k + 8 + j] = y * s + z * c + e * z0; }
     // 轉過以後，腳在畫面上走得比路面慢，看起來像在滑：踩著地的腳跟著路面走（差多少從踩下去那刻記著），小腿跟著拉長縮短一點；抬著的時候慢慢換到下一步的位置
-    const body = [[at.x, at.y, at.z], [at.x, at.y + rise, at.z + D.span]], off = v => { const t = turn(v); return [t[0] / t[2] - v[0] / v[2], t[1] / t[2] - v[1] / v[2]]; };
+    const body = flat.map(go);
+    // 鏡頭跟上一格不一樣：踩下去那刻記的差距跟著換成新鏡頭看到的，不然站著轉視角，腿會被拉歪
+    const v0 = S.vw, same = !vw && !v0 || vw && v0 && ['c', 's', 'tx', 'tz', 'up'].every(k => vw[k] === v0[k]); S.vw = vw;
+    if (!same) { const y = (vw ? vw.up : 0) - (v0 ? v0.up : 0), L0 = look(v0, y); D.legIx.forEach((l, q) => { const L = W.legs[q]; if (!L.keep) return; const f = flat[l.fore ? 1 : 0], a = off(go(f)), b = L0.off(L0.go([f[0], f[1] + y, f[2]])); L.keep = [0, 1].map(i => L.keep[i] + a[i] - b[i]); }); }
     D.legIx.forEach((l, q) => { const L = W.legs[q], w = paw[q], rest = off(body[l.fore ? 1 : 0]), now = off(w.p), z = turn(w.p)[2], on = L.on && !L.hop; if (!L.keep) { L.keep = rest; L.ku = 0; }
       if (!on) { const u = L.hop ? L.hop.t : L.u, k = L.ku < 1 ? clamp((u - L.ku) / (1 - L.ku), 0, 1) : 1; L.keep = [0, 1].map(i => L.keep[i] + (rest[i] - L.keep[i]) * k); L.ku = Math.max(L.ku, u); } else L.ku = 0;
       const k = l.fore ? 1 - W.w : 1, e = [0, 1].map(i => V.leg * Math.tanh((L.keep[i] - now[i]) * z * k / V.leg)), J = n => { const r = D.rest[l.b[n]], b = l.b[n] * 12; return [0, 4, 8].map(o => MAT[b + o] * r[0] + MAT[b + o + 1] * r[1] + MAT[b + o + 2] * r[2] + MAT[b + o + 3]); }, h = J(0), a = sub(J(2), h), m = dot(a, a);
       l.b.forEach((b, n) => { for (let j = 0; j < 4; j++) { const o = b * 12 + j, u = j === 3 ? 1 : 0, f = n < 2 ? ((MAT[o] - u * h[0]) * a[0] + (MAT[o + 4] - u * h[1]) * a[1] + (MAT[o + 8] - u * h[2]) * a[2]) / m : u; MAT[o] += e[0] * f; MAT[o + 4] += e[1] * f; } });   // 大腿、小腿：離屁股關節越遠跟越多，整條腿平均伸縮；腳掌整個跟著走，不變形
       w.g[0] += e[0]; w.g[1] += e[1]; });
-    S.flat = [at.z - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
+    S.flat = [Math.min(body[0][2], vw ? body[1][2] : 1e9) - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
   draw(c, k, lit){ const V = PET3D.paint; return c.actor({ mesh:S.D.mesh, img:S.img, mat:MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[V.soft[0], V.shade[0], V.shade[1], V.soft[1]], ink:V.ink, ...lit }); } };
 })();
