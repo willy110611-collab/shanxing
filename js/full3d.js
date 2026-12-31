@@ -864,7 +864,7 @@ function fpSoft(h, lo, w){
 }
 
 function fpSeg(E, gr, yb, od, F, P1, q, tm, nat, natP, first){   // 從腳現在的地方開始一段新的擺動（離地、停下改落點、再走重定）
-  E.P0 = q > 0 ? E.hD : E.h; E.Y0 = E.g; E.P1 = P1; E.Y1 = gr(P1 - od + F.lf / 2) + yb; E.on = false; E.p = 0; E.od0 = od; E.fin = false; E.sid = (E.sid || 0) + 1; E.q0 = q; E.q = q; E.tm = !!tm; E.natP = !!natP; E.pend = false; fpPath(E, gr, yb, od, F.au + F.tip, F.lf / 2);
+  E.P0 = q > 0 ? E.hD : E.h; E.Y0 = E.g; E.P1 = P1; E.Y1 = gr(P1 - od + F.lf / 2) + yb; E.on = false; E.p = 0; E.od0 = od; E.fin = false; E.sid = (E.sid || 0) + 1; E.q0 = q; E.q = q; E.tm = !!tm; E.cl = !!tm && !(q > 0);   /* cl：這一步是停下後把腳收到身體下方（不是走路的步子）：落地不出聲、不揚塵 */ E.natP = !!natP; E.pend = false; fpPath(E, gr, yb, od, F.au + F.tip, F.lf / 2);
   const S = fpScan(gr, Math.min(E.P0, E.P1) - od - 0.3, Math.max(E.P0, E.P1) - od + 0.6); E.slF = S.R[S.n - 1] > 0; E.slB = E.slC != null ? E.slC : fpSl(gr, E.P0 - od + F.lf / 2); E.slA = fpSl(gr, P1 - od + F.lf / 2);   // 附近有立面：腳掌不照「坡度」轉（踏面是平的）
   E.nat = !!nat && !(first && (slK(E.slA) || slK(E.slB)));   // first：這隻腳剛從平地走法交過來、要進階梯。起腳或落腳在坡上時，平地那條大腿、膝蓋曲線不合用（坡上一離地膝蓋一格彎 14 度），照腳印自己的路線擺
 }
@@ -2667,7 +2667,7 @@ F3.hero = function(s){
   const nt = G.night ? 0.4 : 1; hemi.color.setHex(0xffe9c4); hemi.groundColor.setHex(0x8a7a48); hemi.intensity = 0.85 * nt; sun.color.setHex(0xffc878); sun.intensity = 0.75 * nt; sun.position.set(3, 8, -4);   // 暖色、從前上方來的光（照原本畫面的下午陽光）
   sun.target.position.set(0, 0, 0);
   R.render(scene, cam); ST.ms = performance.now() - t0; ST.tris = R.info.render.triangles; ST.calls = R.info.render.calls;
-  let step = null; for (let i = 0; i < 2; i++) { const B = H3.rig[i], q = H3.rig.ftQ && H3.rig.ftQ[i], f = q ? q.f : null; if (f != null && B.fD != null && B.fD > 0.5 && f < 0.5) { const v = B.toe.b.getWorldPosition(new T.Vector3()).project(cam); step = { x:(x0 + (v.x + 1) / 2 * w) / p, y:(yT + (1 - v.y) / 2 * h) / p }; } B.fD = f; }   // 這一格剛落地的腳踩在畫面哪裡（trail.js 在那裡揚塵土）
+  let step = null; for (let i = 0; i < 2; i++) { const B = H3.rig[i], q = H3.rig.ftQ && H3.rig.ftQ[i], f = q ? q.f : null; const X9 = H3.rig.fpOn && H3.rig.fp && H3.rig.fp.leg[i]; if (f != null && B.fD != null && B.fD > 0.5 && f < 0.5 && !(X9 && X9.act && X9.cl)) { const v = B.toe.b.getWorldPosition(new T.Vector3()).project(cam); step = { x:(x0 + (v.x + 1) / 2 * w) / p, y:(yT + (1 - v.y) / 2 * h) / p }; } B.fD = f; }   // 這一格剛落地的腳踩在畫面哪裡（trail.js 在那裡揚塵土）
   return { step, cv:cv3, sw:w, sh:h, x:x0 / p, y:yT / p, w:w / p, h:h / p, near:HBOX.near };
 };
 // 拍照（trail.js S.snapshot）會在別的位置多擺一格：拍以前把登山客整個記住，拍完整個還原，路上的下一格就跟沒拍過一樣。
