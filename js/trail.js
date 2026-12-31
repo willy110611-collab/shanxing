@@ -103,7 +103,7 @@ const pC = new Float32Array(DRAW + OB + 3), pW = new Float32Array(DRAW + OB + 3)
       pS = new Float32Array(DRAW + OB + 3), pX = new Float32Array(DRAW + OB + 3), pY = new Float32Array(DRAW + OB + 3);
 let bG = 0, camX = 0, camY = 0, gx = 0, gy = 0, gs = 1, gz = 1, gf = 0, gj = 0, jhG = 3, fhG = 0, offG = 0;
 const hits = []; let hitN = 0;
-const hero = { ph:0, pd:-1, stair:0, up:0, walkV:0, gr:0, crK:0, crD:0, pan:0, lift:0, mv:0, py:0, pv:0, mga:0, mgv:0, lean:0, turn:0, st:-1, stepL:0, pph:0, fly:1, fitK:1, sx:187, sy:650, u:0.75, top:520 };
+const hero = { ph:0, pd:-1, stair:0, up:0, walkV:0, gr:0, crK:0, crD:0, pan:0, lift:0, mv:0, py:0, pv:0, mga:0, mgv:0, lean:0, turn:0, st:-1, stepL:0, pph:0, fly:1, fitK:1, far1:1, sx:187, sy:650, u:0.75, top:520 };
 const TURN_LOOK = 5, TURN_FULL = 0.02, TURN_X = 0.07;   // 轉彎：看腳下往前幾段的彎度、彎到多少算全彎、腳往內側偏幾公尺（身體不傾斜，正背面的人一歪就很怪）
 const RMOT = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;   // 系統設定「減少動態」：鏡頭不跟著步伐晃
 // 自動畫質：量「真正兩格之間隔了多久」（requestAnimationFrame 到下一次畫的時間，含顯示卡真的把圖畫出來的時間，不是只量程式跑多久）
@@ -178,7 +178,7 @@ const GAIT = {
   wipe:[0.35, 0.3, 0.25],               // 停下來時擦汗的機率：基本＋大太陽＋爬坡（其餘是喝水）
   look:6, lookDur:[2.2, 3],             // 觀景台、路線地標在前面幾公尺內：停下來轉頭看
   bendIn:0.034, bendOut:0.02,           // 轉身走路圖只在真的彎道（中彎、大彎；路上每隔幾十公尺就有的小彎不算）：腳下往前 8 公尺的平均彎度超過 bendIn 換上、低於 bendOut 才算彎完（直線上的小擺動不會換）
-  bendHold:1,                           // 彎度要連續超過門檻這麼多秒（真的在走路的時間）才換轉身圖
+  bendHold:1 / SX.PACE,                 // 彎度要連續超過門檻這麼多秒（真的在走路的時間；步調快一倍秒數就減半，走進彎道一樣遠才換）才換轉身圖
   stairIn:0.45, stairOut:0.25,          // 爬階梯傾身多大換階梯走路圖（換回來的門檻小一點，不會在階梯段頭尾來回換）
   fit:{ far:4, ease:0.4, near:0.3, max:0.12, still:0.01 },   // 進階梯前對拍子：入口前 far 公尺開始，把差的分散到每一步（步子大小最多差 max 成），走到第一階剛好對上；ease：花幾公尺慢慢換過去；最後 near 公尺不再改；停到 hero.mv 剩不到 still（站定了）就回到平常的步子
   upFull:0.35, upStride:0.75, upPace:1,   // 上坡（不是階梯）：坡度到 35% 算最陡，最陡時步子只剩 0.75。前進速度不在這裡減（真實長度以後坡度快慢由 SX.speedAt 的坡度倍率決定，這裡再減會重複變慢）
@@ -187,8 +187,9 @@ const GAIT = {
   //   B：一步最小 0.45 公尺，再慢就減少每秒步數（不會碎步，慢的山看起來偏慢動作）
   //   C：一步最小 0.38 公尺，再慢才減少每秒步數（兩者之間）
   cadence:'C', minStep:{ A:0, B:0.45, C:0.38 },
-  walkHz:1.1,                           // 平路每秒走幾步：每座山都一樣（山友紀錄的速度從每秒 0.24 到 0.83 公尺都有，步數固定、步子大小跟著速度變，走路的樣子才不會一座山快、一座山像慢動作）
-  stairHz:1.15,                         // 爬階梯每秒踩幾階：每座山都一樣（但不會比平路走得快：慢的山照原本速度）
+  walkHz:1.1 * SX.PACE,                 // 平路每秒走幾步（每秒 2.2 步；總倍率在 data.js 的 SX.PACE，步速也乘同一個）：每座山都一樣（山友紀錄的速度從每秒 0.24 到 0.83 公尺都有，步數固定、步子大小跟著速度變，走路的樣子才不會一座山快、一座山像慢動作）
+  stairHz:1.15 * SX.PACE,               // 爬階梯每秒踩幾階（每秒 2.3 階）：每座山都一樣（但不會比平路走得快：慢的山照原本速度）
+  stairMax:1.5 * SX.PACE,               // 長按時階梯每秒最多踩幾階（每秒 3 階）：一步只能踩一階，步子不能變大，只好踩快一點（最多快 SX.BOOST 倍）；再快就像用跑的
   stairPace:0.85,                       // 爬階梯：前進速度只剩這麼多（背大背包一階一階往上，約一秒一步多一點）
   tiredOut:4,                           // 累了以後體力要回到 tired + 4 % 才換回一般走路圖
   hold:1.5,                             // 換了一種走路圖以後，至少用這麼多秒才能再換（不會一閃一閃）
@@ -2238,7 +2239,7 @@ const LEAFC = ['#8fbf5a', '#d9a441', '#c9703f', '#6fa85a'];
 let vRef = 0;
 // 平路一個循環（兩步）走幾公尺：每秒 walkHz 步，步子跟著速度變；一步小於 minStep（步頻方案 C：0.38 公尺）就不再變小，改成每秒步數變少（主人 2026-12-22 選 C）
 // 3D 登山客、寵物都照這個（S.stride()），兩邊不各算一套
-function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up) * (hero.fitK || 1); } function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個；stairStepOf：一段有 n 階時，爬階梯一步走幾公尺（跟 flatCycle 同一行，人體檢查是一行一行剪去跑的）
+function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up) * (hero.fitK || 1) * (hero.far1 || 1); } function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個；stairStepOf：一段有 n 階時，爬階梯一步走幾公尺（跟 flatCycle 同一行，人體檢查是一行一行剪去跑的）
 // 腳下這一段和往前三段各自一個循環走幾公尺（階梯段＝兩步，其他＝flatCycle）；at：那一段的起點離現在幾公尺。只交給 3D 登山客看
 function cycAhead(){ const si = Math.floor(hero.pd / SEG), a = []; for (let k = 0; k <= 3; k++) { const r = sAt(si + k) === 1 ? eAt(si + k + 1) - eAt(si + k) : 0, n = r > 0 ? stepsOf(r) : 0; a.push({ at:(si + k) * SEG - hero.pd, stair:n > 0, cycle:n ? 2 * stairStepOf(n) : flatCycle() }); } return a; }
 function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
@@ -2248,17 +2249,18 @@ function stairK(stepL){ return vRef > 0 ? Math.min(1, GAIT.stairHz * stepL / vRe
 function updHero(s, t, dt, dist, sp){
   if (s.vBase > 0) vRef = s.vBase;
   if (sp > 0.05 && !s.rest && !s.sleep) hero.walkV += (sp - hero.walkV) * Math.min(1, dt * 0.5);   // 自己平常走路的速度（隊友剛出現時拿來當他的步調）
-  const mv = (sp > 0.05 && !s.rest && !s.sleep) ? 1 : 0;
+  const mv = (sp > 0.05 && !s.rest && !s.sleep) ? 1 : 0, dw = dt * SX.PACE;   // dw：跟著路和步伐慢慢變的東西（上坡、階梯、轉彎的身體，背包、鋼杯的晃動）用這個時間，步調快一倍也跟著快一倍，走一樣遠看起來才一樣
   hero.mv += (mv - hero.mv) * Math.min(1, dt * 8);
   // 步伐：平路每秒 walkHz 步（每座山一樣，一個循環走 strideOf() 公尺）；階梯上一步踩一階、每秒 stairHz 階，身體往前傾一點
   // 階梯上步伐相位跟畫面上的踏面對齊：第 4、8 格腳踩上下一階的踏面時，身體剛好開始升上那一階（heroGround）
   const si = Math.floor(dist / SEG), rise = sAt(si) === 1 ? eAt(si + 1) - eAt(si) : 0, nSt = rise > 0 ? stepsOf(rise) : 0;
   const sm = stairSteps(nSt), stepL = nSt ? stairStepOf(nSt) : 0, dd = dist - hero.pd;
   hero.stepL = stepL;
+  if (!stepL && gait.fast > 1) { hero.far1 *= gait.fast; gait.fast = 1; }   // 長按走下階梯：多出來的速度馬上改由步子變大來走，不會有幾步踩得特別快
   // 上坡多陡（0～1）：看腳下往前三段的平均坡度，階梯段不算（階梯有自己的節奏）；慢慢變
   const gr = nSt ? 0 : (eAt(si + 3) - eAt(si)) / (3 * SEG);
-  hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dt * 2);
-  climbUpd(si, dt);
+  hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dw * 2);
+  climbUpd(si, dw);
   const stT = nSt ? clamp(rise / SEG / 0.45, 0.4, 1) : 0, phErr = ph => { const u = (dist / SEG - si) * nSt * sm, e = u - Math.floor(u), r = Math.PI * (e - STAIR_UP + STAIR_PLANT) - ph; return r - Math.PI * Math.round(r / Math.PI); };   // stT：這裡的階梯比重；phErr：階梯上這一步走到哪（0～1）→ 相位該在哪，差多少
   if (dd < 0 || hero.mv < GAIT.fit.still) hero.fitK = 1; else if (dd > 0 && dd < 3 && hero.pd >= 0) {   // 進階梯前：照現在的步子走到第一階時相位差多少，分散到剩下的路上（以前進了階梯才補，拍子一下慢到三分之一，腳留在原地、下一腳要跨兩階）
     const E = GAIT.fit, K = hero.fitK || 1; let D = 0, want = 1;
@@ -2280,18 +2282,19 @@ function updHero(s, t, dt, dist, sp){
   hero.pd = dist;
   // 會飛的寵物：休息、睡覺時慢慢飛下來停在旁邊，走了再飛回肩膀旁邊（暫停喝水、看風景不下來）
   const fy = s.rest || s.sleep ? 0 : 1; hero.fly = fy > hero.fly ? Math.min(fy, hero.fly + dt / PET_FLY.land) : Math.max(fy, hero.fly - dt / PET_FLY.land);
-  hero.stair += (stT - hero.stair) * Math.min(1, dt * 3);
-  // 背包：阻尼彈簧跟著步伐上下彈
-  const tgt = -Math.abs(Math.sin(hero.ph)) * 3 * hero.mv;
-  hero.pv += ((tgt - hero.py) * 140 - hero.pv * 14) * dt; hero.py += hero.pv * dt;
-  // 鋼杯：單擺
-  hero.mgv += (-hero.mga * 60 - hero.mgv * 3 + Math.cos(hero.ph) * 14 * hero.mv + Math.sin(t * 1.3) * 0.6) * dt;
-  hero.mga = clamp(hero.mga + hero.mgv * dt, -0.9, 0.9);
-  hero.lean += ((s.boost && mv ? 1 : mv ? 0.45 + 0.4 * Math.max(hero.stair, hero.up) : 0) - hero.lean) * Math.min(1, dt * 5);
+  hero.stair += (stT - hero.stair) * Math.min(1, dw * 3);
+  // 背包（阻尼彈簧，跟著步伐上下彈）、鋼杯（單擺）：手機慢、一格很久時分幾小步算，不會越晃越大
+  const tgt = -Math.abs(Math.sin(hero.ph)) * 3 * hero.mv, nq = Math.max(1, Math.ceil(dw / 0.05)), dq = dw / nq;
+  for (let q = 0; q < nq; q++) {
+    hero.pv += ((tgt - hero.py) * 140 - hero.pv * 14) * dq; hero.py += hero.pv * dq;
+    hero.mgv += (-hero.mga * 60 - hero.mgv * 3 + Math.cos(hero.ph) * 14 * hero.mv + Math.sin(t * 1.3) * 0.6) * dq;
+    hero.mga = clamp(hero.mga + hero.mgv * dq, -0.9, 0.9);
+  }
+  hero.lean += ((s.boost && mv ? 1 : mv ? 0.45 + 0.4 * Math.max(hero.stair, hero.up) : 0) - hero.lean) * Math.min(1, dw * 5);
   // 轉彎：看腳下到前方幾公尺的彎度，身體慢慢往彎的內側傾、腳往內側偏一點；直線上回到正好 0；系統設定減少動態就不傾
   let kc = 0; for (let q = 0; q < TURN_LOOK; q++) kc += cAt(si + q); kc /= TURN_LOOK;
   const tg = RMOT && RMOT.matches ? 0 : clamp(kc / TURN_FULL, -1, 1) * Math.max(mv, 0.4);
-  hero.turn += (tg - hero.turn) * Math.min(1, dt * 2.5); if (!tg && Math.abs(hero.turn) < 0.002) hero.turn = 0;
+  hero.turn += (tg - hero.turn) * Math.min(1, dw * 2.5); if (!tg && Math.abs(hero.turn) < 0.002) hero.turn = 0;
   // 每次落腳揚起一點塵土
   const st = Math.floor(hero.ph / Math.PI + 0.5);
   hero.dst = mv && !isRain && !isSnow;
@@ -2322,7 +2325,7 @@ S.climb = function(){ return { gr:hero.gr, crK:hero.crK, crD:hero.crD }; };   //
 S.crestAt = function(){ const out = []; let last = -99; for (let i = 0; i < N; i++) { const c = crestOf(i); if (c.k > 0.6 && i + c.d / SEG - last > 20) { last = i + c.d / SEG; out.push(Math.round(i * SEG)); } } return out; };   // 測試用：走到哪裡（公尺）前方開始有明顯的坡頂
 // ───────── 步態：累了慢慢走、偶爾停下來喘氣／喝水／擦汗／看風景、開心時小跳、上階梯和轉彎換圖 ─────────
 function rnd(r){ return r[0] + Math.random() * (r[1] - r[0]); }
-function gaitReset(){ gait.act = null; gait.pace = 1; gait.tB = rnd(GAIT.breath[1]); gait.tH = rnd(GAIT.hop); gait.tI = rnd(GAIT.idle); gait.lookM = -1; gait.cur = ''; gait.prev = ''; gait.k = 1; gait.mode = 'walk'; gait.modeT = 9; gait.bendT = 0; gait.tired = false; }
+function gaitReset(){ gait.fast = hero.far1 = 1; gait.boost = false; gait.act = null; gait.pace = 1; gait.tB = rnd(GAIT.breath[1]); gait.tH = rnd(GAIT.hop); gait.tI = rnd(GAIT.idle); gait.lookM = -1; gait.cur = ''; gait.prev = ''; gait.k = 1; gait.mode = 'walk'; gait.modeT = 9; gait.bendT = 0; gait.tired = false; }
 // 單張動作（看風景、喘氣、擦汗、喝水、開心跳、休息、睡覺、登頂、戴頭盔）的雨衣版：名字一律是 hiker_rain_＋原本的後半段，有圖就用
 // 下雨天沒有雨衣版的路上小動作先不做（不會走一走突然換回沒穿雨衣的樣子）
 const rainAct = id => isRain ? id.replace(/^hiker_/, 'hiker_rain_') : id;
@@ -2358,6 +2361,9 @@ function updGait(s, dt, dist){
   const up = 1 - (1 - G.upPace) * hero.up;   // 上坡越陡走越慢
   const tg = gait.act ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up;
   gait.pace += (tg - gait.pace) * Math.min(1, dt * 6);
+  // 長按：多出來的速度平路靠步子變大（flatCycle 乘 far1），前進速度和步子用同一個數字一起慢慢變，每秒步數不變；階梯靠踩快一點（最多每秒 stairMax 階）
+  hero.far1 += ((s.boost && !gait.act && !hero.stepL ? SX.BOOST : 1) - hero.far1) * Math.min(1, dt * 6);
+  gait.fast += ((s.boost && hero.stepL && vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
   if (gait.k < 1) gait.k = Math.min(1, gait.k + dt / G.fade);
   gaitMode(dt, dist, stam);
 }
@@ -2379,7 +2385,7 @@ function gaitMode(dt, dist, stam){
   // S 形彎：還在彎道模式、但腳下已經是反方向的彎（超過 bendIn）就馬上換邊（交叉淡換），不會左彎之後的右彎還斜向左邊
   else if (gait.mode === 'turn' && want === 'turn' && (kc < 0) !== gait.modeF && ak > G.bendIn) { gait.modeF = kc < 0; gait.modeT = 0; }
 }
-S.pace = function(){ return gait.pace; };
+S.pace = function(){ return gait.pace * hero.far1 * gait.fast / (gait.boost ? SX.BOOST : 1); };   // 遊戲長按時已經乘了 SX.BOOST，這裡換成現在真的快幾倍
 // 測試用：這座山整條路因為上坡和爬階梯變慢，畫面開著時要多花幾 %（不算階梯、不算慢慢變的過渡）
 S.upStat = function(){ let a = 0, b = 0; for (let i = 0; i < N; i++) { const rise = eAt(i + 1) - eAt(i), st = sAt(i) === 1 && rise > 0, gr = st ? 0 : (eAt(i + 3) - eAt(i)) / (3 * SEG), u = clamp(gr / GAIT.upFull, 0, 1), ns = st ? stepsOf(rise) : 0; a += 1; b += 1 / ((1 - (1 - GAIT.upPace) * u) * (st ? stairK(SEG / (ns * stairSteps(ns))) : 1)); } return Math.round((b / a - 1) * 1000) / 10; };
 S.gait = function(){ return { g:gait, stair:hero.stair, turn:hero.turn, mv:hero.mv, ph:hero.ph, stepL:hero.stepL }; };   // 測試掛鉤：看現在的步態、把計時器歸零來測試各種動作
@@ -5777,7 +5783,7 @@ S.render = function(s){
   camX = lerp(pC[jhG], pC[jhG + 1], fhG) - SQ_HERO * coF(b + jhG, fhG) + hero.pan + Math.sin(hero.ph) * 0.012 * bob;   // 鏡頭只跟一半的 coAt：路一邊變窄時登山客（走在剩下的路中間）在畫面上微微往另一邊移（SQ_HERO）
   camY = lerp(pW[jhG], pW[jhG + 1], fhG) + CAMH - Math.abs(Math.sin(hero.ph)) * 0.022 * bob;
   // 立體地面的山：鏡頭跟著前面十公尺的坡度微微抬頭（上坡、上石階）或低頭（下坡），慢慢轉過去；地平線跟著上下移，爬階梯時看得出在往上爬。舊畫法的山不轉
-  { const g = G3B ? clamp((eAt(b + jhG + G3_PJ) - eAt(b + jhG)) / (G3_PJ * SEG), -0.6, 0.8) : 0; hero.pitch = (hero.pitch || 0) + (g * G3_PITCH * H - (hero.pitch || 0)) * Math.min(1, dt * 1.5); HOR = HOR0 - Math.round(hero.lift) + Math.round(hero.pitch); }
+  { const g = G3B ? clamp((eAt(b + jhG + G3_PJ) - eAt(b + jhG)) / (G3_PJ * SEG), -0.6, 0.8) : 0; hero.pitch = (hero.pitch || 0) + (g * G3_PITCH * H - (hero.pitch || 0)) * Math.min(1, dt * SX.PACE * 1.5); HOR = HOR0 - Math.round(hero.lift) + Math.round(hero.pitch); }
   if (orbOn(s, dt)) { orbRender(s, t, dt, sp, dist, b, off, x, crX, crS, bob); return; }
   for (j = 0; j <= DRAW + 1; j++) {
     const dz = Math.max((j - off) * SEG, NEAR_Z), sc = F / dz;
