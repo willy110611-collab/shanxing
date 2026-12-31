@@ -1099,7 +1099,7 @@ SX.SLOPE = {"xiangshan":[0.901,0.894,0.894,0.894,0.894,0.894,0.894,0.894,0.894,1
 // 走路節奏的總倍率（主人 2026-12-31：每一步的時間減半、登頂時間減半）：1＝照山友實際紀錄走，2＝快一倍。步速（下面 rawSpeed）和每秒步數（js/trail.js 的 GAIT.walkHz、stairHz）都乘這一個，所以步子大小不變、腳不會滑；只能改這裡
 // recMin、recNote 是山友的真實紀錄，不跟著變；遊戲裡的時間（還要約、推播、隊友位置、離線補走）都從步速算，會自己跟著變
 SX.PACE = 2;
-SX.BOOST = 1.5;   // 長按加速：平路是平常速度的幾倍（多出來的靠步子變大，每秒步數不變）；階梯一步只能踩一階，另外看 trail.js 的 GAIT.stairMax
+SX.BOOST = 1.5;   // 長按加速：平路是平常速度的幾倍（步子變大和踩快各分一些，比例看 trail.js 的 GAIT.farK）；階梯一步只能踩一階，另外看 trail.js 的 GAIT.stairMax
 SX.rawSpeed = m => m.dist / (m.recMin * 60) * SX.PACE;   // 遊戲的平路步調（公尺／秒）：山友實際紀錄 × 總倍率，還沒算體能
 // 伺服器、線上傳的位置一律是「舊長度的公尺」（SX.LEGACY_DIST）：只有這一對函式換算（進：fromServerM、出：toServerM），其他地方不准自己乘除。
 // 速度（公尺／秒）也照同一個比例，一樣用這一對。tools/check.js 會檢查送到伺服器的位置都經過 toServerM
