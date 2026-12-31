@@ -2213,10 +2213,10 @@
     const seen = !(st.frontAt && Date.now() - st.frontAt > SX.TOPVIEW.WAIT_H * 3600e3), seenNew = seen && !SV.seenTop[M.id];   // 親眼登頂：一路在線走上來，或登山客在山頂前等你的時間內回來
     if (seenNew) SV.seenTop[M.id] = today();
     const m = M, rec = topRecord(m, st, wx);
-    setTimeout(() => {
+    afterCheer(() => {
       if (M !== m) return;
       if (seen && SX.art.has('summit_' + m.id)) topView(m, card); else card();
-    }, 1400);
+    });
     function card(){
       if (M !== m) return;
       const img = SC.snapshot();
@@ -2255,6 +2255,17 @@
       if ($('#aStay')) $('#aStay').onclick = () => { A.pop(); closeModal(); if (SV.cur === m.id) SV.cur = null; save(); unpark(); };
       checkQuests();
     }
+  }
+  // 登頂畫面什麼時候出來：3D 登山客在歡呼就等他做完（還剩幾秒由 js/full3d.js 說），點一下畫面就不等；手繪的登山客照舊 1.4 秒。登頂次數、獎勵在這之前都已經算好存好
+  function afterCheer(show){
+    const sc = $('#scrClimb'), F3 = SX.full3d; let down = false, skip = false;
+    const press = () => { down = true; }, tap = e => { if (down && !e.target.closest('button')) skip = true; };   // 到山頂那一刻還按著快走，放開不算點
+    sc.addEventListener('pointerdown', press, true); sc.addEventListener('click', tap, true);
+    const look = () => {
+      if (!skip && F3 && F3.cheerLeft && F3.cheerLeft() > 0) { setTimeout(look, 50); return; }
+      sc.removeEventListener('pointerdown', press, true); sc.removeEventListener('click', tap, true); show();
+    };
+    setTimeout(look, 1400);
   }
   // 登頂紀錄卡：這趟花多久、爬升、天氣、遇到幾次奇遇、這座山的一句話（舊存檔沒有出發時間就不寫花多久）
   function topRecord(m, p, w){

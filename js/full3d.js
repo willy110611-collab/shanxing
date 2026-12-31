@@ -2527,12 +2527,18 @@ F3.gearTest = function(g){ if (H3) H3.gearFix = g || null; };   // 測試用：�
 // ───────── 登山途中的動作：遊戲原本什麼時候停下來做什麼（trail.js 的 gait.act、登頂），就在那時候做 3D 的動作，不新增時機 ─────────
 // on：哪些動作開著（還沒定版的先關，關著就只是站著；bench 關著時坐長椅照舊用手繪的整張圖）。of：手繪的動作圖 → 3D 動作（關著的、檔案裡還沒有的先站著待機；look：看右邊，look_l：看左邊；開心小跳、戴頭盔沒有 3D 動作，站著）
 // need：這次停留從開始收腳到起步至少要幾秒才做，不夠就站著待機（0＝不管多短都做）；walk：hero.mv 小於多少算停下來；from：遊戲叫停後第幾秒，最後一步開始收腳（還在跨步時不開始，動作從這裡算第 0 秒）；fast：做一次的動作比遊戲停下來的時間長時，照比例加快到剛好做完；photo：登頂照拍歡呼做到幾成的樣子
-const HA = { on:{ idle:true, cheer:true, drink:false, tired:true, wave:true, bench:false, look:true, look_l:true, wipe:false }, of:{ breath:'tired', drink:'drink', look:'look', wipe:'wipe', hop4:'idle', helmet:'idle' }, need:{ drink:2 }, walk:0.3, photo:0.4, mv:0, from:null, cur:null, ask:null, topped:false };
+const HA = { on:{ idle:true, cheer:true, drink:false, tired:true, wave:true, bench:false, look:true, look_l:true, wipe:false }, of:{ breath:'tired', drink:'drink', look:'look', wipe:'wipe', hop4:'idle', helmet:'idle' }, need:{ drink:2 }, walk:0.3, photo:0.4, mv:0, from:null, cur:null, ask:null, topped:false, end:false };   // end：走到山頂了；topped：山頂的歡呼做完了
 F3.act = function(id){ if (HA.on[id]) HA.ask = id; };   // 做一次某個動作（揮手：遊戲現在沒有自己揮手的時機，先留著入口）
+// 山頂的歡呼還要幾秒才做完（還沒開始＝整段長度）；沒有要做（手繪的登山客、做完了、登山畫面沒在畫）是 0。登頂畫面（game.js arrive）等它做完才出來
+F3.cheerLeft = function(){
+  const M = SX.moves3d; if (!HERO || ST.off || !H3 || !H3.ok || !HA.end || HA.topped || !HA.on.cheer || !M.has('cheer') || performance.now() - heroT > CHEER_IDLE) return 0;
+  const A = M.ACTS.find(a => a.id === 'cheer'), C = HA.cur; return Math.max(0, A.dur + A.back - (C && C.id === 'cheer' ? C.t : 0));
+};
+const CHEER_IDLE = 1000;   // 登山客超過幾毫秒沒畫（切到別的畫面、切到背景）就不用等歡呼
 F3.sits = function(){ return HA.on.bench && !!H3 && !!H3.ok && !ST.off; };   // 坐長椅是不是也用 3D
 function heroAct(s, hr, dt){
   const M = SX.moves3d, meta = id => M.ACTS.find(a => a.id === id), top = s.frac >= 0.999 && hr.mv < HA.walk, C = HA.cur;
-  if (!top) HA.topped = false; if (!G.act) HA.from = null;
+  HA.end = s.frac >= 0.999; if (!top) HA.topped = false; if (!G.act) HA.from = null;
   if (!(s.dt > 0) && top && HA.on.cheer && M.has('cheer')) return { act:'cheer', t:meta('cheer').dur * HA.photo };   // 登頂照：這一格直接擺歡呼的樣子，正在做的動作不動
   const hout = id => meta(id).out || M.backOut; let want = null, t = null;   // hout：這個動作收回站姿幾秒（動作自己有寫 out 就照它）
   if (s.rest) want = C && C.id === 'benchidle' || (C && C.id === 'bench' && C.t >= meta('bench').dur) ? 'benchidle' : 'bench';
