@@ -2802,9 +2802,9 @@ function girlPos(t, moving){
 // on：上一格就是 3D。能用 3D 的那一格就直接換（剛出發、走到一半才載好、雨停了、換回這隻寵物都一樣）：站到登山客右邊，登山客在走就從走路接上，不等登山客停下來
 // free：休息、睡覺和起來跟上的這段，牠自己走（位置不跟著登山客）：x 離路中心幾公尺、psi 身體往右轉幾弧度；lay：姿勢由坐下、趴睡的動作擺；hand：上一格是手繪的坐著、睡著
 const P3D = { on:false, free:false, x:0, psi:0, lay:false, hand:false };
-// 坐路邊石頭時牠坐到路的另一邊（登山客起來會走路中間，坐在中間會被穿過去）。x：離路中心幾公尺；clear：離路中心這麼遠就不擋登山客；s：直接擺好時在登山客前面幾公尺；back：整隻在登山客後面多遠才從後面換邊；v：自己走每秒幾公尺；
+// 坐路邊石頭時牠坐到路的另一邊（登山客起來會走路中間，坐在中間會被穿過去）。x：離路中心幾公尺；clear：離路中心這麼遠就不擋登山客；s：直接擺好時在登山客前面幾公尺；back：整隻在登山客後面多遠才從後面換邊；v：自己走每秒幾公尺（跟著登山客的步速 SX.PACE）；
 // yaw、k、len：最多轉幾弧度、差 1 公尺轉幾弧度、走多遠轉過去；far：路前面這麼遠以內有階梯就照舊手繪
-const P3R = { x:0.5, clear:0.45, s:1, back:0.9, v:0.4, yaw:0.9, k:2, len:0.15, far:2.5 };
+const P3R = { x:0.5, clear:0.45, s:1, back:0.9, v:0.4 * (SX.PACE || 1), yaw:0.9, k:2, len:0.15, far:2.5 };
 const p3G = {
   lin(x){ const q = x / SEG, i = Math.floor(q); return lerp(eAt(i), eAt(i + 1), q - i); },
   step(x){ const q = x / SEG, i = Math.floor(q), r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; return r > 0 ? { i, r, n:stepsOf(r), f:q - i } : null; },
