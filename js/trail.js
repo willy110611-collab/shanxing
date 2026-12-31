@@ -2824,10 +2824,9 @@ function pet3dGo(s){
   const E = SX.pet3d; if (!E || GMK) return false;   // 測試用的地面遮罩（S.gmask）那一格畫手繪的，走路狀態留著
   if (!ctx.gpu || !ctx.hasDepth) return P3D.on = false;
   E.want(s.pet); if (isRain || !E.has(s.pet)) return P3D.on = false;
-  E.state.W.pressing = gait.boost;   // 長按加速中：寵物照它決定走或小跑，不用從速度猜（js/pet3d.js）
   const w = E.state.W, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
   if (!P3D.on) { if (!(s.dt > 0)) return false; w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; }   // 拍照、暫停的那一格時間不動，腳還沒踩好，不換
-  if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
+  if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
   return true;
 }
 const p3Mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW + (ORB.on ? OB : 0)), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); };   // 離鏡頭 z0 公尺那裡的路中心（還沒減 camX）
