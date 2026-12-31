@@ -740,6 +740,7 @@ P.actor = function(o){
   const gl = this.gl, A = this.act || this.actorInit(), U = A.u, m = o.mesh, dt = gl.isEnabled(gl.DEPTH_TEST), t = this.tex(o.img, 's');
   gl.useProgram(A.p); gl.bindVertexArray(A.vao); gl.bindBuffer(gl.ARRAY_BUFFER, A.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, A.ib);
   if (A.mesh !== m) { A.mesh = m; gl.bufferData(gl.ARRAY_BUFFER, m.vb, gl.STATIC_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.ib, gl.STATIC_DRAW); }
+  else if (m.live) gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.vb);   // 坐下、趴睡：身體的點每格重算
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t || this.white); gl.uniform1i(U.T, 0);
   gl.uniform4fv(U.M, o.mat); gl.uniform3fv(U.Lo, m.lo); gl.uniform3fv(U.Sz, m.size); gl.uniform3fv(U.K, o.k); gl.uniform2f(U.Z, (ZF + ZN) / (ZF - ZN), -2 * ZF * ZN / (ZF - ZN)); gl.uniform3fv(U.L, o.light);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); this.setBlend('source-over');

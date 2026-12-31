@@ -10,7 +10,7 @@ const PET3D = {
   ids:['shiba', 'bear', 'leopardcat'],
   lag:0.15,                       // 走路時站在手繪位置後面幾公尺：停下來還會往前走一點，前後各差這麼多，不會全部往前跑
   up:0.45, down:0.34, hold:0.6,   // 每秒幾公尺換成小跑、換回走路（照原本步調寫，用的時候乘 data.js 的 SX.PACE）；要連續這麼多秒才換（中間留一段，不會來回切）
-  rush:[3.6, 3.4],                // 平常走時，一秒要走超過這麼多輪（四隻腳各一步算一輪）才跟得上，步子太急，沒長按也換小跑；少於第二個數就換回走路
+  rush:[3.6, 3.2],                // 平常走時，一秒要走超過這麼多輪（四隻腳各一步算一輪）才跟得上，步子太急，沒長按也換小跑；少於第二個數就換回走路
   gain:1.5, over:[0.6, 1.5],      // 離位置差 1 公尺時每秒多走幾公尺；最慢、最快是登山客的幾倍
   rate:{ start:2.4, min:0.35, max:4 }, ease:4,   // 動作播多快（原本速度的幾倍）；停下來時多快回到原本速度
   fine:1,                         // 一次最多算動作的幾格：手機畫面慢的時候分幾小步算，結果跟快的時候一樣
@@ -306,25 +306,93 @@ function matrices(D, pose, B, at, out){
   return out;
 }
 
+// ───────── 坐下、坐著、趴下睡覺、起來（art/pets/<id>_rest.bin）─────────
+// 骨頭的動作跟 .bin 同一種存法；多一份「皮的小形狀」：腿摺起來時皮碰到皮要擠開，只靠骨頭帶皮會穿過去，所以每個點另外存離開多少（跟著它最主要的那根骨頭轉）。
+// 起來＝同一段倒著播。這段時間身體的點在這裡算好，直接交鏡頭座標給顯示卡，顯示卡程式不用改。
+// 背包的點跟自己的骨頭走，再加上底下那塊皮（三個身體點照比例）的小形狀，皮擠到哪背包就跟到哪
+const LAY = { up:1.6, mix:0.4, turn:8 };   // up：起來比坐下快幾倍；mix：從呼吸的任一格換過去幾秒接順；turn：坐到一半改主意，多快換方向
+function decodeRest(D, ab){
+  const hl = new DataView(ab).getUint32(0, true), X = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, hl))), base = 4 + hl;
+  const planes = (at, N, ch) => { const T = N * ch, b = new Uint8Array(ab, base + at, T * 2), F = new Int16Array(T); for (let q = 0; q < ch; q++) { let v = 0; for (let f = 0; f < N; f++) { const o = q * N + f; v = (v + (b[o] | b[T + o] << 8)) << 16 >> 16; F[f * ch + q] = v; } } return F; };
+  const mv = X.move = new Uint16Array(ab.slice(base + X.moveAt, base + X.moveAt + X.nm * 2)), weld = (X.dom = new Uint8Array(ab, base + X.domAt, X.nw), X.weld = new Uint16Array(ab.slice(base + X.weldAt, base + X.weldAt + D.mesh.skin * 2)));
+  const pool = planes(X.pool[1], X.pool[0], X.nm * 3);
+  for (const k in X.clips) { const c = X.clips[k]; c.F = planes(c.at, c.n, D.main.length * 7); c.len = c.loop ? c.n * c.every : (c.n - 1) * c.every; }
+  X.pool = pool;
+  // 焊起來的點：站姿位置、跟哪幾根骨頭、各幾成、最主要的那根
+  const M = D.mesh, v = new DataView(M.vb.buffer, M.vb.byteOffset), all = new Uint16Array(M.nv), under = []; let nw = X.nw; all.set(weld); X.weld = all;
+  if (M.bag) { const at = {}; for (let i = M.skin; i < M.nv; i++) { const o = i * 24, k = [0, 2, 4].map(q => v.getUint16(o + q, true)).join(); if (at[k] == null) { at[k] = nw++; under.push(i - M.skin); } all[i] = at[k]; } }   // 背包自己焊，接在身體後面
+  X.on = new Uint16Array(under.length * 3); X.by = new Float32Array(under.length * 3); under.forEach((b, i) => { for (let k = 0; k < 3; k++) { X.on[i * 3 + k] = weld[M.bag.on[b * 3 + k]]; X.by[i * 3 + k] = M.bag.by[b * 3 + k] / 255; } });
+  X.nt = nw; X.mv = new Float32Array(X.nw * 3); const V = X.V = new Float32Array(nw * 3), J = X.J = new Uint8Array(nw * 4), G = X.G = new Float32Array(nw * 4), seen = new Uint8Array(nw);
+  for (let i = 0; i < M.nv; i++) { const w = all[i], o = i * 24; if (seen[w]) continue; seen[w] = 1; for (let k = 0; k < 4; k++) { if (k < 3) V[w * 3 + k] = M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k]; J[w * 4 + k] = v.getUint8(o + 12 + k); G[w * 4 + k] = v.getUint8(o + 16 + k) / 255; } }
+  X.D = Object.create(D); X.D.clips = X.clips;   // local() 照用
+  for (const k of ['sit', 'lie']) { const C = X.clips[k], n = C.len + 1, Q = [], P = [], W = [], O = [], at = D.legIx.map(() => []); for (let i = 0; i < n; i++) { local(X.D, k, i, Q, P); world(X.D, Q, P, W, O); D.legIx.forEach((l, q) => at[q].push(O[l.b[3]])); }
+    C.foot = at.map(a => { const go = a.map((p, i) => len(sub(p, a[Math.max(0, i - 1)])) > 0.0006 || len(sub(p, a[Math.min(n - 1, i + 1)])) > 0.0006), u = new Float32Array(n).fill(-1); for (let i = 0; i < n; i++) if (go[i]) { let e = i; while (e < n && go[e]) e++; for (let j = i; j < e; j++) u[j] = (j - i) / Math.max(1, e - 1 - i); i = e; } return u; }); }   // 每隻腳：-1＝踩著，0～1＝抬起來走到哪
+  X.mesh = { nv:M.nv, ni:M.ni, no:M.no, ib:M.ib, vb:M.vb.slice(), lo:[0, 0, 0], size:[1, 1, 1], live:1 }; X.id = new Float32Array(D.bones.length * 12); X.id[0] = X.id[5] = X.id[10] = 1;
+  { const a = new DataView(X.mesh.vb.buffer); for (let i = 0; i < M.nv; i++) { a.setUint32(i * 24 + 12, 0, true); a.setUint32(i * 24 + 16, 255, true); } }
+  X.p = new Float32Array(nw * 3); X.q = new Float32Array(nw * 3); X.tri = new Uint16Array(M.ni); for (let i = 0; i < M.ni; i++) X.tri[i] = all[M.ib[i]]; D.lay = X; return X;
+}
+// lvl：0 站、1 坐、2 趴睡。k 是 null＝站著（交回 Walker）
+function Lay(D){ this.D = D; this.X = D.lay; this.k = null; this.c = 0; this.v = 0; this.old = null; this.m = 0; }
+Lay.prototype = {
+  go(k, c, fade){ if (fade) { this.old = this.now(); this.m = 1; } this.k = k; this.c = c; },
+  // 直接擺好，不演過去的動作（剛進畫面、從手繪換過來）
+  put(lvl, W){ this.k = [null, 'sitidle', 'sleep'][lvl]; this.c = this.v = this.m = 0; this.old = null; this.feet(W); },
+  // W：Walker（站著等）。回 true＝這一格由這裡擺姿勢
+  step(dt, lvl, W){
+    const C = this.X.clips; dt = Math.min(dt, 0.1);
+    if (!this.k) { if (!lvl || W.k !== 'idle') return false; const D = this.D, Q = [], P = []; local(D, 'idle', W.c, Q, P); this.old = { Q, P, S:null }; this.m = 1; this.k = 'sit'; this.c = 0; this.v = 0; }
+    if (this.m > 0) this.m = Math.max(0, this.m - dt / LAY.mix);
+    if (C[this.k].loop) { const want = this.k === 'sleep' ? 2 : 1; if (lvl === want) { this.c = (this.c + dt * FPS) % C[this.k].len; } else { this.v = 0; if (this.k === 'sleep') this.go('lie', C.lie.len, 1); else if (lvl > 1) this.go('lie', 0, 1); else this.go('sit', C.sit.len, 1); } }
+    if (!C[this.k].loop) { const need = this.k === 'sit' ? 1 : 2, to = lvl >= need ? 1 : -LAY.up; this.v += clamp(to - this.v, -LAY.turn * dt, LAY.turn * dt); this.c += this.v * dt * FPS;
+      if (this.c >= C[this.k].len) { const x = this.c - C[this.k].len; if (this.k === 'sit' && lvl > 1) this.go('lie', x); else this.go(this.k === 'sit' ? 'sitidle' : 'sleep', x); }
+      else if (this.c <= 0) { if (this.k === 'lie') { if (lvl === 1) this.go('sitidle', 0); else this.go('sit', C.sit.len + this.c); } else if (this.v < 0) { this.k = null; W.enter('idle', 0); W.go = -1; this.feet(W); return false; } else this.c = 0; } }
+    this.feet(W); return true;
+  },
+  feet(W){ const C = this.k && this.X.clips[this.k]; W.legs.forEach((L, q) => { const u = C && C.foot ? C.foot[q][Math.round(clamp(this.c, 0, C.len))] : -1; L.on = u < 0 ? 1 : 0; L.u = u < 0 ? 0 : this.v < 0 ? 1 - u : u; }); },
+  // 眼睛要不要閉：睡著、或正在趴下而頭快放好（檔頭的 shut＝lie 第幾格），用閉眼那張貼圖；起來一抬頭就張開
+  shut(){ const s = this.X.shut; return s != null && (this.k === 'sleep' || this.k === 'lie' && this.c >= s); },
+  // 現在每根骨頭（跟父骨頭比）和小形狀
+  now(){ const X = this.X, C = X.clips[this.k], Q = [], P = []; local(X.D, this.k, this.c, Q, P); const n = X.nm * 3, S = new Float32Array(n), K = C.skey; let g = 0; while (g < K.length - 2 && this.c >= K[g + 1]) g++; const t = clamp((this.c - K[g]) / (K[g + 1] - K[g]), 0, 1), i = C.sid[g] * n, j = C.sid[g + 1] * n; for (let k = 0; k < n; k++) S[k] = (X.pool[i + k] * (1 - t) + X.pool[j + k] * t) * X.step;
+    if (this.m > 0 && this.old) { const o = this.old, e = ease(this.m); for (const b of this.D.main) { Q[b] = qmix(Q[b], o.Q[b], e); P[b] = vmix(P[b], o.P[b], e); } for (let k = 0; k < n; k++) S[k] += ((o.S ? o.S[k] : 0) - S[k]) * e; }
+    return { Q, P, S }; },
+  pose(){ const D = this.D, { Q, P, S } = this.now(), W = [], O = []; this.S = S; world(D, Q, P, W, O); for (const [b, p, c] of D.helpIx) { const q = W[b] = qmix(W[p], W[c], 0.5), r = D.rest; O[b] = mul(add(add(O[p], qrot(W[p], sub(r[b], r[p]))), add(O[c], qrot(W[c], sub(r[b], r[c])))), 0.5); } return { W, O }; },
+  // mat：place() 算完的骨頭（鏡頭座標）→ 身體每個點直接放到鏡頭座標
+  skin(mat){
+    const X = this.X, p = X.p, q = X.q, V = X.V, J = X.J, G = X.G, n = X.nt, nw = X.nw, mv = X.mv, on = X.on, by = X.by, S = this.S; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let i = 0; i < n; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2]; let a = 0, b = 0, c = 0; for (let k = i * 4, e = k + 4; k < e; k++) { const w = G[k]; if (!w) continue; const o = J[k] * 12; a += w * (mat[o] * x + mat[o + 1] * y + mat[o + 2] * z + mat[o + 3]); b += w * (mat[o + 4] * x + mat[o + 5] * y + mat[o + 6] * z + mat[o + 7]); c += w * (mat[o + 8] * x + mat[o + 9] * y + mat[o + 10] * z + mat[o + 11]); } p[i * 3] = a; p[i * 3 + 1] = b; p[i * 3 + 2] = c; }
+    for (let m = 0; m < X.nm; m++) { const i = X.move[m] * 3, o = X.dom[X.move[m]] * 12, x = S[m * 3], y = S[m * 3 + 1], z = S[m * 3 + 2]; for (let k = 0; k < 3; k++) p[i + k] += mv[i + k] = mat[o + k * 4] * x + mat[o + k * 4 + 1] * y + mat[o + k * 4 + 2] * z; }
+    for (let i = 0; i < on.length; i++) { const o = (nw + (i / 3 | 0)) * 3, a = on[i] * 3; for (let k = 0; k < 3; k++) p[o + k] += mv[a + k] * by[i]; }
+    q.fill(0); const T = X.tri; for (let t = 0; t < T.length; t += 3) { const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uz * vy - uy * vz, y = ux * vz - uz * vx, z = uy * vx - ux * vy; for (const o of [a, b, c]) { q[o] += x; q[o + 1] += y; q[o + 2] += z; } }   // 鏡頭座標左右手相反，叉積反過來乘
+    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = p[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const M = X.mesh, U = new Uint16Array(M.vb.buffer), N = new Int8Array(M.vb.buffer); for (let k = 0; k < 3; k++) { M.lo[k] = lo[k]; M.size[k] = hi[k] - lo[k]; }
+    for (let i = 0; i < M.nv; i++) { const w = X.weld[i] * 3, l = 127 / (Math.hypot(q[w], q[w + 1], q[w + 2]) || 1); for (let k = 0; k < 3; k++) { U[i * 12 + k] = Math.round((p[w + k] - lo[k]) / M.size[k] * 65535); N[i * 24 + 8 + k] = Math.round(q[w + k] * l); } }
+    return M;
+  }
+};
+
 // ───────── 載入：只載正在帶的那一隻 ─────────
-const S = { id:null, D:null, img:null, W:null, bad:{} }, MAT = new Float32Array(53 * 12);   // 骨頭最多的是石虎 53 根，跟 gl2d.js 的 uM 一樣
+const S = { id:null, D:null, img:null, shut:null, W:null, lay:null, bad:{} }, MAT = new Float32Array(53 * 12);   // 骨頭最多的是石虎 53 根，跟 gl2d.js 的 uM 一樣
 const warm = () => !SX.gl2d || SX.gl2d.warmActor(), compiled = () => new Promise(ok => { const f = () => warm() ? ok() : setTimeout(f, 30); f(); });   // 顯示卡程式也編好才算載好，換上 3D 那一格才不會卡
 function load(id){
-  if (S.id === id || S.bad[id]) return; S.id = id; S.D = S.img = S.W = null;
+  if (S.id === id || S.bad[id]) return; S.id = id; S.D = S.img = S.shut = S.W = S.lay = null;
   warm();
-  const get = u => fetch('art/pets/' + u).then(r => { if (!r.ok) throw new Error(u); return r; }), im = new Image(); im.noAtlas = true;   // 自己一張貼圖，不放進圖集
-  get('files.json').then(r => r.json()).then(ver => { const u = f => f + '?v=' + ver[f];
-    return Promise.all([get(u(id + '.bin')).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'art/pets/' + u(id + '.webp'); }).then(() => im.decode()), compiled()]);
-  }).then(([ab]) => { if (S.id !== id) return; const D = decode(ab); S.D = D; S.img = im; S.W = new Walker(D); }).catch(() => { S.bad[id] = 1; if (S.id === id) S.id = null; });
+  const unzip = r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), get = u => fetch('art/pets/' + u).then(r => { if (!r.ok) throw new Error(u); return r; }), im = new Image(); im.noAtlas = true;   // 自己一張貼圖，不放進圖集
+  get('files.json').then(r => r.json()).then(ver => { const u = f => f + '?v=' + ver[f], rest = id + '_rest.bin';
+    return Promise.all([get(u(id + '.bin')).then(unzip), new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'art/pets/' + u(id + '.webp'); }).then(() => im.decode()), compiled()]).then(([ab]) => { if (S.id !== id) return; const D = decode(ab); S.D = D; S.img = im; S.W = new Walker(D);
+      if (ver[rest]) get(u(rest)).then(unzip).then(ab => { if (S.D === D) { decodeRest(D, ab); S.lay = new Lay(D); } }).catch(() => {}); });   // 坐下、趴睡的動作晚一點載，走路不用等它；沒有這個檔、載不到就照舊畫手繪的。閉眼的貼圖畫好以後也在這裡載進 S.shut
+  }).catch(() => { S.bad[id] = 1; if (S.id === id) S.id = null; });
 }
 const can = id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStream === 'function', ready = id => S.id === id && !!S.W;
 // want：出發前先載好（game.js 準備登山畫面的圖時一起叫），第一格就是 3D。
 // has：這隻現在能用 3D 畫嗎，載好了才算有。還在載的時候 trail.js 當作沒有 3D、照舊手繪；載好的那一格跟剛進這座山一樣直接站好、從走路接上，不用等登山客停下來
 SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(id)) load(id); }, has:id => can(id) && ready(id), load, ready,
+  // canRest：這隻有沒有坐下（1）、趴睡（2）的動作，載好了才算有。rest：休息、睡覺和起來時每格叫一次（lvl 0 起來、1 坐、2 睡），動作還在做回 true；now：直接擺好
+  canRest:(id, lvl) => can(id) && ready(id) && !!S.lay && !!S.lay.X.clips[lvl > 1 ? 'sleep' : 'sitidle'],
+  rest(dt, lvl, now){ const L = S.lay; if (!L) return false; if (now) { L.put(lvl, S.W); return lvl > 0; } return L.step(dt, lvl, S.W); },
   // 擺好骨頭，再把整隻繞四隻腳正中間轉到從 paint.see 度往下看的樣子（跟登山客的畫法一致，階梯上再放平一點）。只用身體的高度和斜度算，兩個都是慢慢變的，所以角度也是。
   // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
   // vw：轉視角時鏡頭怎麼轉（[c, s, tx, tz] 跟地面網格同一套；up：鏡頭比平常高幾公尺），沒轉就不給。姿勢和踏面先照沒轉過的算，再整隻換過去，最後才對著鏡頭放平
-  place(at, gnd, vw){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, W.pose(), W, at, MAT);
+  place(at, gnd, vw){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, S.lay && S.lay.k ? S.lay.pose() : W.pose(), W, at, MAT);
     const flat = [[at.x, at.y, at.z], [at.x, at.y + rise, at.z + D.span]], ctr = [at.x, at.y + rise / 2, at.z + D.span / 2];
     // 一個鏡頭看過去：go 換到那個鏡頭，turn 再繞四隻腳正中間放平，off 放平以後在畫面上差多少。放平多少照平常的鏡頭高度算，玩家把鏡頭抬高就真的看到背上；「階梯上再放平」是前後方向的，轉到側面就沒有、正面反過來
     const look = (q, up = 0) => { const go = q ? v => [q.c * v[0] + q.s * v[2] + q.tx, v[1], q.c * v[2] - q.s * v[0] + q.tz] : v => v, [, y0, z0] = go([ctr[0], ctr[1] + up, ctr[2]]), see = y => Math.max(0, Math.atan2(-y, z0) - V.see * Math.PI / 180), d = (q ? Math.min(see(y0), see(y0 + q.up)) : see(y0)) + Math.max(0, W.th) * W.w * V.level * (q ? q.c : 1), c = Math.cos(d), s = Math.sin(d);
@@ -346,5 +414,5 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
       w.g[0] += e[0]; w.g[1] += e[1]; });
     S.near = ease(1 + gnd(0) / PET3D.buried);
     S.flat = [Math.min(body[0][2], vw ? body[1][2] : 1e9) - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
-  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V; return c.actor({ mesh:S.D.mesh, img:S.img, mat:MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
+  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V, L = S.lay && S.lay.k ? S.lay : null; return c.actor({ mesh:L ? L.skin(MAT) : S.D.mesh, img:L && L.shut() && S.shut || S.img, mat:L ? L.X.id : MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
 })();
