@@ -5,7 +5,7 @@
   const DRAIN = 700;          // 走多少公尺用掉全部體力
   const REST = 5;             // 休息時每秒回復體力
   const NAP = 4;              // 打瞌睡時每秒回復體力
-  const BOOST = 2.2;          // 長按加速倍率
+  const BOOST = SX.BOOST;     // 長按加速倍率（數字在 data.js）
   const HOLD_MS = 180;        // 按多久算長按
   const OFFLINE_CAP = 7 * 24 * 3600;   // 關掉遊戲最多補走 7 天（2026-12-16 主人照兩年模擬推薦：48 小時 → 7 天，長程山兩天沒開不會停住）
   const AWAY_RARE_P = 0.25;   // 關掉遊戲時補抽奇遇：每次有這個機率連稀有奇遇一起抽（2026-12-16 主人照推薦：關著也有小機率遇到稀有，記進日記）
@@ -2034,7 +2034,7 @@
   // ───────── 個人紀錄（點地圖左上的標題、登山畫面的臉）─────────
   function openProfile(){
     // 走了多久：舊存檔還沒開始記秒數，用距離估（山友平均約每秒 0.7 公尺），前面加「約」
-    const S = SV.stats, km = (S.walked || 0) / 1000, est = (S.walked || 0) / 0.7, guess = (S.walkSec || 0) < est * 0.5, sec = guess ? est : S.walkSec;
+    const S = SV.stats, km = (S.walked || 0) / 1000, est = (S.walked || 0) / 0.7, guess = (S.walkSec || 0) < est * 0.5 / SX.PACE, sec = guess ? est : S.walkSec;
     const days = Math.max(1, Math.floor((Date.now() - new Date(SV.born)) / 864e5) + 1);
     const tops = Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), peaks = SX.MOUNTAINS.filter(m => SV.done[m.id]);
     const high = peaks.reduce((a, m) => Math.max(a, m.alt), 0);
