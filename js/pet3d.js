@@ -310,29 +310,36 @@ function matrices(D, pose, B, at, out){
 // 骨頭的動作跟 .bin 同一種存法；多一份「皮的小形狀」：腿摺起來時皮碰到皮要擠開，只靠骨頭帶皮會穿過去，所以每個點另外存離開多少（跟著它最主要的那根骨頭轉）。
 // 起來＝同一段倒著播。這段時間身體的點在這裡算好，直接交鏡頭座標給顯示卡，顯示卡程式不用改。
 // 背包的點跟自己的骨頭走，再加上底下那塊皮（三個身體點照比例）的小形狀，皮擠到哪背包就跟到哪
-const LAY = { up:1.6, mix:0.4, turn:8 };   // up：起來比坐下快幾倍；mix：從呼吸的任一格換過去幾秒接順；turn：坐到一半改主意，多快換方向
-function decodeRest(D, ab){
+const LAY = { up:1.6, mix:0.4, turn:8, still:1e-4, slice:2 };   // up：起來比坐下快幾倍；mix：從呼吸的任一格換過去幾秒接順；turn：坐到一半改主意，多快換方向；still：位置和鏡頭差不到這麼多就當沒動；slice：解檔一格最多做幾毫秒
+// 一小塊一小塊解：每個 yield 是可以先停的地方，由 bySlice 決定停不停。全部解完才放進 D.lay
+function* decodeRest(D, ab){
   const hl = new DataView(ab).getUint32(0, true), X = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, hl))), base = 4 + hl;
-  const planes = (at, N, ch) => { const T = N * ch, b = new Uint8Array(ab, base + at, T * 2), F = new Int16Array(T); for (let q = 0; q < ch; q++) { let v = 0; for (let f = 0; f < N; f++) { const o = q * N + f; v = (v + (b[o] | b[T + o] << 8)) << 16 >> 16; F[f * ch + q] = v; } } return F; };
+  const row = (b, T, N, ch, F, q0, q1) => { for (let q = q0; q < q1; q++) { let v = 0; for (let f = 0; f < N; f++) { const o = q * N + f; v = (v + (b[o] | b[T + o] << 8)) << 16 >> 16; F[f * ch + q] = v; } } };
+  const planes = function*(at, N, ch){ const T = N * ch, b = new Uint8Array(ab, base + at, T * 2), F = new Int16Array(T), n = Math.ceil(4096 / N); for (let q = 0; q < ch; q += n) { row(b, T, N, ch, F, q, Math.min(ch, q + n)); yield; } return F; };
   const mv = X.move = new Uint16Array(ab.slice(base + X.moveAt, base + X.moveAt + X.nm * 2)), weld = (X.dom = new Uint8Array(ab, base + X.domAt, X.nw), X.weld = new Uint16Array(ab.slice(base + X.weldAt, base + X.weldAt + D.mesh.skin * 2)));
-  const pool = planes(X.pool[1], X.pool[0], X.nm * 3);
-  for (const k in X.clips) { const c = X.clips[k]; c.F = planes(c.at, c.n, D.main.length * 7); c.len = c.loop ? c.n * c.every : (c.n - 1) * c.every; }
+  const pool = yield* planes(X.pool[1], X.pool[0], X.nm * 3);
+  for (const k in X.clips) { const c = X.clips[k]; c.F = yield* planes(c.at, c.n, D.main.length * 7); c.len = c.loop ? c.n * c.every : (c.n - 1) * c.every; }
   X.pool = pool;
   // 焊起來的點：站姿位置、跟哪幾根骨頭、各幾成、最主要的那根
   const M = D.mesh, v = new DataView(M.vb.buffer, M.vb.byteOffset), all = new Uint16Array(M.nv), under = []; let nw = X.nw; all.set(weld); X.weld = all;
-  if (M.bag) { const at = {}; for (let i = M.skin; i < M.nv; i++) { const o = i * 24, k = [0, 2, 4].map(q => v.getUint16(o + q, true)).join(); if (at[k] == null) { at[k] = nw++; under.push(i - M.skin); } all[i] = at[k]; } }   // 背包自己焊，接在身體後面
+  if (M.bag) { const at = {}; for (let i = M.skin; i < M.nv; i++) { if (i % 128 === 0) yield; const o = i * 24, k = [0, 2, 4].map(q => v.getUint16(o + q, true)).join(); if (at[k] == null) { at[k] = nw++; under.push(i - M.skin); } all[i] = at[k]; } }   // 背包自己焊，接在身體後面
   X.on = new Uint16Array(under.length * 3); X.by = new Float32Array(under.length * 3); under.forEach((b, i) => { for (let k = 0; k < 3; k++) { X.on[i * 3 + k] = weld[M.bag.on[b * 3 + k]]; X.by[i * 3 + k] = M.bag.by[b * 3 + k] / 255; } });
   X.nt = nw; X.mv = new Float32Array(X.nw * 3); const V = X.V = new Float32Array(nw * 3), J = X.J = new Uint8Array(nw * 4), G = X.G = new Float32Array(nw * 4), seen = new Uint8Array(nw);
-  for (let i = 0; i < M.nv; i++) { const w = all[i], o = i * 24; if (seen[w]) continue; seen[w] = 1; for (let k = 0; k < 4; k++) { if (k < 3) V[w * 3 + k] = M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k]; J[w * 4 + k] = v.getUint8(o + 12 + k); G[w * 4 + k] = v.getUint8(o + 16 + k) / 255; } }
+  yield; for (let i = 0; i < M.nv; i++) { if (i % 512 === 0) yield; const w = all[i], o = i * 24; if (seen[w]) continue; seen[w] = 1; for (let k = 0; k < 4; k++) { if (k < 3) V[w * 3 + k] = M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k]; J[w * 4 + k] = v.getUint8(o + 12 + k); G[w * 4 + k] = v.getUint8(o + 16 + k) / 255; } }
   X.D = Object.create(D); X.D.clips = X.clips;   // local() 照用
-  for (const k of ['sit', 'lie']) { const C = X.clips[k], n = C.len + 1, Q = [], P = [], W = [], O = [], at = D.legIx.map(() => []); for (let i = 0; i < n; i++) { local(X.D, k, i, Q, P); world(X.D, Q, P, W, O); D.legIx.forEach((l, q) => at[q].push(O[l.b[3]])); }
+  for (const k of ['sit', 'lie']) { const C = X.clips[k], n = C.len + 1, Q = [], P = [], W = [], O = [], at = D.legIx.map(() => []); for (let i = 0; i < n; i++) { local(X.D, k, i, Q, P); world(X.D, Q, P, W, O); D.legIx.forEach((l, q) => at[q].push(O[l.b[3]])); yield; }
     C.foot = at.map(a => { const go = a.map((p, i) => len(sub(p, a[Math.max(0, i - 1)])) > 0.0006 || len(sub(p, a[Math.min(n - 1, i + 1)])) > 0.0006), u = new Float32Array(n).fill(-1); for (let i = 0; i < n; i++) if (go[i]) { let e = i; while (e < n && go[e]) e++; for (let j = i; j < e; j++) u[j] = (j - i) / Math.max(1, e - 1 - i); i = e; } return u; }); }   // 每隻腳：-1＝踩著，0～1＝抬起來走到哪
   X.mesh = { nv:M.nv, ni:M.ni, no:M.no, ib:M.ib, vb:M.vb.slice(), lo:[0, 0, 0], size:[1, 1, 1], live:1 }; X.id = new Float32Array(D.bones.length * 12); X.id[0] = X.id[5] = X.id[10] = 1;
-  { const a = new DataView(X.mesh.vb.buffer); for (let i = 0; i < M.nv; i++) { a.setUint32(i * 24 + 12, 0, true); a.setUint32(i * 24 + 16, 255, true); } }
-  X.p = new Float32Array(nw * 3); X.q = new Float32Array(nw * 3); X.tri = new Uint16Array(M.ni); for (let i = 0; i < M.ni; i++) X.tri[i] = all[M.ib[i]]; D.lay = X; return X;
+  yield; const U = X.out = new Uint32Array(X.mesh.vb.buffer); for (let i = 0; i < M.nv; i++) { U[i * 6 + 3] = 0; U[i * 6 + 4] = 255; }
+  // 算皮要用的都先換成「第幾個數字」，每格少乘很多次：J 骨頭從哪開始、H 這點跟幾根骨頭（從最重的排）、weld／tri 第幾個數字、flag 法線第 4 個數
+  yield; { const j2 = new Uint16Array(nw * 4), H = X.H = new Uint8Array(nw); for (let i = 0; i < nw; i++) { if (i % 512 === 0) yield; let c = 0; for (let k = i * 4; k < i * 4 + 4; k++) if (G[k] > 0) { const g = G[k], j = J[k]; G[i * 4 + c] = g; j2[i * 4 + c++] = j * 12; } H[i] = c; } X.J = j2; }
+  yield; X.weld = all.map(w => w * 3); X.flag = new Uint32Array(M.nv); for (let i = 0; i < M.nv; i++) X.flag[i] = U[i * 6 + 2] & 0xff000000; X.pack = new Uint32Array(nw * 3);
+  X.p = new Float32Array(nw * 3); X.q = new Float32Array(nw * 3); X.tri = new Uint16Array(M.ni); for (let i = 0; i < M.ni; i++) { if (i % 4096 === 0) yield; X.tri[i] = X.weld[M.ib[i]]; } D.lay = X;
 }
+// 每格只做 LAY.slice 毫秒，其他留給畫面；ok()＝還要不要（換一隻寵物就不解了）
+const bySlice = (g, ok) => new Promise((done, no) => { const f = () => { if (!ok()) return; const t = performance.now(); try { while (performance.now() - t < LAY.slice) if (g.next().done) return done(); } catch (e) { return no(e); } requestAnimationFrame(f); }; requestAnimationFrame(f); });
 // lvl：0 站、1 坐、2 趴睡。k 是 null＝站著（交回 Walker）
-function Lay(D){ this.D = D; this.X = D.lay; this.k = null; this.c = 0; this.v = 0; this.old = null; this.m = 0; }
+function Lay(D){ this.D = D; this.X = D.lay; this.k = null; this.c = 0; this.v = 0; this.old = null; this.m = 0; this.turn = 0; this.drawn = this.eye = null; }
 Lay.prototype = {
   go(k, c, fade){ if (fade) { this.old = this.now(); this.m = 1; } this.k = k; this.c = c; },
   // 直接擺好，不演過去的動作（剛進畫面、從手繪換過來）
@@ -356,17 +363,33 @@ Lay.prototype = {
     if (this.m > 0 && this.old) { const o = this.old, e = ease(this.m); for (const b of this.D.main) { Q[b] = qmix(Q[b], o.Q[b], e); P[b] = vmix(P[b], o.P[b], e); } for (let k = 0; k < n; k++) S[k] += ((o.S ? o.S[k] : 0) - S[k]) * e; }
     return { Q, P, S }; },
   pose(){ const D = this.D, { Q, P, S } = this.now(), W = [], O = []; this.S = S; world(D, Q, P, W, O); for (const [b, p, c] of D.helpIx) { const q = W[b] = qmix(W[p], W[c], 0.5), r = D.rest; O[b] = mul(add(add(O[p], qrot(W[p], sub(r[b], r[p]))), add(O[c], qrot(W[c], sub(r[b], r[c])))), 0.5); } return { W, O }; },
-  // mat：place() 算完的骨頭（鏡頭座標）→ 身體每個點直接放到鏡頭座標
-  skin(mat){
-    const X = this.X, p = X.p, q = X.q, V = X.V, J = X.J, G = X.G, n = X.nt, nw = X.nw, mv = X.mv, on = X.on, by = X.by, S = this.S; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (let i = 0; i < n; i++) { const x = V[i * 3], y = V[i * 3 + 1], z = V[i * 3 + 2]; let a = 0, b = 0, c = 0; for (let k = i * 4, e = k + 4; k < e; k++) { const w = G[k]; if (!w) continue; const o = J[k] * 12; a += w * (mat[o] * x + mat[o + 1] * y + mat[o + 2] * z + mat[o + 3]); b += w * (mat[o + 4] * x + mat[o + 5] * y + mat[o + 6] * z + mat[o + 7]); c += w * (mat[o + 8] * x + mat[o + 9] * y + mat[o + 10] * z + mat[o + 11]); } p[i * 3] = a; p[i * 3 + 1] = b; p[i * 3 + 2] = c; }
-    for (let m = 0; m < X.nm; m++) { const i = X.move[m] * 3, o = X.dom[X.move[m]] * 12, x = S[m * 3], y = S[m * 3 + 1], z = S[m * 3 + 2]; for (let k = 0; k < 3; k++) p[i + k] += mv[i + k] = mat[o + k * 4] * x + mat[o + k * 4 + 1] * y + mat[o + k * 4 + 2] * z; }
-    for (let i = 0; i < on.length; i++) { const o = (nw + (i / 3 | 0)) * 3, a = on[i] * 3; for (let k = 0; k < 3; k++) p[o + k] += mv[a + k] * by[i]; }
-    q.fill(0); const T = X.tri; for (let t = 0; t < T.length; t += 3) { const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uz * vy - uy * vz, y = ux * vz - uz * vx, z = uy * vx - ux * vy; for (const o of [a, b, c]) { q[o] += x; q[o + 1] += y; q[o + 2] += z; } }   // 鏡頭座標左右手相反，叉積反過來乘
-    for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const v = p[i * 3 + k]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
-    const M = X.mesh, U = new Uint16Array(M.vb.buffer), N = new Int8Array(M.vb.buffer); for (let k = 0; k < 3; k++) { M.lo[k] = lo[k]; M.size[k] = hi[k] - lo[k]; }
-    for (let i = 0; i < M.nv; i++) { const w = X.weld[i] * 3, l = 127 / (Math.hypot(q[w], q[w + 1], q[w + 2]) || 1); for (let k = 0; k < 3; k++) { U[i * 12 + k] = Math.round((p[w + k] - lo[k]) / M.size[k] * 65535); N[i * 24 + 8 + k] = Math.round(q[w + k] * l); } }
-    return M;
+  // mat：place() 算完的骨頭（鏡頭座標）→ 身體每個點直接放到鏡頭座標。分三步：移點、算法線、收成顯示卡的格式
+  // 睡著只有呼吸，很慢：一格做一步，三格更新一次；鏡頭動了、坐著（頭和尾巴會動）、在坐下或起來，就一格全部做完
+  // eye：站在哪、鏡頭怎麼看（place() 給的一排數字）
+  skin(mat, eye){
+    const X = this.X, last = this.eye, calm = this.k === 'sleep' && !(this.m > 0) && this.drawn === this.k && last && eye.every((v, i) => Math.abs(v - last[i]) <= LAY.still);
+    if (!calm) { this.eye = eye; this.move(mat); this.norm(); this.fill(); this.turn = 0; this.drawn = this.k; X.mesh.live = 1; return X.mesh; }
+    if (this.turn === 0) this.move(mat); else if (this.turn === 1) this.norm(); else this.fill(); X.mesh.live = this.turn === 2 ? 1 : 0; this.turn = (this.turn + 1) % 3; return X.mesh;
+  },
+  move(mat){
+    const X = this.X, p = X.p, V = X.V, J = X.J, G = X.G, H = X.H, n = X.nt * 3, S = this.S, mv = X.mv, on = X.on, by = X.by, dom = X.dom, move = X.move, nm = X.nm, nb = X.nw * 3;
+    for (let i = 0, k = 0, h = 0; i < n; i += 3, k += 4, h++) {
+      const x = V[i], y = V[i + 1], z = V[i + 2], c = H[h]; let o = J[k], w = G[k], a = w * (mat[o] * x + mat[o + 1] * y + mat[o + 2] * z + mat[o + 3]), b = w * (mat[o + 4] * x + mat[o + 5] * y + mat[o + 6] * z + mat[o + 7]), d = w * (mat[o + 8] * x + mat[o + 9] * y + mat[o + 10] * z + mat[o + 11]);
+      for (let e = k + 1; e < k + c; e++) { o = J[e]; w = G[e]; a += w * (mat[o] * x + mat[o + 1] * y + mat[o + 2] * z + mat[o + 3]); b += w * (mat[o + 4] * x + mat[o + 5] * y + mat[o + 6] * z + mat[o + 7]); d += w * (mat[o + 8] * x + mat[o + 9] * y + mat[o + 10] * z + mat[o + 11]); }
+      p[i] = a; p[i + 1] = b; p[i + 2] = d; }
+    for (let m = 0, s = 0; m < nm; m++, s += 3) { const v = move[m], i = v * 3, o = dom[v] * 12, x = S[s], y = S[s + 1], z = S[s + 2]; p[i] += mv[i] = mat[o] * x + mat[o + 1] * y + mat[o + 2] * z; p[i + 1] += mv[i + 1] = mat[o + 4] * x + mat[o + 5] * y + mat[o + 6] * z; p[i + 2] += mv[i + 2] = mat[o + 8] * x + mat[o + 9] * y + mat[o + 10] * z; }
+    for (let i = 0, o = nb; i < on.length; i++) { const a = on[i] * 3, w = by[i]; p[o] += mv[a] * w; p[o + 1] += mv[a + 1] * w; p[o + 2] += mv[a + 2] * w; if (i % 3 === 2) o += 3; }
+  },
+  norm(){
+    const X = this.X, p = X.p, q = X.q, T = X.tri, n = T.length; q.fill(0);   // 鏡頭座標左右手相反，叉積反過來乘
+    for (let t = 0; t < n; t += 3) { const a = T[t], b = T[t + 1], c = T[t + 2], px = p[a], py = p[a + 1], pz = p[a + 2], ux = p[b] - px, uy = p[b + 1] - py, uz = p[b + 2] - pz, vx = p[c] - px, vy = p[c + 1] - py, vz = p[c + 2] - pz, x = uz * vy - uy * vz, y = ux * vz - uz * vx, z = uy * vx - ux * vy; q[a] += x; q[a + 1] += y; q[a + 2] += z; q[b] += x; q[b + 1] += y; q[b + 2] += z; q[c] += x; q[c + 1] += y; q[c + 2] += z; }
+  },
+  fill(){
+    const X = this.X, M = X.mesh, p = X.p, q = X.q, K = X.pack, n = X.nt * 3; let ax = 1e9, ay = 1e9, az = 1e9, bx = -1e9, by = -1e9, bz = -1e9;
+    for (let i = 0; i < n; i += 3) { const x = p[i], y = p[i + 1], z = p[i + 2]; if (x < ax) ax = x; if (x > bx) bx = x; if (y < ay) ay = y; if (y > by) by = y; if (z < az) az = z; if (z > bz) bz = z; }
+    M.lo[0] = ax; M.lo[1] = ay; M.lo[2] = az; M.size[0] = bx - ax; M.size[1] = by - ay; M.size[2] = bz - az; const kx = 65535 / M.size[0], ky = 65535 / M.size[1], kz = 65535 / M.size[2];
+    for (let i = 0; i < n; i += 3) { const x = q[i], y = q[i + 1], z = q[i + 2], l = 127 / (Math.sqrt(x * x + y * y + z * z) || 1); K[i] = (p[i] - ax) * kx + 0.5 | ((p[i + 1] - ay) * ky + 0.5) << 16; K[i + 1] = (p[i + 2] - az) * kz + 0.5; K[i + 2] = (x * l + 127.5 | 0) - 127 & 255 | ((y * l + 127.5 | 0) - 127 & 255) << 8 | ((z * l + 127.5 | 0) - 127 & 255) << 16; }
+    const U = X.out, F = X.flag, w = X.weld, m = M.nv; for (let i = 0, o = 0; i < m; i++, o += 6) { const k = w[i]; U[o] = K[k]; U[o + 1] = K[k + 1]; U[o + 2] = K[k + 2] | F[i]; }
   }
 };
 
@@ -379,7 +402,7 @@ function load(id){
   const unzip = r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), get = u => fetch('art/pets/' + u).then(r => { if (!r.ok) throw new Error(u); return r; }), im = new Image(); im.noAtlas = true;   // 自己一張貼圖，不放進圖集
   get('files.json').then(r => r.json()).then(ver => { const u = f => f + '?v=' + ver[f], rest = id + '_rest.bin';
     return Promise.all([get(u(id + '.bin')).then(unzip), new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'art/pets/' + u(id + '.webp'); }).then(() => im.decode()), compiled()]).then(([ab]) => { if (S.id !== id) return; const D = decode(ab); S.D = D; S.img = im; S.W = new Walker(D);
-      if (ver[rest]) get(u(rest)).then(unzip).then(ab => { if (S.D === D) { decodeRest(D, ab); S.lay = new Lay(D); } }).catch(() => {}); });   // 坐下、趴睡的動作晚一點載，走路不用等它；沒有這個檔、載不到就照舊畫手繪的。閉眼的貼圖畫好以後也在這裡載進 S.shut
+      if (ver[rest]) get(u(rest)).then(unzip).then(ab => bySlice(decodeRest(D, ab), () => S.D === D)).then(() => { if (S.D === D) S.lay = new Lay(D); }).catch(() => {}); });   // 坐下、趴睡的動作晚一點載，走路不用等它；沒有這個檔、載不到就照舊畫手繪的。閉眼的貼圖畫好以後也在這裡載進 S.shut
   }).catch(() => { S.bad[id] = 1; if (S.id === id) S.id = null; });
 }
 const can = id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStream === 'function', ready = id => S.id === id && !!S.W;
@@ -393,6 +416,7 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
   // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
   // vw：轉視角時鏡頭怎麼轉（[c, s, tx, tz] 跟地面網格同一套；up：鏡頭比平常高幾公尺），沒轉就不給。姿勢和踏面先照沒轉過的算，再整隻換過去，最後才對著鏡頭放平
   place(at, gnd, vw){ const D = S.D, W = S.W, V = PET3D.paint, rise = W.hF - W.hB; matrices(D, S.lay && S.lay.k ? S.lay.pose() : W.pose(), W, at, MAT);
+    S.eye = [at.x, at.y, at.z, at.yaw || 0, W.th, W.py, W.sh, W.hF, W.hB, W.w, ...(vw ? [vw.c, vw.s, vw.tx, vw.tz, vw.up] : [1, 0, 0, 0, 0])];
     const flat = [[at.x, at.y, at.z], [at.x, at.y + rise, at.z + D.span]], ctr = [at.x, at.y + rise / 2, at.z + D.span / 2];
     // 一個鏡頭看過去：go 換到那個鏡頭，turn 再繞四隻腳正中間放平，off 放平以後在畫面上差多少。放平多少照平常的鏡頭高度算，玩家把鏡頭抬高就真的看到背上；「階梯上再放平」是前後方向的，轉到側面就沒有、正面反過來
     const look = (q, up = 0) => { const go = q ? v => [q.c * v[0] + q.s * v[2] + q.tx, v[1], q.c * v[2] - q.s * v[0] + q.tz] : v => v, [, y0, z0] = go([ctr[0], ctr[1] + up, ctr[2]]), see = y => Math.max(0, Math.atan2(-y, z0) - V.see * Math.PI / 180), d = (q ? Math.min(see(y0), see(y0 + q.up)) : see(y0)) + Math.max(0, W.th) * W.w * V.level * (q ? q.c : 1), c = Math.cos(d), s = Math.sin(d);
@@ -414,5 +438,5 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
       w.g[0] += e[0]; w.g[1] += e[1]; });
     S.near = ease(1 + gnd(0) / PET3D.buried);
     S.flat = [Math.min(body[0][2], vw ? body[1][2] : 1e9) - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
-  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V, L = S.lay && S.lay.k ? S.lay : null; return c.actor({ mesh:L ? L.skin(MAT) : S.D.mesh, img:L && L.shut() && S.shut || S.img, mat:L ? L.X.id : MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
+  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V, L = S.lay && S.lay.k ? S.lay : null; return c.actor({ mesh:L ? L.skin(MAT, S.eye) : S.D.mesh, img:L && L.shut() && S.shut || S.img, mat:L ? L.X.id : MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
 })();
