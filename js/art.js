@@ -458,6 +458,8 @@ A.stats = function(){
 // 開遊戲：先讀 manifest 和存起來的結果，等 game.js 說要進哪個畫面（A.boot），只解開那個畫面的圖
 let bootReq = null, bootGo = null;
 A.boot = function(screen, o){ bootReq = { screen, o }; if (bootGo) bootGo(); };
+const hadSw = !!(navigator.serviceWorker && navigator.serviceWorker.controller);   // 這次開頁面是不是一開始就有 sw.js 在存檔
+if (performance.setResourceTimingBufferSize) performance.setResourceTimingBufferSize(3000);   // 載入紀錄預設只記 250 筆，圖比這多（idleWork 補存要看）
 function load(){
   const T0 = performance.now(); try { performance.mark('art-boot-start'); } catch (e) {}
   const man = fetch('art/manifest.json', { cache:'no-cache' }).then(r => r.ok ? r.json() : []).catch(() => []);
@@ -501,10 +503,16 @@ function load(){
 function idleWork(list){
   const rest = all.filter(id => !lib[id] && !(GR.ONDEMAND && GR.ONDEMAND.test(id))).map(id => urls[id]).concat(all.filter(thumbOk).map(thumbUrl));   // 林相的樹只在用得到的山才下載；先做好的小圖也存進美術快取（之後打開背包不用等網路）
   const next = () => { const u = rest.shift(); if (!u) return; fetch(u).then(r => r.blob()).catch(() => null).then(() => setTimeout(next, 50)); };
-  // 小圖要經過 sw.js 才會存進美術快取：第一次開遊戲時 sw.js 還沒接手，等它接手（controllerchange）再下載，不然之後離線打開會是破圖
-  const sw = navigator.serviceWorker;
-  if (sw && sw.controller) setTimeout(next, 2000);
-  else if (sw) sw.addEventListener('controllerchange', () => setTimeout(next, 2000), { once:true });
+  // 要經過 sw.js 才會存進快取：第一次開遊戲時 sw.js 還沒接手，等它接手（controllerchange）再做，不然之後離線打開會是破圖。
+  // 接手前已經載過的圖、3D 模型和程式（瀏覽器的載入紀錄）也補存；網址相同，多半直接拿瀏覽器的暫存
+  const sw = navigator.serviceWorker; let going = false;
+  const start = () => { if (!going) { going = true; next(); } };
+  const missed = async () => {
+    const seen = new Set(performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(location.origin + '/') && /\/(art|audio|js|vendor|icons)\//.test(u)));
+    for (const u of seen) if (!await caches.match(u)) await fetch(u).then(r => r.blob()).catch(() => null);
+  };
+  const onSw = () => setTimeout(() => missed().catch(() => {}).then(start), 2000);
+  if (sw && typeof caches !== 'undefined') { if (sw.controller) { if (hadSw) setTimeout(start, 2000); else onSw(); } sw.addEventListener('controllerchange', onSw); }
   setTimeout(() => store().then(c => c && c.keys().then(ks => {
     const ok = new Set(); all.forEach(id => { ok.add(sk('relit', id, items[id].v)); ok.add(sk('trim', id, iconV(id))); });
     ks.forEach(r => { const u = new URL(r.url), p = u.pathname.slice(u.pathname.indexOf('art-prep/')) + u.search; if (p !== 'art-prep/' + KEY + '/meta.json' && !ok.has(p)) c.delete(r); });

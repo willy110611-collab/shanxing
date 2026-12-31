@@ -2213,18 +2213,23 @@
     const seen = !(st.frontAt && Date.now() - st.frontAt > SX.TOPVIEW.WAIT_H * 3600e3), seenNew = seen && !SV.seenTop[M.id];   // 親眼登頂：一路在線走上來，或登山客在山頂前等你的時間內回來
     if (seenNew) SV.seenTop[M.id] = today();
     const m = M, rec = topRecord(m, st, wx);
-    setTimeout(() => {
-      if (M !== m) return;
+    let pic = null, duoPic = null; topWait = m;   // pic、duoPic：這次的登頂照、合照（相簿裡的那一筆）
+    afterCheer(shoot, () => {
+      if (M !== m) { topWait = null; return; }
       if (seen && SX.art.has('summit_' + m.id)) topView(m, card); else card();
-    }, 1400);
-    function card(){
+    });
+    const duoF = amates.filter(f => SX.affHas(f.lv, 'duo')).sort((a, b) => b.lv - a.lv)[0];   // 好感 Lv5：多一張兩人合照（等級最高的那位好友站在旁邊）；Lv10：兩人名字刻在山頂石頭上
+    // 登頂照先拍好存好，不等歡呼和登頂畫面：等的時候離開這座山，照片也已經在相簿裡
+    function shoot(){
       if (M !== m) return;
-      const img = SC.snapshot();
-      if (img) { SV.photos.push({ id:M.id, m:M.dist, alt:M.alt, img, cap:`${M.name}・登頂`, wx:wxText(wx) || '晴', date:today() }); imgDirty = true; save(); }
-      // 好感 Lv5：多一張兩人合照（等級最高的那位好友站在旁邊）；Lv10：兩人名字刻在山頂石頭上
-      const duoF = amates.filter(f => SX.affHas(f.lv, 'duo')).sort((a, b) => b.lv - a.lv)[0];
-      const duoImg = duoF ? SC.snapshot(null, { name:duoF.name, pet:SX.affHas(duoF.lv, 'pet') ? duoF.pet : null }) : '';
-      if (duoImg) { SV.photos.push({ id:M.id, m:M.dist, alt:M.alt, img:duoImg, cap:`${M.name}・和${duoF.name}的合照`, wx:wxText(wx) || '晴', date:today() }); imgDirty = true; save(); }
+      const keep = (img, cap) => { if (!img) return null; const p = { id:m.id, m:m.dist, alt:m.alt, img, cap, wx:wxText(wx) || '晴', date:today() }; SV.photos.push(p); imgDirty = true; return p; };
+      pic = keep(SC.snapshot(), `${m.name}・登頂`);
+      if (duoF) duoPic = keep(SC.snapshot(null, { name:duoF.name, pet:SX.affHas(duoF.lv, 'pet') ? duoF.pet : null }), `${m.name}・和${duoF.name}的合照`);
+      save();
+    }
+    function card(){
+      topWait = null;
+      if (M !== m) return;
       const me = (SX.social && SX.social.acct && SX.social.acct.name) || '我', carved = amates.filter(f => SX.affHas(f.lv, 'life')).map(f => f.name);
       const r = $('#app').getBoundingClientRect(); MO.sparks(r.left + r.width/2, r.top + r.height*0.4, 24); MO.petals(MO.petalKind(M), 40);
       const wall = SV.userPhotos.filter(p => p.mountainId === M.id && bandOf(p.m) >= M.dist);
@@ -2232,8 +2237,8 @@
       modal(`${SX.art.img(groupArt('summit_', M.id), '', 'artImg summitArt')}<h3>抵達終點！</h3>
         <div class="summitBig"><b>${M.name} ${M.alt.toLocaleString('en-US')} m</b>${M.end}</div>
         ${rec}
-        ${img ? `<div class="pol"${photoAttrs(SV.photos[SV.photos.length - (duoImg ? 2 : 1)])}><img src="${img}"><p>${M.name}・登頂紀念</p></div>` : ''}
-        ${duoImg ? `<div class="pol"${photoAttrs(SV.photos[SV.photos.length - 1])}><img src="${duoImg}"><p>和${escH(duoF.name)}的合照</p></div>` : ''}
+        ${pic ? `<div class="pol"${photoAttrs(pic)}><img src="${pic.img}"><p>${M.name}・登頂紀念</p></div>` : ''}
+        ${duoPic ? `<div class="pol"${photoAttrs(duoPic)}><img src="${duoPic.img}"><p>和${escH(duoF.name)}的合照</p></div>` : ''}
         ${carved.length ? `<p class="summitBig carved">山頂的石頭上刻著：${escH(me)} ＆ ${carved.map(escH).join(' ＆ ')}</p>` : ''}
         ${stamp ? '<p class="summitBig">背包裡多了一枚登頂紀念章。</p>' : ''}
         ${gift ? `<div class="giftRow ${RAR_CLS[gift.rarity] || ''}" style="${RAR_BG[gift.rarity] || ''}">${trSvg(gift)}<span><small>第一次登頂的禮物</small><b>${gift.name}</b><span class="chip" style="background:${RAR_COL[gift.rarity]}">${gift.rarity}</span></span></div>` : ''}
@@ -2255,6 +2260,18 @@
       if ($('#aStay')) $('#aStay').onclick = () => { A.pop(); closeModal(); if (SV.cur === m.id) SV.cur = null; save(); unpark(); };
       checkQuests();
     }
+  }
+  // 登頂畫面什麼時候出來：3D 登山客在歡呼就等他做完（還剩幾秒由 js/full3d.js 說），點一下畫面就不等；手繪的登山客照舊 1.4 秒。登頂次數、獎勵在這之前都已經算好存好
+  let topWait = null;   // 剛登頂、登頂卡片還沒出來的那座山：隊長這時帶隊出發，先看完登頂卡片再換過去（followSwitch），卡片不會漏掉
+  function afterCheer(shoot, show){
+    const sc = $('#scrClimb'), F3 = SX.full3d; let down = false, skip = false;
+    const press = () => { down = true; }, tap = e => { if (down && !e.target.closest('button')) skip = true; };   // 到山頂那一刻還按著快走，放開不算點
+    sc.addEventListener('pointerdown', press, true); sc.addEventListener('click', tap, true);
+    const look = () => {
+      if (!skip && F3 && F3.cheerLeft && F3.cheerLeft() > 0) { setTimeout(look, 50); return; }
+      sc.removeEventListener('pointerdown', press, true); sc.removeEventListener('click', tap, true); show();
+    };
+    setTimeout(() => { shoot(); look(); }, 1400);
   }
   // 登頂紀錄卡：這趟花多久、爬升、天氣、遇到幾次奇遇、這座山的一句話（舊存檔沒有出發時間就不寫花多久）
   function topRecord(m, p, w){
@@ -2335,7 +2352,7 @@
     notice(`${m.name}的進度回來了，從 ${(k.prog.dist / 1000).toFixed(1)} 公里接著走`, 3600);
   }
   // 正在登山畫面看著別座山（例如在上一座山頂等）而且沒有視窗開著：換到隊伍現在這座（只換隊伍的那一趟）
-  function followSwitch(){ const tr = onTrail(); if (screen === 'climb' && tr && SV.prog[tr].team && M && M.id !== tr && !$('#modal').classList.contains('on')) startClimb(tr, true, true); }
+  function followSwitch(){ const tr = onTrail(); if (screen === 'climb' && tr && SV.prog[tr].team && M && M.id !== tr && M !== topWait && !$('#modal').classList.contains('on')) startClimb(tr, true, true); }
   // 離開這一趟（下山、離隊、隊伍解散）：記成算過了（不會再被放回、不會重複入帳），隊伍寶物袋照走到的比例分我那幾件
   function teamLeave(key, frac){
     const F = followOf(), info = F.trips[key];
@@ -3328,9 +3345,10 @@
   }
   function guideTick(){
     const s = guideStep(); if (!s) return;
+    const L = $('#loading'), busy = (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || !!$('.mtLoad');
+    if (busy) gd.t0 = Date.now();   // 讀取畫面還蓋著：等的時間不算，網路慢不會自己跳過步驟
     const d = GUIDE_DO[s.id], late = Date.now() - gd.t0 > GUIDE_SKIP_MS;
     if (d.done && d.done()) return guideNext();
-    const L = $('#loading'), busy = (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || !!$('#mtLoad.on');
     const t = d.spot ? d.spot() : null, r = t && t.getBoundingClientRect ? t.getBoundingClientRect() : t;
     const show = !busy && (d.spot ? !!r : !d.when || d.when());
     if (!show) { gdEl.classList.remove('on'); if (late && !busy) guideNext(); return; }   // 一直等不到要亮的東西：自己跳到下一步，不卡住
