@@ -1909,9 +1909,13 @@ function gearTick(){
       if (cur.next === file) continue; cur.next = file;
       Promise.all([gearLoad(file), w.rain ? gearLoad(w.rain) : null]).then(([sc]) => { if (h.gear[sl] !== cur || cur.next !== file) return; if (!sc) { cur.file = file; return; } gearOff(cur); gearAttach(h, h.gear[sl] = { id, file, slot:sl, fit, objs:[], poles:null }, sc); });
       continue; }
+    if (cur && cur.objs.length && id) {   // 換另一件：新的載好才換，載不到（斷網）就留著原本那件，不整個換回手繪
+      const key = file + '|' + fit; if (cur.next === key) continue; cur.next = key;
+      gearLoad(file).then(sc => sc || file === id ? sc : gearLoad(id)).then(sc => { if (h.gear[sl] !== cur || cur.next !== key || !sc) return; gearOff(cur); if (sl === 'hat') { RG.hatOff = false; bodyFaces(RG); } gearAttach(h, h.gear[sl] = { id, file, slot:sl, fit, objs:[], poles:null }, sc); });
+      continue; }
     if (cur) gearOff(cur); if (sl === 'hat') { RG.hatOff = false; bodyFaces(RG); }   // 帽子拿掉：圓邊帽先回來，新帽子載好再藏
     const e = GR[sl] = id ? { id, file, slot:sl, fit, objs:[], poles:null } : null; if (!e) continue;
-    gearLoad(file).then(sc => sc || file === id ? sc : gearLoad(id)).then(sc => { if (!sc) { if (HERO) quit('nogear'); return; } if (h.gear[sl] === e) gearAttach(h, e, sc); });   // 雨衣版背包載不到就用平常那份；平常那份也沒有才整個換回手繪
+    gearLoad(file).then(sc => sc || file === id ? sc : gearLoad(id)).then(sc => { if (!sc) { if (HERO && !h.ok) quit('nogear'); return; } /* 還沒換上 3D 以前載不到才整個畫手繪；已經是 3D 了就少這一件、人照樣是 3D */ if (h.gear[sl] === e) gearAttach(h, e, sc); });   // 雨衣版背包載不到就用平常那份；平常那份也沒有才整個換回手繪
   }
 }
 // 裝備自己帶貼圖（背包 512、登山杖 128×256、帽子和頭燈 256）：全部零件共用一張，用它畫；貼圖大小算進預算（同一張只算一次）
