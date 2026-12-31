@@ -2826,6 +2826,7 @@ function pet3dGo(s){
   E.want(s.pet); if (isRain || !E.has(s.pet)) return P3D.on = false;
   const w = E.state.W, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
   if (!P3D.on) { if (!(s.dt > 0)) return false; w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; }   // 拍照、暫停的那一格時間不動，腳還沒踩好，不換
+  w.pressing = gait.boost;   // 長按加速中：寵物照它決定走或小跑，不用從速度猜（js/pet3d.js）
   if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
   return true;
 }
