@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """寵物 3D 打包：主人收下的外形、貼圖、動作 → art/pets/<id>.bin（一個 gzip 檔：模型＋用到的動作）和 art/pets/<id>.webp（貼圖）。
-只換存法，不改外形和動作。讀的程式是 js/pet3d.js。用法：python art/pet3d_pack.py pets3d資料夾 上好色的寵物資料夾"""
-import sys, os, json, struct, gzip, hashlib, heapq, numpy as np
+只換存法，不改外形和動作。讀的程式是 js/pet3d.js。用法：python art/pet3d_pack.py pets3d資料夾 上好色的寵物資料夾
+黑熊、石虎已經包好、還沒有外框網格的檔：python art/pet3d_pack.py 補外框 收下的pets資料夾 bear leopardcat"""
+import sys, os, json, struct, gzip, hashlib, heapq, shutil, numpy as np
 from scipy.spatial.transform import Rotation as Ro
 from PIL import Image
 P, SK = sys.argv[1:3]; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pets')
@@ -98,5 +99,17 @@ def shiba():
     for k in (7, 19, 31, 43): K[f'halt{k}'] = (h[f'小跑停{k}'], cum(h[f'小跑停{k}_每格前進']), 1, {'from': ['trot', k], 'next': ['idle', 0]})
     legs = {s0 + s: [x + s for x in b] for s0, b in (('F', ('hum', 'fore', 'hand', 'fing')), ('B', ('fem', 'tib', 'foot', 'toe'))) for s in 'LR'}
     pack('shiba', D['N'], D['PAR'], D['HD'], K, {'legs': legs, 'keep': [[k, v] for k, v in enumerate(D['剩'])]})
-shiba()
+
+def outline(src, id_):
+    """收下的包好的檔（外框還是整個身體的面）→ 三角形重排、後面接少面外框；點、貼圖、動作一個數字都不改"""
+    b = gzip.decompress(open(f'{src}/{id_}.bin', 'rb').read()); n = struct.unpack('<I', b[:4])[0]; h = json.loads(b[4:4 + n]); d = b[4 + n:]; m = h['mesh']; assert not m.get('no') and not any(m['i'] < c['at'] < m['i'] + m['ni'] * 2 for c in h['clips'].values())
+    v = np.frombuffer(d, dtype=[('p', '<u2', 4), ('n', 'i1', 4), ('j', 'u1', 4), ('w', 'u1', 4), ('t', '<u2', 2)], count=m['nv'], offset=m['v']); ix = np.frombuffer(d, '<u2', m['ni'], m['i']).astype(int)
+    J = np.zeros((m['nv'], len(h['bones']))); np.add.at(J, (np.arange(m['nv'])[:, None], v['j'].astype(int)), v['w'] / 255.); ox = order(thin(v['p'][:, :3] / 65535. * m['size'] + m['lo'], J, ix, EDGE)); m.update(no=len(ox), i=len(d)); d += np.r_[order(ix), ox].astype('<u2').tobytes()
+    old, end = len(d) - (m['ni'] + m['no']) * 2, m['v'] + m['nv'] * 24; at = sorted([(c['at'], c) for c in h['clips'].values()], key=lambda x: x[0]); out = d[m['v']:end]; m['v'] = 0; out += b'\0' * (-len(out) % 4); m['i'], new = len(out), d[old:]; out += new + b'\0' * (-len(new) % 4)
+    for a, c in at: z = d[a:a + c['n'] * len(h['main']) * 14]; c['at'] = len(out); out += z + b'\0' * (-len(z) % 4)
+    j = json.dumps(h, ensure_ascii=False, separators=(',', ':')).encode(); j += b' ' * (-(len(j) + 4) % 4); open(f'{OUT}/{id_}.bin', 'wb').write(gzip.compress(struct.pack('<I', len(j)) + j + out, 9, mtime=0)); shutil.copyfile(f'{src}/{id_}.webp', f'{OUT}/{id_}.webp')
+    print(id_, '身體', m['ni'] // 3, '面、外框', m['no'] // 3, '面；模型加動作', os.path.getsize(f'{OUT}/{id_}.bin') // 1024, 'KB')
+
+if P == '補外框': [outline(SK, k) for k in sys.argv[3:]]
+else: shiba()
 with open(f'{OUT}/files.json', 'w', newline='') as o: json.dump({f: hashlib.sha1(open(f'{OUT}/{f}', 'rb').read()).hexdigest()[:8] for f in sorted(os.listdir(OUT)) if f != 'files.json'}, o)   # 檔案指紋：檔換了網址才會變
