@@ -2588,6 +2588,7 @@ const HBOX = { side:2.1, up:2.4, down:1.7, near:1.8 };
 const HSLOW = { ms:42, n:240 };
 function heroReady(){   // 第一次換上 3D 的人以前：模型、臉、身上每件裝備、手臂表都好了才換，不會缺一件一件補上
   if (H3.ok) return true; const RG = H3.rig, GR = H3.gear; if (!RG || !FC || !FC.mesh || !GR || !F3.armTab) return false;
+  if (F3.armTab.err) { quit('noarmtab'); return false; }   // 手臂表讀不到、指紋對不上：照舊畫手繪的（不拿沒修正過的手臂上場）
   for (const sl of GEAR3D.slots) if (GR[sl] && !GR[sl].objs.length) return false;
   return (H3.ok = true);
 }
