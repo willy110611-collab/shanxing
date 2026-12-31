@@ -2834,7 +2834,7 @@ function pet3dGo(s){
   }
   P3D.hand = false; if (!(s.dt > 0)) return true;
   if (lvl && !P3D.free) { P3D.free = true; P3D.x = p3Home(); P3D.psi = 0; }
-  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
+  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
   return true;
 }
 const p3Home = () => 0.68 + hero.turn * TURN_X;   // 平常站在登山客右邊：離路中心幾公尺
@@ -2854,7 +2854,7 @@ function p3Free(s, w, home, lvl){
     if (home - w.s > 0.5 && !want && tx === right) { want = true; v = Math.max(v, R.v); }   // 登山客又停下來，牠還沒跟上
     to = Math.min(to, w.s + E.cfg.jump * 0.95);
   }
-  const s0 = w.s; w.step(s.dt, to, v, want, p3G); const ds = Math.max(0, w.s - s0);
+  const s0 = w.s; w.step(s.dt, to, v, want, p3G, !!s.boost); const ds = Math.max(0, w.s - s0);
   P3D.psi += (clamp(R.k * (tx - P3D.x), -R.yaw, R.yaw) - P3D.psi) * (1 - Math.exp(-ds / R.len)); P3D.x += Math.sin(P3D.psi) * ds;
   if (!w.w) w.s -= (1 - Math.cos(P3D.psi)) * ds;   // 斜著走：往前的路變少，腳才不會滑
   if (!lvl && Math.abs(P3D.x - right) < 0.005 && Math.abs(P3D.psi) < 0.01 && home - w.s < 1) P3D.free = false;
