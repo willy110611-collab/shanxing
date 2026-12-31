@@ -103,7 +103,7 @@ const pC = new Float32Array(DRAW + OB + 3), pW = new Float32Array(DRAW + OB + 3)
       pS = new Float32Array(DRAW + OB + 3), pX = new Float32Array(DRAW + OB + 3), pY = new Float32Array(DRAW + OB + 3);
 let bG = 0, camX = 0, camY = 0, gx = 0, gy = 0, gs = 1, gz = 1, gf = 0, gj = 0, jhG = 3, fhG = 0, offG = 0;
 const hits = []; let hitN = 0;
-const hero = { ph:0, pd:-1, stair:0, up:0, walkV:0, gr:0, crK:0, crD:0, pan:0, lift:0, mv:0, py:0, pv:0, mga:0, mgv:0, lean:0, turn:0, st:-1, stepL:0, pph:0, fly:1, fitK:1, sx:187, sy:650, u:0.75, top:520 };
+const hero = { ph:0, pd:-1, stair:0, up:0, walkV:0, gr:0, crK:0, crD:0, pan:0, lift:0, mv:0, py:0, pv:0, mga:0, mgv:0, lean:0, turn:0, st:-1, stepL:0, pph:0, fly:1, fitK:1, far1:1, sx:187, sy:650, u:0.75, top:520 };
 const TURN_LOOK = 5, TURN_FULL = 0.02, TURN_X = 0.07;   // 轉彎：看腳下往前幾段的彎度、彎到多少算全彎、腳往內側偏幾公尺（身體不傾斜，正背面的人一歪就很怪）
 const RMOT = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;   // 系統設定「減少動態」：鏡頭不跟著步伐晃
 // 自動畫質：量「真正兩格之間隔了多久」（requestAnimationFrame 到下一次畫的時間，含顯示卡真的把圖畫出來的時間，不是只量程式跑多久）
@@ -178,7 +178,7 @@ const GAIT = {
   wipe:[0.35, 0.3, 0.25],               // 停下來時擦汗的機率：基本＋大太陽＋爬坡（其餘是喝水）
   look:6, lookDur:[2.2, 3],             // 觀景台、路線地標在前面幾公尺內：停下來轉頭看
   bendIn:0.034, bendOut:0.02,           // 轉身走路圖只在真的彎道（中彎、大彎；路上每隔幾十公尺就有的小彎不算）：腳下往前 8 公尺的平均彎度超過 bendIn 換上、低於 bendOut 才算彎完（直線上的小擺動不會換）
-  bendHold:1,                           // 彎度要連續超過門檻這麼多秒（真的在走路的時間）才換轉身圖
+  bendHold:1 / SX.PACE,                 // 彎度要連續超過門檻這麼多秒（真的在走路的時間；步調快一倍秒數就減半，走進彎道一樣遠才換）才換轉身圖
   stairIn:0.45, stairOut:0.25,          // 爬階梯傾身多大換階梯走路圖（換回來的門檻小一點，不會在階梯段頭尾來回換）
   fit:{ far:4, ease:0.4, near:0.3, max:0.12, still:0.01 },   // 進階梯前對拍子：入口前 far 公尺開始，把差的分散到每一步（步子大小最多差 max 成），走到第一階剛好對上；ease：花幾公尺慢慢換過去；最後 near 公尺不再改；停到 hero.mv 剩不到 still（站定了）就回到平常的步子
   upFull:0.35, upStride:0.75, upPace:1,   // 上坡（不是階梯）：坡度到 35% 算最陡，最陡時步子只剩 0.75。前進速度不在這裡減（真實長度以後坡度快慢由 SX.speedAt 的坡度倍率決定，這裡再減會重複變慢）
@@ -187,8 +187,9 @@ const GAIT = {
   //   B：一步最小 0.45 公尺，再慢就減少每秒步數（不會碎步，慢的山看起來偏慢動作）
   //   C：一步最小 0.38 公尺，再慢才減少每秒步數（兩者之間）
   cadence:'C', minStep:{ A:0, B:0.45, C:0.38 },
-  walkHz:1.1,                           // 平路每秒走幾步：每座山都一樣（山友紀錄的速度從每秒 0.24 到 0.83 公尺都有，步數固定、步子大小跟著速度變，走路的樣子才不會一座山快、一座山像慢動作）
-  stairHz:1.15,                         // 爬階梯每秒踩幾階：每座山都一樣（但不會比平路走得快：慢的山照原本速度）
+  walkHz:1.1 * SX.PACE,                 // 平路每秒走幾步（每秒 2.2 步；總倍率在 data.js 的 SX.PACE，步速也乘同一個）：每座山都一樣（山友紀錄的速度從每秒 0.24 到 0.83 公尺都有，步數固定、步子大小跟著速度變，走路的樣子才不會一座山快、一座山像慢動作）
+  stairHz:1.15 * SX.PACE,               // 爬階梯每秒踩幾階（每秒 2.3 階）：每座山都一樣（但不會比平路走得快：慢的山照原本速度）
+  stairMax:1.5 * SX.PACE,               // 長按時階梯每秒最多踩幾階（每秒 3 階）：一步只能踩一階，步子不能變大，只好踩快一點（最多快 SX.BOOST 倍）；再快就像用跑的
   stairPace:0.85,                       // 爬階梯：前進速度只剩這麼多（背大背包一階一階往上，約一秒一步多一點）
   tiredOut:4,                           // 累了以後體力要回到 tired + 4 % 才換回一般走路圖
   hold:1.5,                             // 換了一種走路圖以後，至少用這麼多秒才能再換（不會一閃一閃）
@@ -2238,27 +2239,30 @@ const LEAFC = ['#8fbf5a', '#d9a441', '#c9703f', '#6fa85a'];
 let vRef = 0;
 // 平路一個循環（兩步）走幾公尺：每秒 walkHz 步，步子跟著速度變；一步小於 minStep（步頻方案 C：0.38 公尺）就不再變小，改成每秒步數變少（主人 2026-12-22 選 C）
 // 3D 登山客、寵物都照這個（S.stride()），兩邊不各算一套
-function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up) * (hero.fitK || 1); } function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個；stairStepOf：一段有 n 階時，爬階梯一步走幾公尺（跟 flatCycle 同一行，人體檢查是一行一行剪去跑的）
+function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT.upStride) * hero.up) * (hero.fitK || 1) * (hero.far1 || 1); } function stairStepOf(n){ return SEG / (n * stairSteps(n)); }   // 平地、坡現在一個循環走幾公尺（步子大小、上坡縮短都算進去）；下面算相位和交給 3D 登山客的是同一個；stairStepOf：一段有 n 階時，爬階梯一步走幾公尺（跟 flatCycle 同一行，人體檢查是一行一行剪去跑的）
 // 腳下這一段和往前三段各自一個循環走幾公尺（階梯段＝兩步，其他＝flatCycle）；at：那一段的起點離現在幾公尺。只交給 3D 登山客看
 function cycAhead(){ const si = Math.floor(hero.pd / SEG), a = []; for (let k = 0; k <= 3; k++) { const r = sAt(si + k) === 1 ? eAt(si + k + 1) - eAt(si + k) : 0, n = r > 0 ? stepsOf(r) : 0; a.push({ at:(si + k) * SEG - hero.pd, stair:n > 0, cycle:n ? 2 * stairStepOf(n) : flatCycle() }); } return a; }
 function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
 S.stride = () => ({ cycle:strideOf(), flat:flatCycle(), now:hero.stepL > 0 ? 2 * hero.stepL : flatCycle(), ahead:cycAhead(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；step：一步幾公尺；hz：現在每秒幾步
 // 階梯上前進速度倍率：每秒踩 stairHz 階 → 速度 = stairHz × 一階的長度，換成這座山平常速度的倍數；最多 1（不會比平路快）
 function stairK(stepL){ return vRef > 0 ? Math.min(1, GAIT.stairHz * stepL / vRef) : GAIT.stairPace; }
+// 腳步聲（js/audio.js）：腳踩到地的那一格播一步。3D 登山客照他真的落地的那一格，手繪的（和看不到自己的第一視角）照步伐相位
+S.stepSound = function(s){ if (s.dt > 0 && SX.audio && SX.audio.step) SX.audio.step(); };
 function updHero(s, t, dt, dist, sp){
   if (s.vBase > 0) vRef = s.vBase;
   if (sp > 0.05 && !s.rest && !s.sleep) hero.walkV += (sp - hero.walkV) * Math.min(1, dt * 0.5);   // 自己平常走路的速度（隊友剛出現時拿來當他的步調）
-  const mv = (sp > 0.05 && !s.rest && !s.sleep) ? 1 : 0;
+  const mv = (sp > 0.05 && !s.rest && !s.sleep) ? 1 : 0, dw = dt * SX.PACE;   // dw：跟著路和步伐慢慢變的東西（上坡、階梯、轉彎的身體，背包、鋼杯的晃動）用這個時間，步調快一倍也跟著快一倍，走一樣遠看起來才一樣
   hero.mv += (mv - hero.mv) * Math.min(1, dt * 8);
   // 步伐：平路每秒 walkHz 步（每座山一樣，一個循環走 strideOf() 公尺）；階梯上一步踩一階、每秒 stairHz 階，身體往前傾一點
   // 階梯上步伐相位跟畫面上的踏面對齊：第 4、8 格腳踩上下一階的踏面時，身體剛好開始升上那一階（heroGround）
   const si = Math.floor(dist / SEG), rise = sAt(si) === 1 ? eAt(si + 1) - eAt(si) : 0, nSt = rise > 0 ? stepsOf(rise) : 0;
   const sm = stairSteps(nSt), stepL = nSt ? stairStepOf(nSt) : 0, dd = dist - hero.pd;
   hero.stepL = stepL;
+  if (!stepL && gait.fast > 1) gait.fast = 1;   // 長按走下階梯：先回到平常的步子，再慢慢把步子放大（每秒步數不變）；踩快的那一份不帶到平路，才不會有幾步特別急
   // 上坡多陡（0～1）：看腳下往前三段的平均坡度，階梯段不算（階梯有自己的節奏）；慢慢變
   const gr = nSt ? 0 : (eAt(si + 3) - eAt(si)) / (3 * SEG);
-  hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dt * 2);
-  climbUpd(si, dt);
+  hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dw * 2);
+  climbUpd(si, dw);
   const stT = nSt ? clamp(rise / SEG / 0.45, 0.4, 1) : 0, phErr = ph => { const u = (dist / SEG - si) * nSt * sm, e = u - Math.floor(u), r = Math.PI * (e - STAIR_UP + STAIR_PLANT) - ph; return r - Math.PI * Math.round(r / Math.PI); };   // stT：這裡的階梯比重；phErr：階梯上這一步走到哪（0～1）→ 相位該在哪，差多少
   if (dd < 0 || hero.mv < GAIT.fit.still) hero.fitK = 1; else if (dd > 0 && dd < 3 && hero.pd >= 0) {   // 進階梯前：照現在的步子走到第一階時相位差多少，分散到剩下的路上（以前進了階梯才補，拍子一下慢到三分之一，腳留在原地、下一腳要跨兩階）
     const E = GAIT.fit, K = hero.fitK || 1; let D = 0, want = 1;
@@ -2280,22 +2284,24 @@ function updHero(s, t, dt, dist, sp){
   hero.pd = dist;
   // 會飛的寵物：休息、睡覺時慢慢飛下來停在旁邊，走了再飛回肩膀旁邊（暫停喝水、看風景不下來）
   const fy = s.rest || s.sleep ? 0 : 1; hero.fly = fy > hero.fly ? Math.min(fy, hero.fly + dt / PET_FLY.land) : Math.max(fy, hero.fly - dt / PET_FLY.land);
-  hero.stair += (stT - hero.stair) * Math.min(1, dt * 3);
-  // 背包：阻尼彈簧跟著步伐上下彈
-  const tgt = -Math.abs(Math.sin(hero.ph)) * 3 * hero.mv;
-  hero.pv += ((tgt - hero.py) * 140 - hero.pv * 14) * dt; hero.py += hero.pv * dt;
-  // 鋼杯：單擺
-  hero.mgv += (-hero.mga * 60 - hero.mgv * 3 + Math.cos(hero.ph) * 14 * hero.mv + Math.sin(t * 1.3) * 0.6) * dt;
-  hero.mga = clamp(hero.mga + hero.mgv * dt, -0.9, 0.9);
-  hero.lean += ((s.boost && mv ? 1 : mv ? 0.45 + 0.4 * Math.max(hero.stair, hero.up) : 0) - hero.lean) * Math.min(1, dt * 5);
+  hero.stair += (stT - hero.stair) * Math.min(1, dw * 3);
+  // 背包（阻尼彈簧，跟著步伐上下彈）、鋼杯（單擺）：手機慢、一格很久時分幾小步算，不會越晃越大
+  const tgt = -Math.abs(Math.sin(hero.ph)) * 3 * hero.mv, nq = Math.max(1, Math.ceil(dw / 0.05)), dq = dw / nq;
+  for (let q = 0; q < nq; q++) {
+    hero.pv += ((tgt - hero.py) * 140 - hero.pv * 14) * dq; hero.py += hero.pv * dq;
+    hero.mgv += (-hero.mga * 60 - hero.mgv * 3 + Math.cos(hero.ph) * 14 * hero.mv + Math.sin(t * 1.3) * 0.6) * dq;
+    hero.mga = clamp(hero.mga + hero.mgv * dq, -0.9, 0.9);
+  }
+  hero.lean += ((s.boost && mv ? 1 : mv ? 0.45 + 0.4 * Math.max(hero.stair, hero.up) : 0) - hero.lean) * Math.min(1, dw * 5);
   // 轉彎：看腳下到前方幾公尺的彎度，身體慢慢往彎的內側傾、腳往內側偏一點；直線上回到正好 0；系統設定減少動態就不傾
   let kc = 0; for (let q = 0; q < TURN_LOOK; q++) kc += cAt(si + q); kc /= TURN_LOOK;
   const tg = RMOT && RMOT.matches ? 0 : clamp(kc / TURN_FULL, -1, 1) * Math.max(mv, 0.4);
-  hero.turn += (tg - hero.turn) * Math.min(1, dt * 2.5); if (!tg && Math.abs(hero.turn) < 0.002) hero.turn = 0;
+  hero.turn += (tg - hero.turn) * Math.min(1, dw * 2.5); if (!tg && Math.abs(hero.turn) < 0.002) hero.turn = 0;
   // 每次落腳揚起一點塵土
   const st = Math.floor(hero.ph / Math.PI + 0.5);
   hero.dst = mv && !isRain && !isSnow;
-  if (st !== hero.st) { if (hero.st !== -1 && hero.dst && !hero.g3) S.burst(hero.sx + ((st & 1) ? 10 : -10) * hero.u, hero.sy - 2, 'dust', 2); hero.st = st; }
+  if (st !== hero.st) { if (hero.st !== -1 && mv && (!hero.g3 || !hero.drew) && S.stepSound) S.stepSound(s); if (hero.st !== -1 && hero.dst && !hero.g3) S.burst(hero.sx + ((st & 1) ? 10 : -10) * hero.u, hero.sy - 2, 'dust', 2); hero.st = st; }
+  hero.drew = false;
   updGait(s, dt, dist);
 }
 // 爬坡感（地平線不動）：參數在 LOOK.climb
@@ -2322,7 +2328,7 @@ S.climb = function(){ return { gr:hero.gr, crK:hero.crK, crD:hero.crD }; };   //
 S.crestAt = function(){ const out = []; let last = -99; for (let i = 0; i < N; i++) { const c = crestOf(i); if (c.k > 0.6 && i + c.d / SEG - last > 20) { last = i + c.d / SEG; out.push(Math.round(i * SEG)); } } return out; };   // 測試用：走到哪裡（公尺）前方開始有明顯的坡頂
 // ───────── 步態：累了慢慢走、偶爾停下來喘氣／喝水／擦汗／看風景、開心時小跳、上階梯和轉彎換圖 ─────────
 function rnd(r){ return r[0] + Math.random() * (r[1] - r[0]); }
-function gaitReset(){ gait.act = null; gait.pace = 1; gait.tB = rnd(GAIT.breath[1]); gait.tH = rnd(GAIT.hop); gait.tI = rnd(GAIT.idle); gait.lookM = -1; gait.cur = ''; gait.prev = ''; gait.k = 1; gait.mode = 'walk'; gait.modeT = 9; gait.bendT = 0; gait.tired = false; }
+function gaitReset(){ gait.fast = hero.far1 = 1; gait.boost = false; gait.act = null; gait.pace = 1; gait.tB = rnd(GAIT.breath[1]); gait.tH = rnd(GAIT.hop); gait.tI = rnd(GAIT.idle); gait.lookM = -1; gait.cur = ''; gait.prev = ''; gait.k = 1; gait.mode = 'walk'; gait.modeT = 9; gait.bendT = 0; gait.tired = false; }
 // 單張動作（看風景、喘氣、擦汗、喝水、開心跳、休息、睡覺、登頂、戴頭盔）的雨衣版：名字一律是 hiker_rain_＋原本的後半段，有圖就用
 // 下雨天沒有雨衣版的路上小動作先不做（不會走一走突然換回沒穿雨衣的樣子）
 const rainAct = id => isRain ? id.replace(/^hiker_/, 'hiker_rain_') : id;
@@ -2358,6 +2364,9 @@ function updGait(s, dt, dist){
   const up = 1 - (1 - G.upPace) * hero.up;   // 上坡越陡走越慢
   const tg = gait.act ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up;
   gait.pace += (tg - gait.pace) * Math.min(1, dt * 6);
+  // 長按：多出來的速度平路靠步子變大（flatCycle 乘 far1），前進速度和步子用同一個數字一起慢慢變，每秒步數不變；階梯靠踩快一點（最多每秒 stairMax 階）
+  hero.far1 += ((s.boost && !gait.act && !hero.stepL ? SX.BOOST : 1) - hero.far1) * Math.min(1, dt * 6);
+  gait.fast += ((s.boost && hero.stepL && vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
   if (gait.k < 1) gait.k = Math.min(1, gait.k + dt / G.fade);
   gaitMode(dt, dist, stam);
 }
@@ -2379,7 +2388,7 @@ function gaitMode(dt, dist, stam){
   // S 形彎：還在彎道模式、但腳下已經是反方向的彎（超過 bendIn）就馬上換邊（交叉淡換），不會左彎之後的右彎還斜向左邊
   else if (gait.mode === 'turn' && want === 'turn' && (kc < 0) !== gait.modeF && ak > G.bendIn) { gait.modeF = kc < 0; gait.modeT = 0; }
 }
-S.pace = function(){ return gait.pace; };
+S.pace = function(){ return gait.pace * hero.far1 * gait.fast / (gait.boost ? SX.BOOST : 1); };   // 遊戲長按時已經乘了 SX.BOOST，這裡換成現在真的快幾倍
 // 測試用：這座山整條路因為上坡和爬階梯變慢，畫面開著時要多花幾 %（不算階梯、不算慢慢變的過渡）
 S.upStat = function(){ let a = 0, b = 0; for (let i = 0; i < N; i++) { const rise = eAt(i + 1) - eAt(i), st = sAt(i) === 1 && rise > 0, gr = st ? 0 : (eAt(i + 3) - eAt(i)) / (3 * SEG), u = clamp(gr / GAIT.upFull, 0, 1), ns = st ? stepsOf(rise) : 0; a += 1; b += 1 / ((1 - (1 - GAIT.upPace) * u) * (st ? stairK(SEG / (ns * stairSteps(ns))) : 1)); } return Math.round((b / a - 1) * 1000) / 10; };
 S.gait = function(){ return { g:gait, stair:hero.stair, turn:hero.turn, mv:hero.mv, ph:hero.ph, stepL:hero.stepL }; };   // 測試掛鉤：看現在的步態、把計時器歸零來測試各種動作
@@ -2797,10 +2806,15 @@ function girlPos(t, moving){
   if (girlS.ph === 3) { const k = Math.min(1, e / G.back), q = k * k * (3 - 2 * k); if (k >= 1) { girlS.ph = 0; girlS.at = t; girlS.wait = G.next[0] + Math.random() * (G.next[1] - G.next[0]); } return [ah[0] + (bh[0] - ah[0]) * q, ah[1] + (bh[1] - ah[1]) * q, ah[2] + (bh[2] - ah[2]) * q, Math.min(1, e / 0.4)]; }
   return [bh[0], bh[1], bh[2], 1];
 }
-// 3D 寵物（js/pet3d.js）：登山畫面自己帶的那一隻，走路和短暫停下用；坐著、睡覺、下雨（3D 沒有雨衣）、隊友的、廣場的照舊手繪。
+// 3D 寵物（js/pet3d.js）：登山畫面自己帶的那一隻，走路和短暫停下用；坐著、睡覺看牠有沒有 3D 的動作（下面的 p3Can）；坐長椅、下雨（3D 沒有雨衣）、隊友的、廣場的照舊手繪。
 // 位置照手繪：登山客右邊同一個地方、同一個大小；腳踩的地面跟畫面上的踏面同一套（stepsOf）。回 false 就照舊畫手繪的
-// fade：從手繪換過來時，手繪的幾秒淡掉（k：還剩多少）。換的時機只挑停著的時候或剛進這座山，不在走到一半換
-const P3D = { fade:0.25, on:false, k:0, mt:null };
+// on：上一格就是 3D。能用 3D 的那一格就直接換（剛出發、走到一半才載好、雨停了、換回這隻寵物都一樣）：站到登山客右邊，登山客在走就從走路接上，不等登山客停下來
+// free：休息、睡覺和起來跟上的這段，牠自己走（位置不跟著登山客）：x 離路中心幾公尺、psi 身體往右轉幾弧度；lay：姿勢由坐下、趴睡的動作擺；hand：上一格是手繪的坐著、睡著
+const P3D = { on:false, free:false, x:0, psi:0, lay:false, hand:false, lvl:0, go:0, to:0 };
+// 休息、睡覺時牠待在登山客旁邊、靠鏡頭這一側，斜著身體朝登山客，看得到側臉。sit、sleep：[離路中心幾公尺, 在登山客前面幾公尺（負的＝靠鏡頭）, 身體往右轉幾弧度]，後腳的位置；坐石頭時左右照石頭在哪一側（REST.side）。
+// go：登山客換成坐著（躺著）的同一格，牠換到離那裡幾公尺的地方走過去；halt：剩幾公尺開始停；clear：離路中心這麼遠就不擋登山客；back：整隻在登山客後面多遠才從後面換邊；v：自己走每秒幾公尺（跟著登山客的步速 SX.PACE）；
+// yaw、k：最多轉幾弧度、每走 1 公尺最多轉幾弧度（踩著的腳才幾乎不動）；up：起來快幾倍；wake：登山客快醒前幾秒先起來；run：落後時最多比登山客快幾成；far：前後這麼遠以內有階梯就照舊手繪
+const P3R = { sit:[-0.3, -0.85, 0.9], sleep:[0.85, -0.6, -0.9], go:0.75, halt:0.28, clear:0.45, back:0.9, v:0.4 * SX.PACE, yaw:0.9, k:0.35, up:1.7, wake:2, run:0.5, far:[-2.5, 2.5] };
 const p3G = {
   lin(x){ const q = x / SEG, i = Math.floor(q); return lerp(eAt(i), eAt(i + 1), q - i); },
   step(x){ const q = x / SEG, i = Math.floor(q), r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; return r > 0 ? { i, r, n:stepsOf(r), f:q - i } : null; },
@@ -2808,26 +2822,68 @@ const p3G = {
   lvl(x){ const s = p3G.step(x); return s ? eAt(s.i) + s.r * Math.floor(s.f * s.n) / s.n : p3G.lin(x); },
   edge(x){ const s = p3G.step(x), i = Math.floor(x / SEG); if (s) { const k = Math.floor(s.f * s.n); return [(s.i + k / s.n) * SEG, (s.i + (k + 1) / s.n) * SEG]; } return [p3G.stair((i - 0.5) * SEG) ? i * SEG : -1e9, p3G.stair((i + 1.5) * SEG) ? (i + 1) * SEG : 1e9]; },
 };
+const p3Lvl = s => s.sleep ? 2 : s.rest ? 1 : 0;   // 0 站著走著、1 坐下休息、2 睡覺
+// 這一格的寵物可不可以用 3D（畫之前、轉視角、算牠擋住誰，三個地方都問這裡）：走路站著都可以；坐著、睡覺要 js/pet3d.js 說這隻有那個動作，而且腳邊沒有階梯；坐長椅還沒有
+function p3Can(s){
+  if (benchO) return false; const lvl = p3Lvl(s), E = SX.pet3d; if (!lvl) return true;
+  let ok = !!(E && E.canRest && E.rest && E.canRest(s.pet, lvl)); for (let x = P3R.far[0]; ok && x <= P3R.far[1]; x += SEG / 2) ok = !p3G.stair(s.dist + x);
+  if (!ok) P3D.hand = true; return ok;
+}
 // 分兩步：pet3dGo 決定這一格能不能用 3D、把走路狀態往前算（一格只叫一次，轉不轉視角、第一視角都叫，步子才連續）；pet3dDraw 只管畫。
 // 轉視角時（ORB.on）：位置、姿勢、踏面照沒轉過的鏡頭算好，再整隻換到轉過的鏡頭（跟地面網格同一套轉法），影子也照轉過的位置
-function pet3d(s, x, y, u, t){ return pet3dGo(s) && pet3dDraw(s, x, y, u, t); }
 function pet3dGo(s){
-  const E = SX.pet3d, no = () => { P3D.on = false; return false; };
-  if (!E || !E.has(s.pet) || !ctx.gpu || !ctx.hasDepth || GMK) return no();
-  E.load(s.pet); if (isRain || !E.ready(s.pet)) { P3D.mt = M.id; return no(); }
-  const fresh = P3D.mt !== M.id; if (!P3D.on && (!(s.dt > 0) || !fresh && hero.mv > 0.3)) return false;   // 走到一半載好的：先畫手繪，等停下來再換。拍照、暫停的那一格時間不動，腳還沒踩好，也不換
-  const w = E.state.W, cam = s.dist - HZ, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
-  if (!P3D.on) { w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; P3D.k = fresh ? 0 : 1; }
-  P3D.mt = M.id; if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
+  const E = SX.pet3d; if (!E || GMK) return false;   // 測試用的地面遮罩（S.gmask）那一格畫手繪的，走路狀態留著
+  if (!ctx.gpu || !ctx.hasDepth) return P3D.on = false;
+  E.want(s.pet); if (isRain || !E.has(s.pet)) return P3D.on = false;
+  const w = E.state.W, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
+  const lvl = p3Lvl(s); if (P3D.free && !lvl && home < w.s - 4 || lvl && P3D.hand) P3D.on = false;   // 換山、往回跳；或手繪坐著時 3D 才載好
+  if (!P3D.on) {   // 拍照、暫停的那一格時間不動，腳還沒踩好，不換
+    if (!(s.dt > 0)) return false; if (lvl || P3D.free) E.rest(0, lvl, true); P3D.free = P3D.lay = lvl > 0; P3D.psi = 0; P3D.x = p3Home(); P3D.lvl = lvl;
+    w.reset(home); if (lvl) p3Spot(s, w, lvl, 0); else if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true;
+  }
+  P3D.hand = false; if (!(s.dt > 0)) return true;
+  if (lvl !== P3D.lvl) { P3D.lvl = lvl; if (lvl) { if (P3D.lay) E.rest(0, 0, true); P3D.free = true; P3D.lay = false; p3Spot(s, w, lvl, P3R.go); } }
+  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
   return true;
 }
+const p3Home = () => 0.68 + hero.turn * TURN_X;   // 平常站在登山客右邊：離路中心幾公尺
+// 牠站到離休息的地方還有 go 公尺的路上（走過去時身體慢慢轉到位）；go 0＝直接擺好
+function p3Spot(s, w, lvl, go){
+  const R = P3R, P = lvl > 1 ? R.sleep : R.sit, m = lvl > 1 ? 1 : REST.side, end = P[2] * m, n = 30; let x = P[0] * m, z = P[1], a = end;
+  for (let i = 0; i < n * (go > 0 ? 1 : 0); i++) { x -= Math.sin(a) * go / n; z -= Math.cos(a) * go / n; a -= Math.sign(end) * R.k * go / n; }
+  w.reset(s.dist + z); P3D.x = x; P3D.psi = a; P3D.to = end; P3D.go = go; if (go > 0) w.enter('walk', 0);
+}
+// 休息、睡覺：走到要待的地方 → 停好 → 坐下（趴下）。起來：等動作做完 → 登山客走過去了就從後面換回右邊、跟上 → 回到平常
+function p3Free(s, w, home, lvl){
+  const E = SX.pet3d, R = P3R, right = p3Home(), rel = w.s - s.dist, up = !lvl || s.wake != null && s.wake < R.wake;   // up：該起來了（登山客快醒了就先起來等）
+  if (P3D.lay && (P3D.lay = E.rest(up ? s.dt * R.up : s.dt, up ? 0 : lvl))) return;
+  let tx = right, to = home, v = s.speed || 0, want, hurry = false;
+  if (lvl) {
+    want = !up && P3D.go > R.halt; v = R.v; to = w.s + 0.3;
+    if (!want && !up && w.k === 'idle' && (P3D.lay = E.rest(s.dt, lvl))) return;
+  } else if (w.k === 'idle' && Math.abs(P3D.psi) > 0.3 && rel > -R.back - 0.3) want = false;   // 身體還斜著朝登山客：等他走過去一點再動，不走到他腳邊
+  else {
+    if (rel < -HZ - 0.3) { w.reset(s.dist - HZ - 0.3); w.enter('walk', 0); }   // 登山客走很快、牠已經在鏡頭後面看不到：從畫面下緣跟上來
+    if (P3D.x >= R.clear) want = v > 0.05 && !gait.act;
+    else if (rel < -R.back) { to = Math.min(home, s.dist - R.back); want = v > 0.05 && !gait.act || to - w.s > 0.3; }   // 登山客走過去了：從後面換邊，還沒讓開以前不超過去
+    else { tx = P3D.x; want = false; }   // 登山客還沒走過去：站著等
+    if (home - w.s > 0.5 && !want && tx === right && P3D.x >= R.clear) { want = true; v = Math.max(v, R.v); }   // 登山客又停下來，牠還沒跟上
+    if (want) { v = Math.max(v, R.v); hurry = home - w.s > 0.6; v *= 1 + R.run * clamp((home - w.s - 0.3) / 0.6, 0, 1); }   // 落後就小跑跟上
+    to = Math.min(to, w.s + E.cfg.jump * 0.95);
+  }
+  const s0 = w.s; w.step(s.dt, to, v, want, p3G, !!s.boost || hurry); const ds = Math.max(0, w.s - s0);
+  P3D.go -= ds; const c = E.state.D.span / 2, p0 = P3D.psi, dx = tx - P3D.x - c * Math.sin(p0), p1 = P3D.psi = p0 + clamp((lvl ? P3D.to : Math.sign(dx) * Math.min(R.yaw, Math.sqrt(1.6 * R.k * Math.abs(dx)), 4 * Math.abs(dx))) - p0, -R.k * ds, R.k * ds);   // 彎一定的弧度慢慢轉，剛好到位時轉正；繞著身體中間轉，踩著的腳才幾乎不動
+  P3D.x += Math.sin(p1) * ds + c * (Math.sin(p0) - Math.sin(p1)); w.s += c * (Math.cos(p0) - Math.cos(p1));
+  if (!w.w) w.s -= (1 - Math.cos(P3D.psi)) * ds;   // 斜著走：往前的路變少，腳才不會滑
+  if (!lvl && Math.abs(P3D.x - right) < 0.005 && Math.abs(P3D.psi) < 0.01 && home - w.s < 0.5) P3D.free = false;
+}
 const p3Mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW + (ORB.on ? OB : 0)), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); };   // 離鏡頭 z0 公尺那裡的路中心（還沒減 camX）
-const p3Side = () => 0.68 + hero.turn * TURN_X - camX;   // 轉視角時站在登山客右邊多遠：跟平常傳進來的 x 同一個位置
+const p3Side = () => (P3D.free ? P3D.x : p3Home()) - camX;   // 離鏡頭中線往右多遠：轉視角時、自己走的時候用（平常跟傳進來的 x 同一個位置）
 function pet3dDraw(s, x, y, u, t){
   const E = SX.pet3d, w = E.state.W, cam = s.dist - HZ, orb = ORB.on;
   const span = E.state.D.span, z = w.s - cam, q = clamp(w.s / SEG - bG, 0, DRAW + (orb ? OB : 0)), j = Math.floor(q), bend = pW[j] + (pW[j + 1] - pW[j]) * (q - j) - p3G.lin(w.s);
-  const mid = p3Mid, side = orb ? p3Side() : (x - W / 2) * HZ / F - mid(HZ);
-  const { paw, body } = E.place({ x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span) }, z1 => p3G.lvl(z1 + cam) + bend - camY, orb ? { c:ORB.c, s:ORB.s, tx:ORB.tx, tz:ORB.tz, up:ORB.eye - CAMH } : null), at = v => [W / 2 + v[0] * F / v[2], HOR - v[1] * F / v[2], F / v[2] / 100, v[2]];
+  const mid = p3Mid, side = orb || P3D.free ? p3Side() : (x - W / 2) * HZ / F - mid(HZ);
+  const { paw, body } = E.place({ x:mid(z) + side, y:w.hB + bend - camY, z, yaw:-Math.atan2(mid(z + span) - mid(z), span) - (P3D.free ? P3D.psi : 0) }, z1 => p3G.lvl(z1 + cam) + bend - camY, orb ? { c:ORB.c, s:ORB.s, tx:ORB.tx, tz:ORB.tz, up:ORB.eye - CAMH } : null), at = v => [W / 2 + v[0] * F / v[2], HOR - v[1] * F / v[2], F / v[2] / 100, v[2]];
   // 影子（方向、濃淡跟登山客同一套）：身體底下一片，從後腳蓋到前腳；四隻腳底下各一小片，腳抬高就變淡
   const [b0, b1] = body.map(at), v = (b0[2] + b1[2]) / 2, a0 = ctx.globalAlpha;
   const dx = SHD.dx, dy = SHD.dy; if (orb) { SHD.dx = ORB.c * dx - ORB.s * dy; SHD.dy = ORB.s * dx + ORB.c * dy; ctx.depthAt(Math.min(b0[3], b1[3]) - 0.35); }   // 太陽不動、鏡頭在轉（跟路旁東西同一套）；影子比牠自己再往鏡頭伸一點，不被腳下的地面切掉
@@ -2837,7 +2893,6 @@ function pet3dDraw(s, x, y, u, t){
   const col = (c, a) => [c[0] / 255, c[1] / 255, c[2] / 255, a];
   const lx = LIT.sunR ? 0.5 : -0.5, light = orb ? [ORB.c * lx - ORB.s * 0.43, 0.75, Math.abs(ORB.c * 0.43 + ORB.s * lx)] : [lx, 0.75, 0.43];   // 轉視角：光左右跟著轉，但一直從鏡頭這一面照過來，轉到正面臉才不會整張在暗處
   E.draw(ctx, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H], { light, near:orb ? ORB.w1 : 0, back:col(LOOK.backCol, LIT.back), rim:col(LOOK.rimCol, LIT.rim) });
-  if (P3D.k > 0) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * P3D.k; drawPet(s, x, y - 6 * u, u, t, hero.pph); ctx.globalAlpha = a0; P3D.k = Math.max(0, P3D.k - s.dt / P3D.fade); }
   return true;
 }
 function drawPet(s, x, y, u, t, ph){
@@ -2927,24 +2982,26 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   hero.sx = X; hero.sy = Y; hero.u = u; hero.top = Y - (bart ? SCALE.heroBench : sit ? SCALE.heroSit : SCALE.hero) * 95 * u;
   ctx.globalAlpha = 1;
   LIT.on = true; benchArt = !!bart;   // 自己和寵物照登山畫面的陽光上光（artFrame）
+  let late = false;
   if (s.pet === 'redgirl' && !onB && !rock && !sit) { const g = girlPos(t, hero.mv > 0.3); if (g[3] > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * g[3]; drawPet(s, X + g[0] * u, Y + g[1] * u - 6 * u, u * g[2], t, hero.pph); ctx.globalAlpha = a0; } }   // 紅衣小女孩：跟在後面、偶爾一閃不見從前面冒出來（girlPos）
-  else if (!ORB.on && !sit && !onB && pet3d(s, X + 68 * u, Y, u, t)) { /* 3D 寵物畫好了 */ }
+  else if (!ORB.on && p3Can(s) && pet3dGo(s)) { if (!(late = P3D.free && SX.pet3d.state.W.s < s.dist - 0.25)) pet3dDraw(s, X + 68 * u, Y, u, t); }   // 牠比登山客靠鏡頭：等登山客畫好再畫，才不會被蓋住
   else if (!ORB.on) drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
   const h3 = (!sit && !onB) || (bart && SX.full3d && SX.full3d.sits && SX.full3d.sits()) ? SX.full3d && SX.full3d.hero && SX.full3d.hero(s) : null;   // 3D 登山客（js/full3d.js）：畫好的人和他的影子；沒有就畫手繪的
   if (!sit && !onB) ORB.h3 = !!h3;
-  hero.g3 = !!h3; if (h3 && h3.step && hero.dst) S.burst(h3.step.x, h3.step.y - 2, 'dust', 2);   // 3D 登山客：腳真正落地那一格、那隻腳的位置揚塵土
+  hero.g3 = !!h3; hero.drew = true; if (h3 && h3.step) S.stepSound(s); if (h3 && h3.step && hero.dst) S.burst(h3.step.x, h3.step.y - 2, 'dust', 2);   // 3D 登山客：腳真正落地那一格、那隻腳的位置揚塵土
   if (h3) { /* 影子跟人畫在同一張（照兩隻腳和太陽方向） */ }
   else if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
   else if (onB) ctx.drawImage(CONTACT, X - 34 * u, Y - 8 * u, 68 * u, 14 * u);
   else footShadow(X, Y, u, sw, sh, SCALE.hero * 100, LOOK.shadow.hero, jhG);   // 跟著太陽拉長，比一般影子深一點
   if (!sit && !h3) { ctx.drawImage(CONTACT, X - FOOT.w * 0.5 * u, Y - FOOT.h * 0.55 * u, FOOT.w * u, FOOT.h * u); ctx.globalAlpha = FOOT.a; ctx.drawImage(CONTACT, X - FOOT.w * 0.35 * u, Y - FOOT.h * 0.4 * u, FOOT.w * 0.7 * u, FOOT.h * 0.7 * u); ctx.globalAlpha = 1; }   // 鞋底下一小片深的接觸陰影（兩層：外圈淡、腳底最深），人才像踩在階梯上
-  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(ORB.on ? lerp(HZ - h3.near, 0, ORB.w1) : HZ - h3.near); } drawDust(); ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); LIT.on = false; heroFront = !bart; if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); return; }
+  if (h3) { if (ctx.gpu) { ctx.fresh(h3.cv); if (g3On()) ctx.depthAt(ORB.on ? lerp(HZ - h3.near, 0, ORB.w1) : HZ - h3.near); } drawDust(); ctx.drawImage(h3.cv, 0, 0, h3.sw, h3.sh, h3.x, h3.y, h3.w, h3.h); if (ctx.gpu && g3On()) ctx.depthAt(DEPQ); if (late) pet3dDraw(s, X + 68 * u, Y, u, t); LIT.on = false; heroFront = !bart; return; }
   ctx.save(); ctx.translate(X, Y); ctx.scale(u, u * (1 - 0.05 * hero.stair * hero.mv));   // 爬階梯：身體往前傾，從背後看起來矮一點點
   heroDapUpd(t);   // 森林裡地上的光斑走到身上（只有自己）
   if (!heroArt(ctx, s, t, undefined, true)) on2D(function(c){ if (s.sleep) heroSleep(c, t); else if (s.rest) heroRest(c, t); else heroWalk(c, t); });
   ctx.restore();
+  if (late) pet3dDraw(s, X + 68 * u, Y, u, t);
   LIT.on = false; LIT.dap = 0; benchArt = false;
   heroFront = !bart;   // 之後畫的都在登山客前面（坐長椅的整張圖本身就含長椅，不算）
 }
@@ -3057,7 +3114,7 @@ function orbLine(P, z0, Q, z1, L, a){   // 鐵鍊的一小段
 function orbFog(d){ const fx = clamp((d - fogD0) / (fogD - fogD0), 0, 1), fz = clamp(((DRAW - 1) * SEG - d) / (FAR_FADE * SEG), 0, 1); return 1 - (1 - fx * (2 - fx)) * ease01((fz - FAR_FADE_H) / (1 - FAR_FADE_H)); }
 const orbCmp = (p, q) => ORB.it[q].z - ORB.it[p].z;
 function orbFlush(s, t){
-  const p3 = !!s.pet && s.pet !== 'redgirl' && !s.rest && !s.sleep && !benchO && pet3dGo(s);   // 第一視角不畫寵物，但走路狀態照樣往前算，轉回來才接得上
+  const p3 = !!s.pet && s.pet !== 'redgirl' && p3Can(s) && pet3dGo(s);   // 第一視角不畫寵物，但走路狀態照樣往前算，轉回來才接得上
   if (ORB.d > 1.2) {   // 登山客和寵物也排進去（第一視角不畫）
     orbPut(null, 0, 0, 1, -1, 1, 0, HZ).kind = 1; ORB.it[ORB.n - 1].z = ORB.d;
     if (s.pet && s.pet !== 'redgirl') { const Y = heroGround() - camY; const o = orbPut(null, Y, Y, 1, -1, 1, 0.68, HZ); o.kind = 2; if (p3) { const D = SX.pet3d.state, z = D.W.s + D.D.span / 2 - s.dist + HZ; o.z = ORB.c * z - ORB.s * (p3Mid(z) + p3Side()) + ORB.tz; } }   // 3D 的排遠近看身體正中間
@@ -3154,7 +3211,7 @@ function orbRender(s, t, dt, sp, dist, b, off, x, crX, crS, bob){
   HOR = Math.round(lerp(hor3, horF, fk)); eye = lerp(eye, ORBC.fpEye + Math.abs(Math.sin(hero.ph)) * 0.02 * bob, fk); camY = gh + eye; ORB.eye = eye; ORB.kh = clamp(eye / CAMH * HZ / Math.max(ORB.d, HZ), 0.35, 2);
   ORB.tx = -ORB.s * HZ; ORB.tz = ORB.d - ORB.c * HZ; ORB.m[0] = ORB.c; ORB.m[1] = ORB.s; ORB.m[2] = ORB.tx; ORB.m[3] = ORB.tz; ORB.m[4] = ORB.w1; ORB.m[5] = camY; ORB.sun = 1 - ease01((Math.abs(A) - ORBC.sun[0]) / (ORBC.sun[1] - ORBC.sun[0]));
   { const k = F / Math.max(ORB.d, 1.4), fy = HOR + eye * k, B = ORB.hb; B[0] = W / 2 - 0.42 * k; B[2] = W / 2 + 0.42 * k; B[1] = fy - 1.85 * k; B[3] = fy + 0.12 * k; }   // 登山客在畫面上的範圍
-  ORB.pz = 0; if (ORB.d > 1.2 && P3D.on && !s.rest && !s.sleep && !benchO && SX.pet3d.ready(s.pet)) {   // 3D 寵物在畫面上的範圍（pz：離鏡頭多遠，0＝沒有）
+  ORB.pz = 0; if (ORB.d > 1.2 && P3D.on && p3Can(s) && SX.pet3d.ready(s.pet)) {   // 3D 寵物在畫面上的範圍（pz：離鏡頭多遠，0＝沒有）
     const D = SX.pet3d.state, z0 = D.W.s + D.D.span / 2 - s.dist + HZ, x0 = p3Mid(z0) + p3Side(), z = ORB.c * z0 - ORB.s * x0 + ORB.tz, k = F / Math.max(z, 0.5), x = W / 2 + (ORB.c * x0 + ORB.s * z0 + ORB.tx) * k, y = HOR - (heroGround() - camY) * k, B = ORB.pb;
     ORB.pz = z; B[0] = x - 0.42 * k; B[2] = x + 0.42 * k; B[1] = y - 0.75 * k; B[3] = y + 0.15 * k;
   }
@@ -5779,7 +5836,7 @@ S.render = function(s){
   camX = lerp(pC[jhG], pC[jhG + 1], fhG) - SQ_HERO * coF(b + jhG, fhG) + hero.pan + Math.sin(hero.ph) * 0.012 * bob;   // 鏡頭只跟一半的 coAt：路一邊變窄時登山客（走在剩下的路中間）在畫面上微微往另一邊移（SQ_HERO）
   camY = lerp(pW[jhG], pW[jhG + 1], fhG) + CAMH - Math.abs(Math.sin(hero.ph)) * 0.022 * bob;
   // 立體地面的山：鏡頭跟著前面十公尺的坡度微微抬頭（上坡、上石階）或低頭（下坡），慢慢轉過去；地平線跟著上下移，爬階梯時看得出在往上爬。舊畫法的山不轉
-  { const g = G3B ? clamp((eAt(b + jhG + G3_PJ) - eAt(b + jhG)) / (G3_PJ * SEG), -0.6, 0.8) : 0; hero.pitch = (hero.pitch || 0) + (g * G3_PITCH * H - (hero.pitch || 0)) * Math.min(1, dt * 1.5); HOR = HOR0 - Math.round(hero.lift) + Math.round(hero.pitch); }
+  { const g = G3B ? clamp((eAt(b + jhG + G3_PJ) - eAt(b + jhG)) / (G3_PJ * SEG), -0.6, 0.8) : 0; hero.pitch = (hero.pitch || 0) + (g * G3_PITCH * H - (hero.pitch || 0)) * Math.min(1, dt * SX.PACE * 1.5); HOR = HOR0 - Math.round(hero.lift) + Math.round(hero.pitch); }
   if (orbOn(s, dt)) { orbRender(s, t, dt, sp, dist, b, off, x, crX, crS, bob); return; }
   for (j = 0; j <= DRAW + 1; j++) {
     const dz = Math.max((j - off) * SEG, NEAR_Z), sc = F / dz;

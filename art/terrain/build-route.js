@@ -37,7 +37,11 @@ function tile(br, bc){ const key = br * BPR + bc; let t = cache.get(key); if (t)
   const F = fh(Math.floor(br / 2372)), k = (br % 2372) * BPR + bc, off = F.ix.readInt32BE(100 + k * 8) * 2, sz = F.ix.readInt32BE(104 + k * 8) * 2; t = new Float32Array(1024).fill(NaN);
   if (sz === 4096) { fs.readSync(F.fd, blk, 0, 4098, off); for (let i = 0; i < 1024; i++) { const v = blk.readFloatBE(2 + i * 4); t[i] = v < -1e30 ? NaN : v; } }
   if (cache.size > 4000) cache.clear(); cache.set(key, t); return t; }
-const cell = (r, c) => tile(r >> 2, c >> 8)[(r & 3) * 256 + (c & 255)];
+const raw = (r, c) => tile(r >> 2, c >> 8)[(r & 3) * 256 + (c & 255)];
+// 原始檔有地方沒有資料卻記成 0（雪山西稜 230 林道那邊有一整列，橫著約 5 公里），路線一穿過去高度就掉到谷底再跳回來。
+// 山裡的 0：往北、往南 HOLE 格內都找得到 50 公尺以上的高度，就照兩邊的高度接直線；海邊真的 0 不動
+const HOLE = 3;
+function cell(r, c){ const v = raw(r, c); if (v !== 0) return v; const end = d => { for (let k = 1; k <= HOLE; k++) { const h = raw(r + d * k, c); if (h > 50) return [k, h]; } return null; }, a = end(-1), b = end(1); return a && b ? (a[1] * b[0] + b[1] * a[0]) / (a[0] + b[0]) : v; }
 // 雙線性內插（格子中心）
 function H(x, y){ const u = (x - LLX) / CS - 0.5, v = (URY - y) / CS - 0.5, i = Math.floor(v), j = Math.floor(u), fu = u - j, fv = v - i;
   return (cell(i, j) * (1 - fu) + cell(i, j + 1) * fu) * (1 - fv) + (cell(i + 1, j) * (1 - fu) + cell(i + 1, j + 1) * fu) * fv; }
@@ -133,6 +137,8 @@ if (SNAP) {
 }
 const hraw = pts.map(p => H(p[0], p[1])), hs = hraw.map((_, i) => { let s = 0, c = 0; for (let k = -SM; k <= SM; k++) { const v = hraw[i + k]; if (v !== undefined) { s += v; c++; } } return s / c; });
 for (let i = 1; i < hs.length; i++) if (hs[i] < hs[i - 1] - 0.6) hs[i] = hs[i - 1] - 0.6;
+// 一公尺高低差超過 JUMP 公尺：真的山路取過平均以後不會這樣（107 座最陡的一公尺約 1.9），是地形格子壞了，不產生檔案
+const JUMP = 3, jump = hs.findIndex((h, i) => i && !(Math.abs(h - hs[i - 1]) <= JUMP)); if (jump > 0) { console.error(`第 ${jump} 公尺高度突然跳（${hs[jump - 1].toFixed(1)} → ${hs[jump].toFixed(1)}）：地形格子有壞的地方，先查原始資料`); process.exit(2); }
 const cm = hs.map(h => Math.round(h * 100)), d = cm.slice(1).map((v, i) => v - cm[i]), st = [];
 for (let i = 0; i < pts.length; i++) if (pts[i][2]) { if (st.length && st[st.length - 1][1] === i - 1) st[st.length - 1][1] = i; else st.push([i, i]); }
 const out = { v:1, src:{ dem:'主人提供的 5 公尺數值地形資料（向政府購買）', route:'© OpenStreetMap contributors (ODbL)' }, len:pts.length - 1, h0:cm[0], d, st };

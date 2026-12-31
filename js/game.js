@@ -4,8 +4,10 @@
   const C = SX.clay, A = SX.audio, SC = SX.scene, HUD = SX.hud, WM = SX.worldmap, MO = SX.motion;   // MO：介面動態效果（js/motion.js）
   const DRAIN = 700;          // 走多少公尺用掉全部體力
   const REST = 5;             // 休息時每秒回復體力
+  const WAKE = { stam:60, temp:50 };   // 打瞌睡睡到體力、體溫都有這麼多就醒
   const NAP = 4;              // 打瞌睡時每秒回復體力
-  const BOOST = 2.2;          // 長按加速倍率
+  const NAPT = 2;             // 打瞌睡時每秒回復體溫
+  const BOOST = SX.BOOST;     // 長按加速倍率（數字在 data.js）
   const HOLD_MS = 180;        // 按多久算長按
   const OFFLINE_CAP = 7 * 24 * 3600;   // 關掉遊戲最多補走 7 天（2026-12-16 主人照兩年模擬推薦：48 小時 → 7 天，長程山兩天沒開不會停住）
   const AWAY_RARE_P = 0.25;   // 關掉遊戲時補抽奇遇：每次有這個機率連稀有奇遇一起抽（2026-12-16 主人照推薦：關著也有小機率遇到稀有，記進日記）
@@ -761,7 +763,7 @@
   function simulate(p, m, dt, boost, offline, dry, pace, ts){   // pace：登山畫面的步態給的速度倍率（累了慢走、停下來喝水時 0），離線補走不用；ts：這一步是什麼時候（離線補走、試算用，裝備系統照「當時」的天氣和日夜算）
     const gw = SX.gearOn ? (ts ? calcWx(m.id, ts, p.dist / m.dist) : wx) : null, gfx = gw && SX.gearFx(SX.gearSave());   // 裝備系統沒開：gw 是 null，下面每一處都照舊
     if (gw && gearCamp(p, m, dt, gw, gfx, offline, dry, ts || Date.now())) return 0;
-    if (p.sleep) { p.stam = Math.min(100, p.stam + NAP * dt); p.temp = Math.min(100, p.temp + 2 * dt); if (p.stam >= 60 && p.temp >= 50) p.sleep = false; return 0; }
+    if (p.sleep) { p.stam = Math.min(100, p.stam + NAP * dt); p.temp = Math.min(100, p.temp + NAPT * dt); if (p.stam >= WAKE.stam && p.temp >= WAKE.temp) p.sleep = false; return 0; }
     if (!p.rest && p.fire) p.fire = false;   // 小營火只到這次休息結束
     if (p.rest) { p.stam = Math.min(100, p.stam + REST * dt * (gfx ? 1 + gfx.restUp : 1) * (p.fire ? SX.TWIG.fireRest : 1)); p.temp = Math.min(100, p.temp + 4 * dt); if (offline && p.stam >= 100 && p.temp >= 95) p.rest = false; return 0; }
     const dev = devX();
@@ -2034,7 +2036,7 @@
   // ───────── 個人紀錄（點地圖左上的標題、登山畫面的臉）─────────
   function openProfile(){
     // 走了多久：舊存檔還沒開始記秒數，用距離估（山友平均約每秒 0.7 公尺），前面加「約」
-    const S = SV.stats, km = (S.walked || 0) / 1000, est = (S.walked || 0) / 0.7, guess = (S.walkSec || 0) < est * 0.5, sec = guess ? est : S.walkSec;
+    const S = SV.stats, km = (S.walked || 0) / 1000, est = (S.walked || 0) / 0.7, guess = (S.walkSec || 0) < est * 0.5 / SX.PACE, sec = guess ? est : S.walkSec;
     const days = Math.max(1, Math.floor((Date.now() - new Date(SV.born)) / 864e5) + 1);
     const tops = Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), peaks = SX.MOUNTAINS.filter(m => SV.done[m.id]);
     const high = peaks.reduce((a, m) => Math.max(a, m.alt), 0);
@@ -2677,7 +2679,7 @@
     if (lineT <= 0 && moving && !paused && SC.calm() <= 0) { lineT = rndR(PACE.line); SC.calm(true);
       say(pick(wx.time === 'night' ? SX.LINES.night : wx.kind === 'snow' ? SX.LINES.snow : wx.kind === 'rain' ? SX.LINES.rain : wx.kind === 'fog' ? SX.LINES.fog : SX.LINES.walk)); }
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
-    SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久
+    SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wake:st.sleep && !st.camp ? Math.max((WAKE.stam - st.stam) / NAP, (WAKE.temp - st.temp) / NAPT) : null, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久
     if ($('#bubble').classList.contains('on')) placeBubble();
     if (st.away && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
     updTag();

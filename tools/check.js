@@ -757,10 +757,11 @@ const RULES = [
     // 玩家發現每座山走路樣子不一樣（步數跟著山友紀錄速度變），統一成每秒固定步數後要求「調好就固定，先不要再動」。
     // 要改這些值先問玩家；問過、同意了，才一起改這裡的字串
     const t = read('js/trail.js'), a = read('js/art.js'), out = [];
+    const tx = t.replace(/([\d.]+) \* SX\.PACE\b/g, (_, n) => String(+(n * SX.PACE).toFixed(4)));   // 乘上 data.js 的總倍率以後，比對算出來的數字
     const want = [
       [t, 'const STAIR_UP = 0.72;', 'trail.js 的 STAIR_UP 要是 0.72（一步走到 72% 時腳踩上下一階）'],
-      [t, 'walkHz:1.1,', 'trail.js GAIT.walkHz 要是 1.1（平路每秒 1.1 步，每座山一樣；2026-11-23 玩家說微調快一點點）'],
-      [t, 'stairHz:1.15,', 'trail.js GAIT.stairHz 要是 1.15（爬階梯每秒 1.15 階）'],
+      [tx, 'walkHz:2.2,', 'trail.js GAIT.walkHz 要是 2.2（1.1 × SX.PACE：平路每秒 2.2 步，每座山一樣；2026-12-31 主人要求每一步的時間減半）'],
+      [tx, 'stairHz:2.3,', 'trail.js GAIT.stairHz 要是 2.3（1.15 × SX.PACE：爬階梯每秒 2.3 階；2026-12-31 主人要求每一步的時間減半）'],
       // 2026-12-22 主人選步頻方案 C：步子跟著速度變小，最小 0.38 公尺，再慢才減少每秒步數；平常速度每秒 1.1 步不變、階梯不動
       [t, 'function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }', 'trail.js 的 strideOf 要照 walkHz 算步子大小、一步最小 minStep（步頻方案 C）'],
       [t, "cadence:'C', minStep:{ A:0, B:0.45, C:0.38 },", 'trail.js GAIT.cadence 要是 C、最小一步 0.38 公尺（主人 2026-12-22 選的）'],
