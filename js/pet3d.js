@@ -35,7 +35,7 @@ const PET3D = {
   paint:{ see:10, level:0.6, leg:0.07, flat:[0.15, 0.1], soft:[0.45, 2.5], shade:[0.72, 0.89], ink:[0.29, 0.208, 0.141, 0.0086] },
   tone:{ shiba:[0.95, 0.79, 0.62, 1.06, 0.96, 0.8], bear:[1, 1, 1, 1.36, 1.16, 1.01], leopardcat:[1.18, 1.1, 0.95, 1.14, 1.05, 0.92] },   // 毛色往手繪那隻靠：深色的毛乘多少（紅、綠、藍）、淺色的毛乘多少
   dark:{ bear:{ back:[0.19, 0.17, 0.155], shade:[0.58, 0.86], rim:1.18 }, leopardcat:{ shade:[0.72, 0.89], rim:1, soft:[0, 0] } },   // 深色的毛：逆光混進去的顏色、背光側光剩幾成；soft：花紋淡化改用自己的（石虎的斑點要清楚）；rim：金邊照畫面上離邊緣多近算（寬度是手繪的幾倍），平的頭頂、背不會整片亮
-  buried:{ ids:['bear', 'leopardcat'], soft:0.4 },   // 很陡的下坡，鏡頭後面的地面比鏡頭還高，會把牠整隻蓋掉：鏡頭快低於地面時（還差 soft 公尺就開始）慢慢把牠算在最前面，跟轉視角時同一套。柴犬先照舊
+  buried:0.4,   // 很陡的下坡，鏡頭後面的地面比鏡頭還高，會把牠整隻蓋掉：鏡頭快低於地面時（還差這麼多公尺就開始）慢慢把牠算在最前面，跟轉視角時同一套
   lags:{ bear:0.06 },             // 不一樣的 lag：熊停下來多走的比較少
   back:[0.7, 0.06],               // 腿伸太長、胸口快頂到下一階時，身體前後讓一點：讓幾成、最多幾公尺
   belly:{ gap:0.015, near:[0, 0.03, 0.06], slope:1.2 },   // 階梯上肚子跟階邊至少留幾公尺；階邊前後幾公尺內就先慢慢抬、慢慢放，抬放多陡
@@ -338,7 +338,7 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
       const k = l.fore ? 1 - W.w : 1, e = [0, 1].map(i => V.leg * Math.tanh((L.keep[i] - now[i]) * z * k / V.leg)), J = n => { const r = D.rest[l.b[n]], b = l.b[n] * 12; return [0, 4, 8].map(o => MAT[b + o] * r[0] + MAT[b + o + 1] * r[1] + MAT[b + o + 2] * r[2] + MAT[b + o + 3]); }, h = J(0), a = sub(J(2), h), m = dot(a, a);
       l.b.forEach((b, n) => { for (let j = 0; j < 4; j++) { const o = b * 12 + j, u = j === 3 ? 1 : 0, f = n < 2 ? ((MAT[o] - u * h[0]) * a[0] + (MAT[o + 4] - u * h[1]) * a[1] + (MAT[o + 8] - u * h[2]) * a[2]) / m : u; MAT[o] += e[0] * f; MAT[o + 4] += e[1] * f; } });   // 大腿、小腿：離屁股關節越遠跟越多，整條腿平均伸縮；腳掌整個跟著走，不變形
       w.g[0] += e[0]; w.g[1] += e[1]; });
-    S.near = PET3D.buried.ids.includes(S.id) ? ease(1 + gnd(0) / PET3D.buried.soft) : 0;
+    S.near = ease(1 + gnd(0) / PET3D.buried);
     S.flat = [Math.min(body[0][2], vw ? body[1][2] : 1e9) - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
   draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V; return c.actor({ mesh:S.D.mesh, img:S.img, mat:MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
 })();
