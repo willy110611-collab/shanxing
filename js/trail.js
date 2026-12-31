@@ -2246,6 +2246,8 @@ function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] |
 S.stride = () => ({ cycle:strideOf(), flat:flatCycle(), now:hero.stepL > 0 ? 2 * hero.stepL : flatCycle(), ahead:cycAhead(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；step：一步幾公尺；hz：現在每秒幾步
 // 階梯上前進速度倍率：每秒踩 stairHz 階 → 速度 = stairHz × 一階的長度，換成這座山平常速度的倍數；最多 1（不會比平路快）
 function stairK(stepL){ return vRef > 0 ? Math.min(1, GAIT.stairHz * stepL / vRef) : GAIT.stairPace; }
+// 腳步聲（js/audio.js）：腳踩到地的那一格播一步。3D 登山客照他真的落地的那一格，手繪的（和看不到自己的第一視角）照步伐相位
+S.stepSound = function(s){ if (s.dt > 0 && SX.audio && SX.audio.step) SX.audio.step(); };
 function updHero(s, t, dt, dist, sp){
   if (s.vBase > 0) vRef = s.vBase;
   if (sp > 0.05 && !s.rest && !s.sleep) hero.walkV += (sp - hero.walkV) * Math.min(1, dt * 0.5);   // 自己平常走路的速度（隊友剛出現時拿來當他的步調）
@@ -2298,7 +2300,8 @@ function updHero(s, t, dt, dist, sp){
   // 每次落腳揚起一點塵土
   const st = Math.floor(hero.ph / Math.PI + 0.5);
   hero.dst = mv && !isRain && !isSnow;
-  if (st !== hero.st) { if (hero.st !== -1 && hero.dst && !hero.g3) S.burst(hero.sx + ((st & 1) ? 10 : -10) * hero.u, hero.sy - 2, 'dust', 2); hero.st = st; }
+  if (st !== hero.st) { if (hero.st !== -1 && mv && (!hero.g3 || !hero.drew) && S.stepSound) S.stepSound(s); if (hero.st !== -1 && hero.dst && !hero.g3) S.burst(hero.sx + ((st & 1) ? 10 : -10) * hero.u, hero.sy - 2, 'dust', 2); hero.st = st; }
+  hero.drew = false;
   updGait(s, dt, dist);
 }
 // 爬坡感（地平線不動）：參數在 LOOK.climb
@@ -2938,7 +2941,7 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
   const h3 = (!sit && !onB) || (bart && SX.full3d && SX.full3d.sits && SX.full3d.sits()) ? SX.full3d && SX.full3d.hero && SX.full3d.hero(s) : null;   // 3D 登山客（js/full3d.js）：畫好的人和他的影子；沒有就畫手繪的
   if (!sit && !onB) ORB.h3 = !!h3;
-  hero.g3 = !!h3; if (h3 && h3.step && hero.dst) S.burst(h3.step.x, h3.step.y - 2, 'dust', 2);   // 3D 登山客：腳真正落地那一格、那隻腳的位置揚塵土
+  hero.g3 = !!h3; hero.drew = true; if (h3 && h3.step) S.stepSound(s); if (h3 && h3.step && hero.dst) S.burst(h3.step.x, h3.step.y - 2, 'dust', 2);   // 3D 登山客：腳真正落地那一格、那隻腳的位置揚塵土
   if (h3) { /* 影子跟人畫在同一張（照兩隻腳和太陽方向） */ }
   else if (bart) footShadow(X, Y, u, 170, 46, SCALE.bench * 100, 1, jhG);   // 長椅連人一整片壓在地上
   else if (onB) ctx.drawImage(CONTACT, X - 34 * u, Y - 8 * u, 68 * u, 14 * u);

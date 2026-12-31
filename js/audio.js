@@ -34,7 +34,7 @@
     return true;
   }
 
-  // ───── 長聲音：背景音樂、環境音、腳步（HTMLAudio 串流，循環）─────
+  // ───── 長聲音：背景音樂、環境音（HTMLAudio 串流，循環）─────
   const loops = {};
   function track(slot, name, gain){
     let L = loops[slot];
@@ -95,16 +95,28 @@
     }
     track('bgm', bgm, screen === 'climb' ? 0.2 : 0.26);   // 背景音樂有點大聲（原本 0.32／0.4）
     track('amb', amb, wx && wx.kind === 'rain' ? 0.5 : 0.35);
-    if (screen !== 'climb') track('step', null, 0);
+    if (screen !== 'climb') stepName = null;
   };
   A.nextDay = () => { dayPick = dayPick === 'bgm_day' ? 'bgm_day2' : 'bgm_day'; };
 
-  // 腳步：走路時循環播放步道材質的腳步錄音
-  A.walk = (moving, mat, fast) => {
-    const name = !moving ? null : mat === 'stairs' ? 'step_stone' : mat === 'wood' ? 'step_wood' : mat === 'snow' ? 'step_snow' : 'step_dirt';
-    track('step', name, 0.28);
-    const L = loops.step; if (L && L.el) L.el.playbackRate = fast ? 1.35 : 1;
+  // 腳步：登山客的腳踩到地的那一格（trail.js 叫 A.step）才播一步，走多快、長按、爬階梯都跟腳對得上。聲音從步道材質的錄音裡切出來（以前是整段錄音一直放，節奏跟腳無關）
+  // at：每一步從錄音第幾秒開始；pk：那一步原本多大聲（播的時候拉到跟這種材質的中間值 mid 一樣）；dur：一步幾秒
+  const STEP = {
+    step_stone:{ dur:0.26, mid:3.3, at:[0.86, 1.69, 2.1, 2.54, 3.39, 3.79, 4.22, 5.05, 5.91, 6.75, 7.58, 8.81], pk:[2.23, 3.87, 2.44, 3.46, 3.76, 3.29, 2.81, 3.67, 3.77, 3.52, 3.88, 2.56] },
+    step_dirt:{ dur:0.36, mid:0.23, at:[0.32, 4.22, 5, 5.67, 7.44, 8.26, 9.01, 9.75], pk:[0.17, 0.16, 0.23, 0.49, 0.29, 0.15, 0.22, 0.28] },
+    step_wood:{ dur:0.32, mid:1.1, at:[0.27, 1.57, 2.23, 2.78, 3.4, 4.04, 4.61, 5.95, 6.59], pk:[0.77, 0.78, 1, 2.04, 3.85, 2.6, 1.1, 0.93, 1.25] },
+    step_snow:{ dur:0.42, mid:1.2, at:[0.44, 0.95, 1.78, 5.67, 7.29, 9.67], pk:[1.51, 1.92, 1.47, 0.83, 0.54, 0.52] },
+  }, STEP_G = 0.28, STEP_CUT = 370000;   // STEP_CUT：只解開錄音的前面這麼多位元組（十幾秒，夠切），整段解開手機太吃記憶體
+  let stepName = null, stepN = 0;
+  function loadStep(name){
+    if (BUF[name] || LOADING[name] || !ctx) return;
+    LOADING[name] = fetch(BASE + name + '.mp3').then(r => r.arrayBuffer()).then(ab => new Promise((ok, no) => ctx.decodeAudioData(ab.slice(0, STEP_CUT), ok, no))).then(b => { BUF[name] = b; }).catch(() => { setTimeout(() => { LOADING[name] = null; }, 15000); });   // 沒網路：15 秒後才再試
+  }
+  A.walk = (moving, mat) => {
+    stepName = !moving ? null : mat === 'stairs' ? 'step_stone' : mat === 'wood' ? 'step_wood' : mat === 'snow' ? 'step_snow' : 'step_dirt';
+    if (stepName && A.on) loadStep(stepName);
   };
+  A.step = () => { const P = STEP[stepName]; if (!P || !A.on) return; const i = stepN++ % P.at.length; if (play(stepName, { g:STEP_G * Math.min(2, P.mid / P.pk[i]), off:Math.max(0, P.at[i] - 0.02), dur:P.dur })) A.stepped = (A.stepped || 0) + 1; };
 
   // ───── 單次音效（音檔優先，沒有就用合成音）─────
   function noiseBurst(dur, f, q, g, at = 0){

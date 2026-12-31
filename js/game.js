@@ -2034,7 +2034,7 @@
   // ───────── 個人紀錄（點地圖左上的標題、登山畫面的臉）─────────
   function openProfile(){
     // 走了多久：舊存檔還沒開始記秒數，用距離估（山友平均約每秒 0.7 公尺），前面加「約」
-    const S = SV.stats, km = (S.walked || 0) / 1000, est = (S.walked || 0) / 0.7, guess = (S.walkSec || 0) < est * 0.5, sec = guess ? est : S.walkSec;
+    const S = SV.stats, km = (S.walked || 0) / 1000, est = (S.walked || 0) / 0.7, guess = (S.walkSec || 0) < est * 0.5 / SX.PACE, sec = guess ? est : S.walkSec;
     const days = Math.max(1, Math.floor((Date.now() - new Date(SV.born)) / 864e5) + 1);
     const tops = Object.values(SV.done).reduce((a, b) => a + (b || 0), 0), peaks = SX.MOUNTAINS.filter(m => SV.done[m.id]);
     const high = peaks.reduce((a, m) => Math.max(a, m.alt), 0);
