@@ -9,7 +9,20 @@ const FONT_CACHE = 'shanxing-fonts';
 const PREP_CACHE = 'shanxing-prep';
 const isArt = u => /\/(audio|art)\//.test(u.pathname) && !/\.json$/.test(u.pathname);   // manifest.json、t/thumbs.json 每次都問網路
 const isFont = u => /\/fonts\/[^/]+\.woff2$/.test(u.pathname);
-self.addEventListener('install', e => { self.skipWaiting(); });
+// 安裝：先把開遊戲要的整套（首頁、index.html 列著的 js 和 css、圖的清單）存進這一版的快取，全部存好才接手、才清掉舊版。
+// 中途斷線就算沒裝成，舊版照樣能離線玩，下次開遊戲再裝。清單從 index.html 讀，不另外寫一份。
+self.addEventListener('install', e => { e.waitUntil(saveShell().then(() => self.skipWaiting())); });
+const HOME = 'index.html';
+async function saveShell(){
+  const res = await fetch('./', { cache:'no-cache' }); if (!res.ok) throw new Error('home ' + res.status);
+  const html = await res.text(), files = [...html.matchAll(/(?:src|href)="((?:js|css)\/[^"]+)"/g)].map(m => m[1]);
+  if (!files.some(f => f.endsWith('?v=' + CACHE.split('-v')[1]))) throw new Error('home is another version');   // 伺服器還在換檔，首頁和這支不同版：先不裝
+  const c = await caches.open(CACHE);
+  // js、css 剛開頁面時才下載過、網址相同，直接用瀏覽器的暫存；圖的清單網址沒有版本，問一次有沒有換。addAll 是全部抓齊才一次存進去
+  await c.addAll(files.concat(['art/manifest.json', 'art/t/thumbs.json'].map(u => new Request(u, { cache:'no-cache' }))));
+  await c.put(HOME, new Response(html, { headers:{ 'Content-Type':'text/html; charset=utf-8' } }));   // 首頁最後存：有首頁就代表整套都在
+}
+const isHome = u => { const r = new URL(self.registration.scope).pathname; return u.pathname === r || u.pathname === r + HOME; };
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== ART_CACHE && k !== FONT_CACHE && k !== PREP_CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()).then(() => Promise.all([pruneArt().catch(() => {}), syncFonts().catch(() => {})])));   // 先接手畫面，整理快取慢慢做，網路慢也不會卡住
@@ -35,6 +48,9 @@ async function pruneArt(){
   // 3D 登山客的模型、裝備（js/full3d.js 用 art/hiker3d_files.json 的指紋當網址）：表上還列著的那一版就留
   const h3 = await fetch('art/hiker3d_files.json', { cache:'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
   for (const f in h3) keep.add(new URL('art/' + f + '?v=' + h3[f], self.registration.scope).href);
+  // 3D 寵物的模型（js/pet3d.js 用 art/pets/files.json 的指紋當網址）一樣
+  const p3 = await fetch('art/pets/files.json', { cache:'no-store' }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+  for (const f in p3) keep.add(new URL('art/pets/' + f + '?v=' + p3[f], self.registration.scope).href);
   await Promise.all(keys.map(async req => {
     const u = new URL(req.url);
     if (/\/art\//.test(u.pathname)) { if (!keep.has(u.href)) await c.delete(req); return; }
@@ -59,6 +75,9 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(FONT_CACHE).then(c => c.match(req, { ignoreSearch:true }).then(hit => hit || fetch(req).then(res => { if (res.ok && res.status === 200) c.put(req.url.split('?')[0], res.clone()); return res; }))));
   } else if (/\/icons\//.test(u.pathname)) {
     e.respondWith(caches.open(CACHE).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok && res.status === 200) c.put(req, res.clone()); return res; }))));
+  } else if (isHome(u)) {
+    // 首頁只由安裝時存：新版首頁先存進舊快取的話，更新到一半斷線就會變成「新首頁配舊程式」打不開。網址後面帶了別的字也認得。no-cache：每次都問伺服器，不會拿到瀏覽器暫存的舊首頁
+    e.respondWith(fetch(req, { cache:'no-cache' }).catch(() => caches.open(CACHE).then(c => c.match(HOME)).then(hit => hit || Response.error())));
   } else {
     e.respondWith(fetch(req).then(res => { if (res.ok) { const cp = res.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return res; }).catch(() => caches.match(req)));
   }
