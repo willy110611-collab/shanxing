@@ -5,11 +5,11 @@
 'use strict';
 const SX = window.SX = window.SX || {};
 const PET3D = {
-  own:{ leopardcat:{ splay:[0.055, 1.5, 0.045], belly:{ gap:0.015, near:[0, 0.03, 0.11], slope:1.2 }, up:0.6, down:0.5 } },   // 身材不一樣的寵物自己的數字，沒寫的就用下面共用的
+  own:{ leopardcat:{ splay:[0.055, 1.5, 0.045], belly:{ gap:0.015, near:[0, 0.03, 0.11], slope:1.2 }, up:0.48, down:0.38 } },   // 身材不一樣的寵物自己的數字，沒寫的就用下面共用的
   on:true,                        // 總開關：改成 false 就全部用手繪的，3D 的檔也不下載
   ids:['shiba', 'bear', 'leopardcat'],
   lag:0.15,                       // 走路時站在手繪位置後面幾公尺：停下來還會往前走一點，前後各差這麼多，不會全部往前跑
-  up:0.45, down:0.34, hold:0.6,   // 每秒幾公尺換成小跑、換回走路；要連續這麼多秒才換（中間留一段，不會來回切）
+  up:0.45, down:0.34, hold:0.6,   // 每秒幾公尺換成小跑、換回走路（照原本步調寫，用的時候乘 data.js 的 SX.PACE）；要連續這麼多秒才換（中間留一段，不會來回切）
   gain:1.5, over:[0.6, 1.5],      // 離位置差 1 公尺時每秒多走幾公尺；最慢、最快是登山客的幾倍
   rate:{ start:2.4, min:0.35, max:4 }, ease:4,   // 動作播多快（原本速度的幾倍）；停下來時多快回到原本速度
   fine:1,                         // 一次最多算動作的幾格：手機畫面慢的時候分幾小步算，結果跟快的時候一樣
@@ -25,8 +25,9 @@ const PET3D = {
   kink:[0.12, 0.002],             // 坡度突然變的地方：腳前後幾公尺內地面比身體的線高出幾公尺以上，整隻墊高，腳尖才不會陷進去
   low:[0.06, 0.5, 0.03, 60, 1.7],   // 階梯上肩膀至少比前腳踩的那一階高幾公尺（不然手肘、胸口會折進階梯裡）；墊高時肩膀那頭分幾成；離不到第三個數時抬快一點（差 1 公尺快幾倍、最多幾倍）
   // 兩腳站的：腿只有一階那麼長，跨不上去，走到階邊前面兩腳輪流跳上去。tip：起跳前趾節離階邊多遠（肚子和手才不會碰到上一階）；near：站著不動時多遠就夠；quick：跳的時候動作最多播多快；ahead：跳上去會超過該站的位置這麼多就先原地踏一步等登山客；heel：跳上去後趾節離階邊多遠（腳跟踩得下）；n：跳幾格；end：落地前幾格就跳完；high：跳到幾成就到高度；fwd：到幾成才全速往前（先往上再往前，身體才不會撞到階邊）；up：跳過頭多高；
+  // pace：每秒最多走幾輪（左右各一步算一輪），再快就把步子放大；big：最多放大幾倍
   // stop：停下時照原本的幾成往前走；reach：前面多遠有階邊就開始調步子；toe：腳尖在趾節前面多遠；lean：下坡越陡，上半身往後靠幾成的坡度、最多幾弧度；steep：一階比幾公尺高時早一點跳到高度（每高 1 公尺早幾成）；sink、lift：上坡越陡身體放低一點、下坡抬高一點（前後腳一高一低，腿才夠長）；short、least：坡越陡步子越小，最小到幾成
-  two:{ tip:0.135, near:0.135, ahead:0.1, quick:2, heel:0.108, n:20, end:1, high:0.62, fwd:0.9, up:0.035, stop:[0, 0.6], reach:1.2, toe:0.045, lean:[0.25, 0.2], steep:[0.32, 0.6], sink:0.06, lift:0.1, short:0.6, least:0.5 },
+  two:{ tip:0.135, near:0.135, ahead:0.1, quick:2, heel:0.108, n:20, end:1, high:0.62, fwd:0.9, up:0.035, stop:[0, 0.6], reach:1.2, toe:0.045, lean:[0.25, 0.2], steep:[0.32, 0.6], sink:0.06, lift:0.1, short:0.6, least:0.5, pace:1.5, big:1.4 },
   hop:10,                         // 旁邊那隻腳已經踩在上一階：這隻幾格之內跟上去
   fit:[0.02, 0.25, 0.06],         // 腿長不夠時身體上下讓一點：走多遠讓到位、走多遠回來、最多讓多少（公尺）
   // 怎麼畫（每隻寵物共用）。see：往下看幾度（手繪登山客差不多這個角度）；level：階梯上身體斜著，再放平幾成；flat：跟地面比遠近時整隻算在後腳往鏡頭幾公尺、自己前後留幾成；
@@ -56,6 +57,7 @@ const rx = t => [Math.sin(t / 2), 0, 0, Math.cos(t / 2)];
 
 // ───────── 讀檔 ─────────
 const own = (D, k) => (PET3D.own[D.id] || PET3D)[k] || PET3D[k];
+const pace = () => SX.PACE || 1;   // 走路節奏的總倍率（data.js），沒有就是 1
 function decode(ab){
   const hl = new DataView(ab).getUint32(0, true), D = JSON.parse(new TextDecoder().decode(new Uint8Array(ab, 4, hl))), base = 4 + hl, nb = D.bones.length, nm = D.main.length, ch = nm * 7;
   D.ix = {}; D.bones.forEach((n, i) => D.ix[n] = i);
@@ -124,14 +126,15 @@ const inside = (e, x, A) => !e ? 0 : x - A[0] < e[0] ? e[0] + A[0] - x : x + A[1
 function Walker(D){ this.D = D; this.reset(0); }
 Walker.prototype = {
   // s：後腳在路上幾公尺；k、c：動作、第幾格；go：起步時從「站著等」的第幾格開始（上半身慢慢接過去）
-  reset(s){ this.s = s; this.k = 'idle'; this.c = 0; this.r = 1; this.tl = 0; this.ts = s; this.go = -1; this.fast = 0; this.th = 0; this.w = this.py = this.sh = this.bx = this.bk = 0; this.fx = [0, 0]; this.top = null; this.dev = 0; this.pl = this.sl = null; this.sg = this.kx = 1; this.leap = 0; this.nod = 0; this.ns = s; this.seg = 0; this.legs = this.D.legIx.map(() => ({ on:1, lv:null, nx:null, u:0, el:0, dx:0, d0:0, d1:0, up:0 })); },
+  reset(s){ this.s = s; this.k = 'idle'; this.c = 0; this.r = 1; this.tl = 0; this.ts = s; this.go = -1; this.fast = 0; this.th = 0; this.w = this.py = this.sh = this.bx = this.bk = 0; this.fx = [0, 0]; this.big = 1; this.top = null; this.dev = 0; this.pl = this.sl = null; this.sg = this.kx = 1; this.leap = 0; this.nod = 0; this.ns = s; this.seg = 0; this.legs = this.D.legIx.map(() => ({ on:1, lv:null, nx:null, u:0, el:0, dx:0, d0:0, d1:0, up:0 })); },
   enter(k, c){ const g = this.D.clips.idle.segs; this.k = k; this.c = k === 'idle' && c === 0 && g ? g[this.seg++ % g.length] : c; },   // 站著等有幾段的：每次停下來輪下一段
   // home：手繪站的位置（公尺）；v：登山客每秒幾公尺；want：要走還是要停；gd：地面 { lin 平順的高度, lvl 踏面的高度, stair 是不是階梯, edge 那一階從哪到哪 }
   step(dt, home, v, want, gd){
     const D = this.D, A = PET3D; dt = Math.min(dt, 0.1); this.home = home;
     if (Math.abs(home - this.s) > A.jump) { this.reset(home); if (want) this.enter(this.D.move, 0); }
     const back = this.k === 'idle' ? 0 : A.lags[D.id] || A.lag, err = home - back - this.s, vt = want ? clamp(v + err * A.gain, v * A.over[0], v * A.over[1] + 0.05) : 0; this.dev = this.s - home;
-    this.fast = want && (this.trot() ? v < own(D, 'down') : v > own(D, 'up')) ? this.fast + dt : 0;
+    this.fast = want && (this.trot() ? v < own(D, 'down') * pace() : v > own(D, 'up') * pace()) ? this.fast + dt : 0;
+    if (D.stand) { const T = A.two, b = want ? clamp(vt / D.clips.walk.stride / T.pace, 1, T.big) : 1; this.big += (b - this.big) * Math.min(1, dt * A.ease); }
     let left = dt;
     for (let g = 0; g < 60 && left > 1e-6; g++) {
       const C = D.clips[this.k], idle = this.k === 'idle';
@@ -168,7 +171,7 @@ Walker.prototype = {
     let jump = P && P.hi != null; if (jump && C.paw[P.b].to[i] - fr > P.rem + 1) { jump = false; this.pl = null; }   // 落地了
     this.leap = jump ? clamp((P.n + T.end - (C.paw[P.b].to[i] - fr)) / P.n, 0, 1) : 0;
     if (this.legs[0].y == null) { const e = gd.edge(this.s); this.s = clamp(this.s, e[0] + T.heel, e[1] - T.tip); }   // 剛出現：站在踏面中間，不跨在階邊上
-    const ft = Math.max(...this.legs.map(L => L.on ? L.px : -1e9)), t = this.leap, g = t > 0 ? P.lo + (P.hi - P.lo) * ease(t / clamp(T.high - (P.hi - P.lo - T.steep[0]) * T.steep[1], 0.5, T.high)) + T.up * 4 * t * (1 - t) : jump ? P.lo : gd.lvl(ft > -1e8 && gd.stair(ft) ? ft : this.s), sl = gd.stair(this.s) ? 0 : (gd.lin(this.s + 0.1) - gd.lin(this.s - 0.1)) / 0.2; this.sl = this.sl == null ? sl : this.sl + (sl - this.sl) * (1 - Math.exp(-dc / 8)); this.base = g - this.sl * (this.sl > 0 ? T.sink : T.lift); this.kx = clamp(1 - Math.abs(this.sl) * T.short, T.least, 1);
+    const ft = Math.max(...this.legs.map(L => L.on ? L.px : -1e9)), t = this.leap, g = t > 0 ? P.lo + (P.hi - P.lo) * ease(t / clamp(T.high - (P.hi - P.lo - T.steep[0]) * T.steep[1], 0.5, T.high)) + T.up * 4 * t * (1 - t) : jump ? P.lo : gd.lvl(ft > -1e8 && gd.stair(ft) ? ft : this.s), sl = gd.stair(this.s) ? 0 : (gd.lin(this.s + 0.1) - gd.lin(this.s - 0.1)) / 0.2; this.sl = this.sl == null ? sl : this.sl + (sl - this.sl) * (1 - Math.exp(-dc / 8)); this.base = g - this.sl * (this.sl > 0 ? T.sink : T.lift); this.kx = clamp(1 - Math.abs(this.sl) * T.short, T.least, 1) * this.big;
     this.legs.forEach((L, q) => { const p = C.paw[q], c0 = p.x[i] + (p.x[j] - p.x[i]) * fr, x = this.s + c0 * this.kx, on = p.on[i] && !(t > 0 && t < 1) && !L.fly; L.sx = c0 * (this.kx - 1);
       if (L.y == null) { L.a = 0; const e = gd.edge(this.s), to = clamp(x, e[0] + T.heel, e[1] - T.near); if (p.on[i]) L.px = to; L.dx = to - x; L.y = L.y1 = gd.lvl(x + L.dx); L.d0 = L.dx; L.y0 = L.y; L.a0 = 0; }
       if (on) { if (!L.on || L.px == null) { if (L.px == null || L.on === 0) L.px = x + L.dx; }
