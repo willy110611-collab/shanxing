@@ -143,7 +143,7 @@ body:has(#scrClimb .dock [data-badge]:not([data-badge=""])) #locBtn .mnGlow{opac
 .hudName{font-size:12.5px;line-height:1.1;color:#ffe9b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hudBar{display:flex;align-items:center;gap:5px;margin-top:4px}
 .hudBar span{font-size:11.5px;width:28px;flex:none;color:#fff7e4}
-.hbar{flex:1;height:10px;border:2px solid var(--ink);border-radius:8px 6px 8px 6px;background:#4a3322;overflow:hidden;box-shadow:inset 0 2px 2px rgba(0,0,0,.45);position:relative}
+.hbar{flex:1;height:10px;border:2px solid var(--ink);border-radius:8px 6px 8px 6px;background:#4a3322;box-shadow:inset 0 2px 2px rgba(0,0,0,.45);position:relative}   /* 不要加 overflow:hidden：圓角加裁切，體力條第一次出現時畫面會頓 0.2 秒；裡面那條自己是圓的，不會超出 */
 .hbar i{display:block;height:100%;width:100%;border-radius:5px;transition:width .35s,background .4s;background:linear-gradient(#b9ea8a 0 45%,#6fb85a 45%);box-shadow:inset 0 1px 0 rgba(255,255,255,.55)}
 .hbar.warm i{background:linear-gradient(#ffc27a 0 45%,#f08a3c 45%)}
 .hbar.cold i{background:linear-gradient(#a8dcff 0 45%,#4f9ae0 45%)}
@@ -1195,6 +1195,12 @@ h1,h2,h3,h4,.ic-h b,.rc-h b,.pTop b,.logo,.ldTitle,.tName,.summitBig{font-family
 /* 鼓勵分享①：休息木牌上的現場提醒，上傳鈕跟著亮一圈 */
 #rsHint{white-space:pre-line;margin:0 0 6px;padding:4px 8px;background:#fff3c8;border:2px dashed #b08050;border-radius:10px;font-size:12.5px;line-height:1.4;text-align:center}
 #restSheet #rsUp.hot{outline:3px solid #e0a020;outline-offset:1px;border-radius:10px}
+/* 矮手機：休息時木牌貼到最底（底部選單先讓位，按「繼續出發」就回來）、提醒排成一行，坐著的登山客和寵物才不會被蓋住 */
+@media (orientation:portrait) and (max-height:740px){
+  #restSheet{bottom:calc(10px + env(safe-area-inset-bottom))}
+  #scrClimb:has(#restSheet.on) .dock{opacity:0;pointer-events:none}
+  #rsHint{white-space:normal;padding:4px 2px;font-size:12px}
+}
 .pv.pvMany .pvFoot{flex-wrap:wrap;row-gap:8px}
 .pv.pvMany .pvCap{flex-basis:100%}
 .pv.pvMany #pvThx{margin-left:auto}
