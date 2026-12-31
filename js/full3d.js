@@ -1160,15 +1160,17 @@ function walkPose(RG, ph, S, gr, W){
 }
 // 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）。角度的算法跟之前一樣，只是改成重算每個環
 const GDW = { back:1, fwd:2, st:0.01, dh:0.02 };   // 坡度往後、往前看幾公尺；找立面：每 st 公尺取一點，一格高低差超過 dh 就是立面
-// 長按走出階梯：平路的步子比平常大（trail.js 的 GAIT.farK 倍），階梯的步子小得多，一出來就換大步，後腳會留在身體後面 1 公尺，身體為了搆它一沉。改成 EXS.len 公尺內從階梯的步子慢慢放大到大步：多出來剛好半圈（左右對稱，走完姿勢跟原本的相位一樣，下一段階梯對拍子不受影響），
-// H3.phO＝比 trail.js 的相位多幾度，H3.S 跟著換成這時候真正一圈多遠，腳、手、杖都照同一個步子。前進速度不變。平常走（沒長按）不會啟動
-const EXS = { len:2.6 }, FARK = 1.02;   // FARK：長按把步子放大這麼多倍以上才算大步（S.stride() 的 far）
+// 長按走出階梯、按著起步：平路的步子比平常大（trail.js 的 GAIT.farK 倍），階梯的步子小得多，一出來就換大步，後腳會留在身體後面 1 公尺，身體為了搆它一沉。改成 EXS.len 公尺內從階梯的步子慢慢放大到大步：多出來剛好半圈（左右對稱，走完姿勢跟原本的相位一樣，下一段階梯對拍子不受影響），
+// H3.phO＝比 trail.js 的相位多幾度，H3.S 跟著換成這時候真正一圈多遠，腳、手、杖都照同一個步子。前進速度不變。按著起步也一樣（站著直接跨大步，後腳留太遠）。離階梯不到 EXS.min 公尺就不做。平常走（沒長按）不會啟動
+const EXS = { len:2.6, min:1.2 }, FARK = 1.02;   // FARK：長按把步子放大這麼多倍以上才算大步（S.stride() 的 far）
 function exitTick(hr, s, sd, dist){
-  const on = hr.stepL > 0, kw = H3.kw || 1, was = H3.exOn, pd = H3.exD; H3.exOn = on; H3.exD = dist;
+  const on = hr.stepL > 0, mv = hr.mv > 0.5, kw = H3.kw || 1, was = H3.exOn, go = mv && H3.exM === false, pd = H3.exD; H3.exOn = on; H3.exM = mv; H3.exD = dist;
   if (pd == null || Math.abs(dist - pd) > 3) { H3.exs = H3.exW = null; H3.phO = 0; return; }
-  if (on) H3.exW = null; else if (was) H3.exW = dist; let Q = H3.exs; if (H3.exW != null && dist - H3.exW > EXS.len) H3.exW = null; if (H3.exW != null && s && s.boost && sd && sd.flat > 0) { H3.exW = null; const a = (sd.ahead || []).find(q => q.stair && q.at > 0); Q = H3.exs = { d0:dist, len:Math.min(EXS.len, a ? a.at : EXS.len), b0:H3.phO || 0 }; }   // exW：剛走出階梯的地方，len 公尺內才按下去也算。前面很快又有階梯：在那之前走完
-  if (!Q) return; const u = clamp((dist - Q.d0) / Q.len, 0, 1); H3.phO = Q.b0 + Math.PI * u * (2 - u); if (u >= 1) { H3.exs = null; return; }   // 走完停在半圈的倍數，不歸零：相位一格少一圈會被當成位置跳開（jumpCheck），姿勢整個重來
-  H3.S = kw / (kw / H3.S + (1 - u) / Q.len); }
+  if (on) H3.exW = null; else if (was || go) H3.exW = dist; let Q = H3.exs; if (H3.exW != null && dist - H3.exW > EXS.len) H3.exW = null;   // exW：剛走出階梯、剛起步的地方，len 公尺內才按下去也算
+  if (H3.exW != null && s && s.boost && sd && sd.flat > 0) { H3.exW = null; const a = (sd.ahead || []).find(q => q.stair && q.at > 0), len = Math.min(EXS.len, a ? a.at : EXS.len);   // 前面很快又有階梯：在那之前走完
+    if (len >= EXS.min) { const b0 = H3.phO || 0, r = Math.PI - b0 % Math.PI; Q = H3.exs = { d0:dist, len, b0, a:r < Math.PI / 2 ? r + Math.PI : r }; } }   // a：這次多走幾度。上一次還沒走完就停下又起步：連剩下的一起補到半圈的倍數
+  if (!Q) return; const u = clamp((dist - Q.d0) / Q.len, 0, 1); H3.phO = Q.b0 + Q.a * u * (2 - u); if (u >= 1) { H3.exs = null; return; }   // 走完停在半圈的倍數，不歸零：相位一格少一圈會被當成位置跳開（jumpCheck），姿勢整個重來
+  H3.S = kw / (kw / H3.S + Q.a / Math.PI * (1 - u) / Q.len); }
 function poseHiker(dist, rest, flat2d, s){   // s：遊戲這一格的狀態（3D 登山客照它決定做什麼動作）
   if (GLB && !H3.rig) attachModel(); faceTick();
   const hr = G.hero, st = hr.stair, p = at(dist), y = heroY(dist, rest), RG = H3.rig; let ph = hr.ph;
