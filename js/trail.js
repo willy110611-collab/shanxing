@@ -2799,8 +2799,8 @@ function girlPos(t, moving){
 }
 // 3D 寵物（js/pet3d.js）：登山畫面自己帶的那一隻，走路和短暫停下用；坐著、睡覺、下雨（3D 沒有雨衣）、隊友的、廣場的照舊手繪。
 // 位置照手繪：登山客右邊同一個地方、同一個大小；腳踩的地面跟畫面上的踏面同一套（stepsOf）。回 false 就照舊畫手繪的
-// fade：從手繪換過來時，手繪的幾秒淡掉（k：還剩多少）。換的時機只挑停著的時候或剛進這座山，不在走到一半換
-const P3D = { fade:0.25, on:false, k:0, mt:null };
+// on：上一格就是 3D。能用 3D 的那一格就直接換（剛出發、走到一半才載好、雨停了、換回這隻寵物都一樣）：站到登山客右邊，登山客在走就從走路接上，不等登山客停下來
+const P3D = { on:false };
 const p3G = {
   lin(x){ const q = x / SEG, i = Math.floor(q); return lerp(eAt(i), eAt(i + 1), q - i); },
   step(x){ const q = x / SEG, i = Math.floor(q), r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; return r > 0 ? { i, r, n:stepsOf(r), f:q - i } : null; },
@@ -2812,13 +2812,12 @@ const p3G = {
 // 轉視角時（ORB.on）：位置、姿勢、踏面照沒轉過的鏡頭算好，再整隻換到轉過的鏡頭（跟地面網格同一套轉法），影子也照轉過的位置
 function pet3d(s, x, y, u, t){ return pet3dGo(s) && pet3dDraw(s, x, y, u, t); }
 function pet3dGo(s){
-  const E = SX.pet3d, no = () => { P3D.on = false; return false; };
-  if (!E || !E.has(s.pet) || !ctx.gpu || !ctx.hasDepth || GMK) return no();
-  E.load(s.pet); if (isRain || !E.ready(s.pet)) { P3D.mt = M.id; return no(); }
-  const fresh = P3D.mt !== M.id; if (!P3D.on && (!(s.dt > 0) || !fresh && hero.mv > 0.3)) return false;   // 走到一半載好的：先畫手繪，等停下來再換。拍照、暫停的那一格時間不動，腳還沒踩好，也不換
-  const w = E.state.W, cam = s.dist - HZ, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
-  if (!P3D.on) { w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; P3D.k = fresh ? 0 : 1; }
-  P3D.mt = M.id; if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
+  const E = SX.pet3d; if (!E || GMK) return false;   // 測試用的地面遮罩（S.gmask）那一格畫手繪的，走路狀態留著
+  if (!ctx.gpu || !ctx.hasDepth) return P3D.on = false;
+  E.want(s.pet); if (isRain || !E.has(s.pet)) return P3D.on = false;
+  const w = E.state.W, home = s.dist + HZ * (1 / (1 - 0.06 / CAMH) - 1);   // 手繪的腳底畫在登山客腳底往上 6 公分：換成在地面上往前多遠
+  if (!P3D.on) { if (!(s.dt > 0)) return false; w.reset(home); if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true; }   // 拍照、暫停的那一格時間不動，腳還沒踩好，不換
+  if (s.dt > 0) w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G);
   return true;
 }
 const p3Mid = z0 => { const k = clamp(z0 / SEG + offG, 0, DRAW + (ORB.on ? OB : 0)), a = Math.floor(k); return lerp(pC[a], pC[a + 1], k - a); };   // 離鏡頭 z0 公尺那裡的路中心（還沒減 camX）
@@ -2837,7 +2836,6 @@ function pet3dDraw(s, x, y, u, t){
   const col = (c, a) => [c[0] / 255, c[1] / 255, c[2] / 255, a];
   const lx = LIT.sunR ? 0.5 : -0.5, light = orb ? [ORB.c * lx - ORB.s * 0.43, 0.75, Math.abs(ORB.c * 0.43 + ORB.s * lx)] : [lx, 0.75, 0.43];   // 轉視角：光左右跟著轉，但一直從鏡頭這一面照過來，轉到正面臉才不會整張在暗處
   E.draw(ctx, [2 * F / W, 2 * F / H, 1 - 2 * HOR / H], { light, near:orb ? ORB.w1 : 0, back:col(LOOK.backCol, LIT.back), rim:col(LOOK.rimCol, LIT.rim) });
-  if (P3D.k > 0) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * P3D.k; drawPet(s, x, y - 6 * u, u, t, hero.pph); ctx.globalAlpha = a0; P3D.k = Math.max(0, P3D.k - s.dt / P3D.fade); }
   return true;
 }
 function drawPet(s, x, y, u, t, ph){
