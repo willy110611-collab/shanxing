@@ -979,12 +979,13 @@ function fpHeel(RG, lt){ const Q = RG.fp; if (!Q || !lt) return; H3.g.updateMatr
 // 腿長當限制：畫這一段時先沿路看兩隻腳搆不搆得到、膝至少留 pK[0] 度；搆不到就把這一段的終點整段壓低重畫（壓低超過 pLow 才改留 pK[1] 度），記在 H3.fpLow。
 // 交回平地走法後，跟平地那份的差在下一步內收掉。z＝身體原點的絕對高度（yb ＋ 姿勢的 y，登山客座標）
 function fpReach(RG, Hh, i, Z, D, h, g, km, fl){ const F = RG[i].ft, dm = Math.sqrt(F.L1 * F.L1 + F.L2 * F.L2 + 2 * F.L1 * F.L2 * Math.cos(km * Math.PI / 180)); for (const th of fl ? [0, FPR.pHs] : [0, -FPR.pHl / 2, -FPR.pHl]) { const f = h + F.lf - F.lf * Math.cos(th) + F.hb * Math.sin(th) + F.au * Math.cos(th) - F.ay * Math.sin(th), a = g + F.y0 + F.hb - F.lf * Math.sin(th) - F.hb * Math.cos(th) + F.au * Math.sin(th) + F.ay * Math.cos(th); if (Math.hypot(D - Hh[i].z - f, Z + Hh[i].y - a) <= dm) return true; } return false; }   // 骨盆在 Z、人走到 D 時，腳 i 踩在 h（高 g）搆不搆得到（膝至少留 km 度）；fl＝剛落地（腳跟可以先著地）
+const WALK_N = Object.assign({}, WALK, { key:'n' });
 function fpPel(RG, yb, yL, yF, wS, gr){
   const Q = RG.fpOn ? RG.fp : null, fa = Q && (Q.leg[0].act || Q.leg[1].act); let y = yL;
   if (!fa) {
     if (Q && Q.pz) { Q.pr = { r:Q.pz.z - (yb + yL), od0:Q.od, len:Math.max(0.2, (H3.fpSf || 0.6) / 2) }; Q.pz = null; }
     if (Q && Q.pr) { const t = clamp((Q.od - Q.pr.od0) / Q.pr.len, 0, 1); if (t >= 1) Q.pr = null; else y = yL + Q.pr.r * (1 - s5(t)); }
-    else if (yF != null && wS === 0) H3.fpC = yF;
+    else if (yF != null && wS === 0) { H3.fpC = yF; H3.fpB = !!H3.far9; }
     H3.zL = yb + y; return y; }
   let P = Q.pz; if (!P) { P = Q.pz = { z:H3.zL != null ? H3.zL : yb + H3.fpC, sid:'' }; Q.pr = null; }
   { const kq = Q.leg.findIndex(E => E.act && !E.on); if (kq >= 0) { const Eq = Q.leg[kq], Oq = Q.leg[1 - kq], id = kq + ':' + Eq.sid; if (P.fid !== id) { P.fid = id; const F9 = RG[kq].ft, sc9 = fpScan(gr, Math.min(Eq.P0, Oq.act ? Oq.h : Eq.P0) - Q.od - 0.02, Math.max(Eq.P1, Oq.act ? Oq.h : Eq.P1) - Q.od + F9.au + F9.tip + 0.02); P.flat = sc9.R[sc9.n - 1] === 0; } } }   // 這一步兩隻腳經過的地方沒有立面（坡、平地、平台上的步子）
@@ -1159,15 +1160,26 @@ function walkPose(RG, ph, S, gr, W){
 }
 // 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）。角度的算法跟之前一樣，只是改成重算每個環
 const GDW = { back:1, fwd:2, st:0.01, dh:0.02 };   // 坡度往後、往前看幾公尺；找立面：每 st 公尺取一點，一格高低差超過 dh 就是立面
+// 長按走出階梯：平路的步子是平常的 SX.BOOST 倍大，階梯的步子只有它一半不到，一出來就換大步，後腳會留在身體後面 1 公尺，身體為了搆它一沉。改成 EXS.len 公尺內從階梯的步子慢慢放大到大步：多出來剛好半圈（左右對稱，走完姿勢跟原本的相位一樣，下一段階梯對拍子不受影響），
+// H3.phO＝比 trail.js 的相位多幾度，H3.S 跟著換成這時候真正一圈多遠，腳、手、杖都照同一個步子。前進速度不變。平常走（沒長按）不會啟動
+const EXS = { len:2.6 }, FARK = 1.02;   // FARK：長按把步子放大這麼多倍以上才算大步
+// 平路上長按現在把步子放大幾倍（沒長按 1）：S.pace() 是「正常／累的倍率 × 放大幾倍 ÷ 遊戲已經乘的 SX.BOOST」，反算回來
+function bigK(){ const S = SX.scene, g = S && S.gait && S.pace ? S.gait().g : null; return g && g.pace > 0 ? S.pace() * (g.boost ? SX.BOOST : 1) / g.pace : 1; }
+function exitTick(hr, s, sd, dist){
+  const on = hr.stepL > 0, kw = H3.kw || 1, was = H3.exOn, pd = H3.exD; H3.exOn = on; H3.exD = dist;
+  if (pd == null || Math.abs(dist - pd) > 3) { H3.exs = H3.exW = null; H3.phO = 0; return; }
+  if (on) H3.exW = null; else if (was) H3.exW = dist; let Q = H3.exs; if (H3.exW != null && dist - H3.exW > EXS.len) H3.exW = null; if (H3.exW != null && s && s.boost && sd && sd.flat > 0) { H3.exW = null; const a = (sd.ahead || []).find(q => q.stair && q.at > 0); Q = H3.exs = { d0:dist, len:Math.min(EXS.len, a ? a.at : EXS.len), b0:H3.phO || 0 }; }   // exW：剛走出階梯的地方，len 公尺內才按下去也算。前面很快又有階梯：在那之前走完
+  if (!Q) return; const u = clamp((dist - Q.d0) / Q.len, 0, 1); H3.phO = Q.b0 + Math.PI * u * (2 - u); if (u >= 1) { H3.exs = null; return; }   // 走完停在半圈的倍數，不歸零：相位一格少一圈會被當成位置跳開（jumpCheck），姿勢整個重來
+  H3.S = kw / (kw / H3.S + (1 - u) / Q.len); }
 function poseHiker(dist, rest, flat2d, s){   // s：遊戲這一格的狀態（3D 登山客照它決定做什麼動作）
   if (GLB && !H3.rig) attachModel(); faceTick();
-  const hr = G.hero, ph = hr.ph, st = hr.stair, p = at(dist), y = heroY(dist, rest), RG = H3.rig;
+  const hr = G.hero, st = hr.stair, p = at(dist), y = heroY(dist, rest), RG = H3.rig; let ph = hr.ph;
   H3.g.position.set(p.x, y, p.z); H3.g.rotation.y = H3.ryO != null ? H3.ryO : -p.h; H3.sh.position.set(p.x, y + 0.03, p.z);
   if (RG && RG.walk) {   // 一個循環走多遠：從 trail.js 的 dist、ph 量（不改登山客的步頻、步幅）。3D 步道上照人實際移動多遠（路線的點不一定剛好一公尺一公尺）
     const dd = dist - H3.pd, dp = ph - H3.pp, dw = flat2d ? dd : Math.hypot(p.x - H3.px, p.z - H3.pz);
     if (dp > 1e-4 && dd > 1e-4 && dd < 3 && st < 0.01) {   // 階梯上 ph 的走法不一樣，不量
       H3.S += (TAU * dw / dp - H3.S) * 0.25; H3.kw += (dw / dd - H3.kw) * 0.25; } H3.pd = dist; H3.pp = ph; H3.px = p.x; H3.pz = p.z; }
-  const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; }   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
+  const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; } if (!(hr.stepL > 0)) { const k = bigK(); H3.far9 = k > FARK ? H3.S / k : 0; } exitTick(hr, s, sd, dist); ph += H3.phO || 0;   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
   // 時鐘：照遊戲每格的時間（跟 game.js 一樣一格最多 0.05 秒，切回前景不會一次跳一大段）；odo：登山客沿路實際走了多遠（登山客座標），杖尖、腳釘在地上都照它
   const now = performance.now(), dt = clamp(((now - (H3.tn || now)) / 1000), 0, 0.05); H3.tn = now;
   const dd0 = dist - (H3.odD == null ? dist : H3.odD); H3.odD = dist; { const P = H3.path || (H3.path = new T.Vector3()), far = !(Math.abs(dd0) < 3), d = far ? 0 : dd0 * (H3.kw || 1); H3.odo = (H3.odo || 0) + d / H3.g.scale.x; if (far) memReset(true); if (H3.ryO != null && !far) { P.x += (G.hdx || 0) * d; P.z -= d; } else P.copy(H3.g.position); }   // 換山、讀檔（一次跳 3 公尺以上）：記憶全清，人在哪裡（path）也換到新的地方（以前這一格還留在舊地方，新踩下的腳釘在幾百公尺外，腿整隻扭過去）
@@ -1262,7 +1274,7 @@ function poseBody(hr, y, gm){
     const qa = RG.all.map(r => r.b.quaternion.clone()), sc = H3.g.scale.x, gr = gm ? u => gm(u * sc) / sc : () => 0;
     const gW = hr.gdW == null ? hr.gd || 0 : hr.gdW, Wf = walkSlope(gW, flatMix(hr.mv == null ? 1 : hr.mv, H3.lead || 0, gW), H3.S / sc), sL = (hr.stepL || H3.stA || 0.4) * (H3.kw || 1), Wst = stairParams(sL, hr.rise == null ? 0.17 : hr.rise);
     RG.fpOn = !!fpTick(RG, hr, gr, y / sc, ph, Wf, Wst, H3.S / sc, 2 * sL / sc, wS); const fa = RG.fpOn && (RG.fp.leg[0].act || RG.fp.leg[1].act);
-    if (wS > 0 && H3.fpC == null) { const Q = RG.fp, on = RG.fpOn; RG.fp = null; RG.fpOn = false; H3.fpC = walkPose(RG, ph, H3.S / sc, () => 0, WALK).y; RG.fp = Q; RG.fpOn = on; H3.wy = H3.wp = null; }   // 一開始就站在階梯上（接續進度）：還沒走過平地，先算一次平地走路的骨盆高給 fpPel 用
+    if (wS > 0 && (H3.fpC == null || H3.fpB)) { const Q = RG.fp, on = RG.fpOn, l9 = [RG[0].ld9, RG[1].ld9]; RG.fp = null; RG.fpOn = false; H3.fpC = walkPose(RG, ph, (H3.fpC == null ? H3.S : H3.far9 || H3.S) / sc, () => 0, H3.fpB ? WALK_N : WALK).y; RG.fp = Q; RG.fpOn = on; [RG[0].ld9, RG[1].ld9] = l9; H3.fpB = false; H3.wy = H3.wp = null; }   // 一開始就站在階梯上（接續進度）：還沒走過平地，先算一次平地走路的骨盆高給 fpPel 用。長按大步進階梯（fpB）：大步那份的骨盆本來就低，拿來走階梯會整段蹲著，照平常的步子另外算（WALK_N：記憶分開，不動到正在走的那份）
     let o = wS < 1 ? walkPose(RG, ph, H3.S / sc, gr, Wf) : null;
     if (wS > 0) { const qw = o && RG.all.map(r => r.b.quaternion.clone()), o2 = walkPose(RG, ph, 2 * sL / sc, gr, Wst);   // 一階的長度換成 3D 步道上實際走多遠
       if (o) { RG.all.forEach((r, k) => r.b.quaternion.copy(qw[k].slerp(r.b.quaternion, wS))); const yM = lerp(o.y, o2.y, wS), y9 = fpPel(RG, y / sc, yM, o.y, wS, gr), lt9 = o.lt.map((t, k) => ({ B:t.B, a:t.a && o2.lt[k].a ? (v => { v.y += yM - y9; return v; })(t.a.clone().lerp(o2.lt[k].a, wS)) : null, th:lerp(t.th, o2.lt[k].th, wS), tt:lerp(t.tt, o2.lt[k].tt, wS), dy:lerp(t.dy, o2.lt[k].dy, wS) })); fpSolve(lt9, wS < 0.5 ? o.W : o2.W, y / sc + y9); o = { lt:lt9, x:lerp(o.x, o2.x, wS), y:y9, back:wS < 0.5 ? o.back : o2.back, on:wS < 0.5 ? o.on : o2.on, ua:wS < 0.5 ? o.ua : o2.ua, hy:wS < 0.5 ? o.hy : o2.hy, W:wS < 0.5 ? o.W : o2.W }; } else { o = o2; fpPelOne(RG, o, y / sc, null, 1, gr); } } else if (o) fpPelOne(RG, o, y / sc, o.y, 0, gr); fpHeel(RG, o && o.lt);
