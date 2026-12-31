@@ -2811,10 +2811,10 @@ function girlPos(t, moving){
 // on：上一格就是 3D。能用 3D 的那一格就直接換（剛出發、走到一半才載好、雨停了、換回這隻寵物都一樣）：站到登山客右邊，登山客在走就從走路接上，不等登山客停下來
 // free：休息、睡覺和起來跟上的這段，牠自己走（位置不跟著登山客）：x 離路中心幾公尺、psi 身體往右轉幾弧度；lay：姿勢由坐下、趴睡的動作擺；hand：上一格是手繪的坐著、睡著
 const P3D = { on:false, free:false, x:0, psi:0, lay:false, hand:false, lvl:0, go:0, to:0 };
-// 休息、睡覺時牠待在登山客旁邊、靠鏡頭這一側，斜著身體朝登山客，看得到側臉。sit、sleep：[離路中心幾公尺, 在登山客前面幾公尺（負的＝靠鏡頭）, 身體往右轉幾弧度]，後腳的位置；坐石頭時左右照石頭在哪一側（REST.side）。
+// 休息、睡覺時牠待在登山客旁邊、靠鏡頭這一側，斜著身體朝登山客，看得到側臉。sit 看下面的 p3SitX；sleep：[離路中心幾公尺, 在登山客前面幾公尺（負的＝靠鏡頭）, 身體往右轉幾弧度]，後腳的位置。
 // go：登山客換成坐著（躺著）的同一格，牠換到離那裡幾公尺的地方走過去；halt：剩幾公尺開始停；clear：離路中心這麼遠就不擋登山客；back：整隻在登山客後面多遠才從後面換邊；v：自己走每秒幾公尺（跟著登山客的步速 SX.PACE）；
 // yaw、k：最多轉幾弧度、每走 1 公尺最多轉幾弧度（踩著的腳才幾乎不動）；up：起來快幾倍；wake：登山客快醒前幾秒先起來；run：落後時最多比登山客快幾成；far：前後這麼遠以內有階梯就照舊手繪
-const P3R = { sit:[-0.3, -0.85, 0.9], sleep:[0.85, -0.6, -0.9], go:0.75, halt:0.28, clear:0.45, back:0.9, v:0.4 * SX.PACE, yaw:0.9, k:0.35, up:1.7, wake:2, run:0.5, far:[-2.5, 2.5] };
+const P3R = { sit:{ z:[1, 1.5], low:0.355, a:0.785, bag:0.7, gap:0.62, half:0.3, edge:0.15 }, sleep:[0.85, -0.6, -0.9], go:0.75, halt:0.28, clear:0.45, back:0.9, v:0.4 * SX.PACE, yaw:0.9, k:0.35, up:1.7, wake:2, run:0.5, far:[-2.5, 2.5] };
 const p3G = {
   lin(x){ const q = x / SEG, i = Math.floor(q); return lerp(eAt(i), eAt(i + 1), q - i); },
   step(x){ const q = x / SEG, i = Math.floor(q), r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; return r > 0 ? { i, r, n:stepsOf(r), f:q - i } : null; },
@@ -2823,10 +2823,18 @@ const p3G = {
   edge(x){ const s = p3G.step(x), i = Math.floor(x / SEG); if (s) { const k = Math.floor(s.f * s.n); return [(s.i + k / s.n) * SEG, (s.i + (k + 1) / s.n) * SEG]; } return [p3G.stair((i - 0.5) * SEG) ? i * SEG : -1e9, p3G.stair((i + 1.5) * SEG) ? (i + 1) * SEG : 1e9]; },
 };
 const p3Lvl = s => s.sleep ? 2 : s.rest ? 1 : 0;   // 0 站著走著、1 坐下休息、2 睡覺
+// 坐下的地方：石頭對面、登山客前面一點，離他的背包 gap 公尺，整隻才不會被休息面板蓋住、被背包擋住。回 { x 離路中心幾公尺, z 在登山客前面幾公尺, ok 放得下 }，路太窄、下坡太陡就放不下
+// sit 的 z：最近、最遠幾公尺（下坡時路面往下掉，要遠一點才高過面板）；low：腳底最多在地平線下面多少（畫面高的幾成，照面板最高的那種算）；a：身體往登山客轉幾弧度；bag：背包外緣離石頭中心幾公尺；half：牠坐著斜斜的從中間到外緣幾公尺；edge：可以超出路緣幾公尺
+function p3SitX(s){
+  const q = s.dist / SEG, i = Math.floor(q), rw = rwF(i, q - i), P = P3R.sit, x = rw - REST.in - P.bag - P.gap - P.half, g = p3G.lin(s.dist);
+  let z = P.z[0], low; while ((low = (CAMH + g - p3G.lin(s.dist + z)) * F / (HZ + z) > P.low * H) && z < P.z[1]) z += 0.1;
+  return { x:REST.side * x, z, ok:!low && x - P.half >= -rw - P.edge };
+}
 // 這一格的寵物可不可以用 3D（畫之前、轉視角、算牠擋住誰，三個地方都問這裡）：走路站著都可以；坐著、睡覺要 js/pet3d.js 說這隻有那個動作，而且腳邊沒有階梯；坐長椅還沒有
 function p3Can(s){
   if (benchO) return false; const lvl = p3Lvl(s), E = SX.pet3d; if (!lvl) return true;
   let ok = !!(E && E.canRest && E.rest && E.canRest(s.pet, lvl)); for (let x = P3R.far[0]; ok && x <= P3R.far[1]; x += SEG / 2) ok = !p3G.stair(s.dist + x);
+  if (ok && lvl === 1) ok = p3SitX(s).ok;
   if (!ok) P3D.hand = true; return ok;
 }
 // 分兩步：pet3dGo 決定這一格能不能用 3D、把走路狀態往前算（一格只叫一次，轉不轉視角、第一視角都叫，步子才連續）；pet3dDraw 只管畫。
@@ -2842,14 +2850,14 @@ function pet3dGo(s){
     w.reset(home); if (lvl) p3Spot(s, w, lvl, 0); else if (hero.mv > 0.3) w.enter('walk', 0); P3D.on = true;
   }
   P3D.hand = false; if (!(s.dt > 0)) return true;
-  if (lvl !== P3D.lvl) { P3D.lvl = lvl; if (lvl) { if (P3D.lay) E.rest(0, 0, true); P3D.free = true; P3D.lay = false; p3Spot(s, w, lvl, P3R.go); } }
+  if (lvl !== P3D.lvl) { P3D.lvl = lvl; if (lvl) { if (P3D.lay) E.rest(0, 0, true); P3D.free = true; P3D.lay = false; p3Spot(s, w, lvl, lvl > 1 ? P3R.go : 0); } }
   if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
   return true;
 }
 const p3Home = () => 0.68 + hero.turn * TURN_X;   // 平常站在登山客右邊：離路中心幾公尺
 // 牠站到離休息的地方還有 go 公尺的路上（走過去時身體慢慢轉到位）；go 0＝直接擺好
 function p3Spot(s, w, lvl, go){
-  const R = P3R, P = lvl > 1 ? R.sleep : R.sit, m = lvl > 1 ? 1 : REST.side, end = P[2] * m, n = 30; let x = P[0] * m, z = P[1], a = end;
+  const R = P3R, at = lvl > 1 ? null : p3SitX(s), P = at ? [at.x, at.z, R.sit.a * REST.side] : R.sleep, end = P[2], n = 30; let x = P[0], z = P[1], a = end;
   for (let i = 0; i < n * (go > 0 ? 1 : 0); i++) { x -= Math.sin(a) * go / n; z -= Math.cos(a) * go / n; a -= Math.sign(end) * R.k * go / n; }
   w.reset(s.dist + z); P3D.x = x; P3D.psi = a; P3D.to = end; P3D.go = go; if (go > 0) w.enter('walk', 0);
 }
