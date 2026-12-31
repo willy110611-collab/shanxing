@@ -3328,9 +3328,10 @@
   }
   function guideTick(){
     const s = guideStep(); if (!s) return;
+    const L = $('#loading'), busy = (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || !!$('.mtLoad');
+    if (busy) gd.t0 = Date.now();   // 讀取畫面還蓋著：等的時間不算，網路慢不會自己跳過步驟
     const d = GUIDE_DO[s.id], late = Date.now() - gd.t0 > GUIDE_SKIP_MS;
     if (d.done && d.done()) return guideNext();
-    const L = $('#loading'), busy = (L && !L.classList.contains('done')) || $('#cover').classList.contains('on') || !!$('#mtLoad.on');
     const t = d.spot ? d.spot() : null, r = t && t.getBoundingClientRect ? t.getBoundingClientRect() : t;
     const show = !busy && (d.spot ? !!r : !d.when || d.when());
     if (!show) { gdEl.classList.remove('on'); if (late && !busy) guideNext(); return; }   // 一直等不到要亮的東西：自己跳到下一步，不卡住
