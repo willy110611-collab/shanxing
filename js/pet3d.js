@@ -64,7 +64,7 @@ function decode(ab){
     for (let q = 0; q < ch; q++) { let v = 0; for (let f = 0; f < N; f++) { const o = q * N + f; v = (v + (b[o] | b[T + o] << 8)) << 16 >> 16; F[f * ch + q] = v; } }
     c.len = c.loop ? N * c.every : N - 1; if (c.adv.length < 2) c.adv = null;
   }
-  const M = D.mesh; M.vb = new Uint8Array(ab, base + M.v, M.nv * 24); M.ib = new Uint16Array(ab, base + M.i, M.ni + M.no);   // 前 ni 個是身體，後 no 個是外框（面數少很多，外形一樣）
+  const M = D.mesh; M.vb = new Uint8Array(ab, base + M.v, M.nv * 24); M.ib = new Uint16Array(ab, base + M.i, M.ni + M.no); M.skin = M.bag ? M.bag.v : M.nv;   // 前 ni 個是身體，後 no 個是外框（面數少很多，外形一樣）；前 skin 個點是身體，後面是背包：走路、階梯只照身體量
   D.legIx = Object.keys(D.legs).map(k => ({ k, fore:k[0] === 'F', b:D.legs[k].map(n => D.ix[n]) }));
   D.helpIx = []; for (const h in D.help) for (const s of 'LR') { const [a, b] = D.help[h]; D.helpIx.push([D.ix[h + s], D.ix[a] != null ? D.ix[a] : D.ix[a + s], D.ix[b + s]]); }
   D.hindZ = D.rest[D.legIx.find(l => l.k === 'BL').b[3]][2]; D.span = D.stand ? 0.12 : D.hindZ - D.rest[D.legIx.find(l => l.k === 'FL').b[3]][2];   // 後腳的位置（前面是 -z）、前後腳離多遠
@@ -73,13 +73,13 @@ function decode(ab){
 // 身體下緣的樣子（不算腿、頭、尾巴）：從後腳往前每 2 公分一點 [往前幾公尺, 離地多高]
 function underside(D){
   const M = D.mesh, v = new DataView(M.vb.buffer, M.vb.byteOffset), body = new Set(['pelvis', 'loin', 'spine1', 'spine2', 'chest', 'pitL', 'pitR', 'flkL', 'flkR'].map(n => D.ix[n])), at = (o, k) => M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k], low = {};
-  for (let i = 0; i < M.nv; i++) { const o = i * 24; let m = 0; for (let k = 1; k < 4; k++) if (v.getUint8(o + 16 + k) > v.getUint8(o + 16 + m)) m = k; if (!body.has(v.getUint8(o + 12 + m))) continue; const n = Math.round((D.hindZ - at(o, 2)) / 0.02), y = at(o, 1); if (!(low[n] <= y)) low[n] = y; }
+  for (let i = 0; i < M.skin; i++) { const o = i * 24; let m = 0; for (let k = 1; k < 4; k++) if (v.getUint8(o + 16 + k) > v.getUint8(o + 16 + m)) m = k; if (!body.has(v.getUint8(o + 12 + m))) continue; const n = Math.round((D.hindZ - at(o, 2)) / 0.02), y = at(o, 1); if (!(low[n] <= y)) low[n] = y; }
   return Object.keys(low).map(n => [n * 0.02, low[n]]).sort((a, b) => a[0] - b[0]);
 }
 // 垂著的長尾巴：每根骨頭底下、後面最突出的點 [第幾節, 從那根骨頭算的位置]
 function tailLow(D){
   const M = D.mesh, v = new DataView(M.vb.buffer, M.vb.byteOffset), best = {};
-  for (let i = 0; i < M.nv; i++) { const o = i * 24; let m = 0; for (let k = 1; k < 4; k++) if (v.getUint8(o + 16 + k) > v.getUint8(o + 16 + m)) m = k; const n = D.hang.indexOf(v.getUint8(o + 12 + m)); if (n < 0) continue;
+  for (let i = 0; i < M.skin; i++) { const o = i * 24; let m = 0; for (let k = 1; k < 4; k++) if (v.getUint8(o + 16 + k) > v.getUint8(o + 16 + m)) m = k; const n = D.hang.indexOf(v.getUint8(o + 12 + m)); if (n < 0) continue;
     const p = [0, 1, 2].map(k => M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k]); [[0, -1], [0.7, -0.7], [1, 0], [0.7, 0.7], [-0.7, -0.7], [-1, 0]].forEach((d, j) => { const e = p[2] * d[0] + p[1] * d[1], q = n * 6 + j; if (!best[q] || e > best[q][0]) best[q] = [e, n, sub(p, D.rest[D.hang[n]])]; }); }
   return Object.values(best).map(b => [b[1], b[2]]);
 }
@@ -87,7 +87,7 @@ function tailLow(D){
 function face(D){
   const M = D.mesh, v = new DataView(M.vb.buffer, M.vb.byteOffset), out = [];
   for (let a = -90; a <= 75; a += 15) { const y = Math.sin(a * Math.PI / 180), z = -Math.cos(a * Math.PI / 180); let far = -9, pt = null;
-    for (let i = 0; i < M.nv; i++) { const o = i * 24; let m = 0; for (let k = 1; k < 4; k++) if (v.getUint8(o + 16 + k) > v.getUint8(o + 16 + m)) m = k; const b = v.getUint8(o + 12 + m); if (b !== D.ix.head && b !== D.ix.jaw) continue;
+    for (let i = 0; i < M.skin; i++) { const o = i * 24; let m = 0; for (let k = 1; k < 4; k++) if (v.getUint8(o + 16 + k) > v.getUint8(o + 16 + m)) m = k; const b = v.getUint8(o + 12 + m); if (b !== D.ix.head && b !== D.ix.jaw) continue;
       const p = [0, 1, 2].map(k => M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k]), d = p[1] * y + p[2] * z; if (d > far) { far = d; pt = [b, sub(p, D.rest[b])]; } }
     out.push(pt); }
   return out;

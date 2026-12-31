@@ -703,19 +703,19 @@ P.mesh = function(m){
 const AVS = `#version 300 es
 in vec4 aP; in vec4 aN; in vec4 aJ; in vec4 aW; in vec2 aT;
 uniform vec4 uM[159]; uniform vec3 uLo; uniform vec3 uSz; uniform vec3 uK; uniform vec2 uZ; uniform vec3 uB;
-out vec2 vT; out vec3 vN; out vec3 vP; out float vR;
+out vec2 vT; out vec3 vN; out vec3 vP; out float vR; out float vG;
 void main(){
   vec4 p = vec4(uLo + aP.xyz * uSz, 1.0), r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
   for (int i = 0; i < 4; i++) { int b = int(aJ[i] + 0.5) * 3; r0 += uM[b] * aW[i]; r1 += uM[b + 1] * aW[i]; r2 += uM[b + 2] * aW[i]; }
   vec3 q = vec3(dot(r0, p), dot(r1, p), dot(r2, p)), n = normalize(vec3(dot(r0.xyz, aN.xyz), dot(r1.xyz, aN.xyz), -dot(r2.xyz, aN.xyz)));
-  q += vec3(n.xy, -n.z) * uB.x; float d = uB.y + (q.z - uB.y) * uB.z; vT = aT; vN = n; vP = q; vR = 1.0 - max(aN.w, 0.0); gl_Position = vec4(q.x * uK.x, q.y * uK.y + q.z * uK.z, (uZ.x + uZ.y / d) * q.z, q.z);
+  q += vec3(n.xy, -n.z) * uB.x; float d = uB.y + (q.z - uB.y) * uB.z; vT = aT; vN = n; vP = q; vR = 1.0 - max(aN.w, 0.0); vG = max(-aN.w, 0.0); gl_Position = vec4(q.x * uK.x, q.y * uK.y + q.z * uK.z, (uZ.x + uZ.y / d) * q.z, q.z);
 }`;
 const AFS = `#version 300 es
 precision mediump float;
-in vec2 vT; in vec3 vN; in vec3 vP; in float vR; uniform float uEdge; uniform sampler2D uT; uniform vec3 uL; uniform vec3 uTone[2]; uniform vec4 uFur; uniform vec4 uBack; uniform vec4 uRim; uniform vec4 uInk; out vec4 o;
+in vec2 vT; in vec3 vN; in vec3 vP; in float vR; in float vG; uniform float uEdge; uniform sampler2D uT; uniform vec3 uL; uniform vec3 uTone[2]; uniform vec4 uFur; uniform vec4 uBack; uniform vec4 uRim; uniform vec4 uInk; out vec4 o;
 void main(){
-  vec3 n = normalize(vN), c = mix(texture(uT, vT).rgb, texture(uT, vT, uFur.w).rgb, uFur.x); float s = dot(n, uL);
-  c *= mix(uTone[0], uTone[1], smoothstep(0.45, 0.72, c.b / max(c.r, 0.01)));
+  vec3 n = normalize(vN), c = mix(texture(uT, vT).rgb, texture(uT, vT, uFur.w).rgb, uFur.x * (1.0 - vG)); float s = dot(n, uL);
+  c *= mix(mix(uTone[0], uTone[1], smoothstep(0.45, 0.72, c.b / max(c.r, 0.01))), vec3(1.0), vG);   // vG：背包，不套毛色、也不模糊
   c *= mix(uFur.y, uFur.z, smoothstep(-0.25, 0.0, s)); c *= mix(uFur.z, 1.0, smoothstep(0.2, 0.62, s));
   c = mix(c, uInk.rgb, uInk.a); c = mix(c, uBack.rgb, uBack.a);
   float sun = smoothstep(0.1, 0.5, dot(n.xy, normalize(vec2(uL.x, 0.5)))), e = length(n.xy) * sun, f = abs(dot(n, normalize(vec3(-vP.xy, vP.z)))), d = f / max(length(vec2(dFdx(f), dFdy(f))), 1e-5);   // d：離畫面上的邊緣大約幾點
