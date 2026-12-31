@@ -1885,9 +1885,9 @@ function bottleSkel(body, e){
 // 頭燈晚上才戴。動作試衣間用 F3.rig.pose(rig, { gear:{ pack, pole, lamp } }) 指定
 const GEAR3D = { dir:'gear3d/', slots:['pack', 'pole', 'lamp', 'hat', 'rain', 'extra'] };   // 圓邊帽也從檔案載（有貼圖）；載好以前先畫身體模型上那頂
 const RAIN_FREE = 'rain_light';   // 下雨時沒有雨衣（或壞了）也照手繪的登山客一樣穿黃雨衣：只有樣子，效果照舊看有沒有雨衣
-const GEARC = {};   // 讀過的裝備檔（每個檔一份，穿上時複製一份）；讀不到是 null
+const GEARC = {};   // 讀過的裝備檔（每個檔一份，穿上時複製一份）；讀不到的不記，之後可以再讀
 const gearPath = file => GEAR3D.dir + file + '.glb';
-const gearLoad = file => GEARC[file] || (GEARC[file] = new Promise(ok => new T.GLTFLoader().load(art3(gearPath(file)), g => ok(g.scene), undefined, () => ok(null))));
+const gearLoad = file => GEARC[file] || (GEARC[file] = new Promise(ok => new T.GLTFLoader().load(art3(gearPath(file)), g => ok(g.scene), undefined, () => { delete GEARC[file]; ok(null); })));
 // 背包有兩份：平常的 <id>.glb、穿雨衣的 <id>_rain.glb（雨衣比較厚，背帶位置不一樣）。檔案表（art/hiker3d_files.json）上有雨衣版的背包才換，三款同一個寫法
 const packFile = (id, rain) => rain && FILES[gearPath(id + '_rain')] ? id + '_rain' : id;
 function gearWant(){
@@ -1899,19 +1899,33 @@ function gearWant(){
   return w;
 }
 const gearOff = e => { e.objs.forEach(o => o.parent && o.parent.remove(o)); if (e.undo) e.undo(); };
+const gearDrop = (h, e) => { gearOff(e); if (e.slot === 'hat') { h.rig.hatOff = false; bodyFaces(h.rig); } };   // 帽子拿掉：身體上的圓邊帽先回來
+// 換上 want 這件：新的載好才換，中間身上一直是原本那件（cur）。載不到（斷網）就留著原本那件，GEAR_AGAIN 毫秒後、或手機說網路回來了，再試一次。
+// 雨衣版背包要跟雨衣一起到才換；到不了先背平常那份。還沒換上 3D 以前一件都載不到才整個畫手繪；已經是 3D 就少這一件
+const GEAR_AGAIN = 20000;
+function gearFetch(h, cur, want, rain){
+  const key = want.id + '|' + want.file + '|' + want.fit, duo = want.file !== want.id, sl = cur.slot;
+  if (cur.next === key && !(cur.again && performance.now() >= cur.again)) return;
+  cur.next = key; cur.again = 0;
+  Promise.all([gearLoad(want.file), duo ? gearLoad(rain) : true]).then(([sc, coat]) => sc && coat ? [sc, want.file] : duo ? gearLoad(want.id).then(p => [p, want.id]) : [null]).then(([sc, file]) => {
+    if (h.gear[sl] !== cur || cur.next !== key) return;   // 等的時候又換了別件
+    const again = file === want.file ? 0 : performance.now() + GEAR_AGAIN; cur.again = again;
+    if (!sc) { if (HERO && !h.ok) quit('nogear'); return; }
+    if (cur.objs.length && cur.id === want.id && cur.file === file && cur.fit === want.fit) return;   // 只拿得到平常那份背包，而且已經背著了
+    gearDrop(h, cur); gearAttach(h, h.gear[sl] = { id:want.id, file, slot:sl, fit:want.fit, objs:[], poles:null, next:key, again }, sc);
+  });
+}
+window.addEventListener('online', () => { const g = H3 && H3.gear; for (const sl in g) if (g[sl] && g[sl].again) g[sl].again = 1; });
 function gearTick(){
   const RG = H3.rig; if (!RG || !RG.rest || !T.GLTFLoader) return;
   const h = H3, GR = h.gear || (h.gear = {}), w = gearWant();
   for (const sl of GEAR3D.slots) {
-    const id = w[sl] || null, cur = GR[sl], fit = sl === 'lamp' ? 'Head_' + (w.hat || 'hat_old') : '', file = id && sl === 'pack' ? packFile(id, w.rain) : id;   // fit：頭燈照戴哪頂帽子換一圈帶子（lampFit）
-    if (cur ? cur.id === id && cur.fit === fit && cur.file === file : !id) { if (cur) cur.next = null; continue; }
-    if (sl === 'pack' && cur && cur.id === id && cur.objs.length) {   // 同一個背包換另一份（穿、脫雨衣）：新的載好（穿雨衣時雨衣也好了）才換，中間身上一直有背包；載不到就留著原本那份
-      if (cur.next === file) continue; cur.next = file;
-      Promise.all([gearLoad(file), w.rain ? gearLoad(w.rain) : null]).then(([sc]) => { if (h.gear[sl] !== cur || cur.next !== file) return; if (!sc) { cur.file = file; return; } gearOff(cur); gearAttach(h, h.gear[sl] = { id, file, slot:sl, fit, objs:[], poles:null }, sc); });
-      continue; }
-    if (cur) gearOff(cur); if (sl === 'hat') { RG.hatOff = false; bodyFaces(RG); }   // 帽子拿掉：圓邊帽先回來，新帽子載好再藏
-    const e = GR[sl] = id ? { id, file, slot:sl, fit, objs:[], poles:null } : null; if (!e) continue;
-    gearLoad(file).then(sc => sc || file === id ? sc : gearLoad(id)).then(sc => { if (!sc) { if (HERO) quit('nogear'); return; } if (h.gear[sl] === e) gearAttach(h, e, sc); });   // 雨衣版背包載不到就用平常那份；平常那份也沒有才整個換回手繪
+    const id = w[sl] || null, fit = sl === 'lamp' ? 'Head_' + (GR.hat && GR.hat.objs.length ? GR.hat.id : w.hat || 'hat_old') : '', file = id && sl === 'pack' ? packFile(id, w.rain) : id;   // fit：頭燈照頭上真的戴著哪頂帽子換一圈帶子（lampFit）
+    let cur = GR[sl]; const same = cur && cur.id === id && cur.fit === fit && cur.file === file;
+    if (!id) { if (cur) { gearDrop(h, cur); GR[sl] = null; } continue; }
+    if (same && cur.objs.length) { cur.next = null; cur.again = 0; continue; }
+    if (!cur || (!same && !cur.objs.length)) cur = GR[sl] = { id, file, slot:sl, fit, objs:[], poles:null };   // 這一格還沒有東西：先佔位，載好才掛上去
+    gearFetch(h, cur, { id, file, fit }, w.rain);
   }
 }
 // 裝備自己帶貼圖（背包 512、登山杖 128×256、帽子和頭燈 256）：全部零件共用一張，用它畫；貼圖大小算進預算（同一張只算一次）
@@ -2513,12 +2527,18 @@ F3.gearTest = function(g){ if (H3) H3.gearFix = g || null; };   // 測試用：�
 // ───────── 登山途中的動作：遊戲原本什麼時候停下來做什麼（trail.js 的 gait.act、登頂），就在那時候做 3D 的動作，不新增時機 ─────────
 // on：哪些動作開著（還沒定版的先關，關著就只是站著；bench 關著時坐長椅照舊用手繪的整張圖）。of：手繪的動作圖 → 3D 動作（關著的、檔案裡還沒有的先站著待機；look：看右邊，look_l：看左邊；開心小跳、戴頭盔沒有 3D 動作，站著）
 // need：這次停留從開始收腳到起步至少要幾秒才做，不夠就站著待機（0＝不管多短都做）；walk：hero.mv 小於多少算停下來；from：遊戲叫停後第幾秒，最後一步開始收腳（還在跨步時不開始，動作從這裡算第 0 秒）；fast：做一次的動作比遊戲停下來的時間長時，照比例加快到剛好做完；photo：登頂照拍歡呼做到幾成的樣子
-const HA = { on:{ idle:true, cheer:true, drink:false, tired:true, wave:true, bench:false, look:true, look_l:true, wipe:false }, of:{ breath:'tired', drink:'drink', look:'look', wipe:'wipe', hop4:'idle', helmet:'idle' }, need:{ drink:2 }, walk:0.3, photo:0.4, mv:0, from:null, cur:null, ask:null, topped:false };
+const HA = { on:{ idle:true, cheer:true, drink:false, tired:true, wave:true, bench:false, look:true, look_l:true, wipe:false }, of:{ breath:'tired', drink:'drink', look:'look', wipe:'wipe', hop4:'idle', helmet:'idle' }, need:{ drink:2 }, walk:0.3, photo:0.4, mv:0, from:null, cur:null, ask:null, topped:false, end:false };   // end：走到山頂了；topped：山頂的歡呼做完了
 F3.act = function(id){ if (HA.on[id]) HA.ask = id; };   // 做一次某個動作（揮手：遊戲現在沒有自己揮手的時機，先留著入口）
+// 山頂的歡呼還要幾秒才做完（還沒開始＝整段長度）；沒有要做（手繪的登山客、做完了、登山畫面沒在畫）是 0。登頂畫面（game.js arrive）等它做完才出來
+F3.cheerLeft = function(){
+  const M = SX.moves3d; if (!HERO || ST.off || !H3 || !H3.ok || !HA.end || HA.topped || !HA.on.cheer || !M.has('cheer') || performance.now() - heroT > CHEER_IDLE) return 0;
+  const A = M.ACTS.find(a => a.id === 'cheer'), C = HA.cur; return Math.max(0, A.dur + A.back - (C && C.id === 'cheer' ? C.t : 0));
+};
+const CHEER_IDLE = 1000;   // 登山客超過幾毫秒沒畫（切到別的畫面、切到背景）就不用等歡呼
 F3.sits = function(){ return HA.on.bench && !!H3 && !!H3.ok && !ST.off; };   // 坐長椅是不是也用 3D
 function heroAct(s, hr, dt){
   const M = SX.moves3d, meta = id => M.ACTS.find(a => a.id === id), top = s.frac >= 0.999 && hr.mv < HA.walk, C = HA.cur;
-  if (!top) HA.topped = false; if (!G.act) HA.from = null;
+  HA.end = s.frac >= 0.999; if (!top) HA.topped = false; if (!G.act) HA.from = null;
   if (!(s.dt > 0) && top && HA.on.cheer && M.has('cheer')) return { act:'cheer', t:meta('cheer').dur * HA.photo };   // 登頂照：這一格直接擺歡呼的樣子，正在做的動作不動
   const hout = id => meta(id).out || M.backOut; let want = null, t = null;   // hout：這個動作收回站姿幾秒（動作自己有寫 out 就照它）
   if (s.rest) want = C && C.id === 'benchidle' || (C && C.id === 'bench' && C.t >= meta('bench').dur) ? 'benchidle' : 'bench';
@@ -2588,6 +2608,7 @@ const HBOX = { side:2.1, up:2.4, down:1.7, near:1.8 };
 const HSLOW = { ms:42, n:240 };
 function heroReady(){   // 第一次換上 3D 的人以前：模型、臉、身上每件裝備、手臂表都好了才換，不會缺一件一件補上
   if (H3.ok) return true; const RG = H3.rig, GR = H3.gear; if (!RG || !FC || !FC.mesh || !GR || !F3.armTab) return false;
+  if (F3.armTab.err) { quit('noarmtab'); return false; }   // 手臂表讀不到、指紋對不上：照舊畫手繪的（不拿沒修正過的手臂上場）
   for (const sl of GEAR3D.slots) if (GR[sl] && !GR[sl].objs.length) return false;
   return (H3.ok = true);
 }
