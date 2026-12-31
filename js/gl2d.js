@@ -203,7 +203,7 @@ G.create = function(host, opt){
     const c = new Ctx(cvs, gl); c.hasDepth = !!(opt && opt.depth);
     if (!c.init()) return null;
     host.insertAdjacentElement('afterend', cvs);
-    return c;
+    return (G.live = c);
   } catch (e) { return null; }
 };
 
@@ -222,7 +222,7 @@ function Ctx(canvas, gl){
   this.onLost = null; this.onRestored = null;
   const self = this;
   canvas.addEventListener('webglcontextlost', function(e){ e.preventDefault(); self.lost = true; if (self.onLost) self.onLost(); });
-  canvas.addEventListener('webglcontextrestored', function(){ self.lost = false; self.texs = new WeakMap(); self.grads.clear(); self.texts.clear(); self.list.clear(); self.slots = []; self.act = null; self.n = 0; self.scr = null; self.bound = []; self.pages = []; self.pageOf.clear(); self.bytes = 0; if (self.init() && self.onRestored) self.onRestored(); });
+  canvas.addEventListener('webglcontextrestored', function(){ self.lost = false; self.texs = new WeakMap(); self.grads.clear(); self.texts.clear(); self.list.clear(); self.slots = []; self.act = self.actP = null; self.n = 0; self.scr = null; self.bound = []; self.pages = []; self.pageOf.clear(); self.bytes = 0; if (self.init() && self.onRestored) self.onRestored(); });
 }
 const P = Ctx.prototype;
 
@@ -721,8 +721,15 @@ void main(){
   float e = length(n.xy) * smoothstep(0.1, 0.5, dot(n.xy, normalize(vec2(uL.x, 0.5))));
   o = vec4(mix(c, uRim.rgb, uRim.a * mix(smoothstep(0.88, 0.97, e), smoothstep(0.1, 0.5, e), uInk.a)), 1.0);
 }`;
+// 3D 寵物的顯示卡程式先在背景編好（第一次要畫才編會卡住那一格約 60 毫秒）。回 true＝編好了，或這台手機問不到進度、沒有 WebGL，不用等
+G.warmActor = function(){ const c = G.live; return !c || !c.hasDepth || c.lost || c.actorWarm(); };
+P.actorWarm = function(){
+  if (this.act) return true; const gl = this.gl, x = gl.getExtension('KHR_parallel_shader_compile'); if (!x) return true;
+  if (!this.actP) { const p = this.actP = gl.createProgram(); [[gl.VERTEX_SHADER, AVS], [gl.FRAGMENT_SHADER, AFS]].forEach(a => { const s = gl.createShader(a[0]); gl.shaderSource(s, a[1]); gl.compileShader(s); gl.attachShader(p, s); }); gl.linkProgram(p); }
+  return !!gl.getProgramParameter(this.actP, x.COMPLETION_STATUS_KHR);
+};
 P.actorInit = function(){
-  const gl = this.gl, p = compile(gl, AVS, AFS), u = n => gl.getUniformLocation(p, n), A = this.act = { p, u:{ M:u('uM[0]'), Lo:u('uLo'), Sz:u('uSz'), K:u('uK'), Z:u('uZ'), L:u('uL'), T:u('uT'), B:u('uB'), Tone:u('uTone[0]'), Fur:u('uFur'), Back:u('uBack'), Rim:u('uRim'), Ink:u('uInk') }, vao:gl.createVertexArray(), vb:gl.createBuffer(), ib:gl.createBuffer(), mesh:null };
+  const gl = this.gl, w = this.actP, p = w && gl.getProgramParameter(w, gl.LINK_STATUS) ? w : compile(gl, AVS, AFS), u = n => gl.getUniformLocation(p, n), A = this.act = { p, u:{ M:u('uM[0]'), Lo:u('uLo'), Sz:u('uSz'), K:u('uK'), Z:u('uZ'), L:u('uL'), T:u('uT'), B:u('uB'), Tone:u('uTone[0]'), Fur:u('uFur'), Back:u('uBack'), Rim:u('uRim'), Ink:u('uInk') }, vao:gl.createVertexArray(), vb:gl.createBuffer(), ib:gl.createBuffer(), mesh:null };
   gl.bindVertexArray(A.vao); gl.bindBuffer(gl.ARRAY_BUFFER, A.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, A.ib);
   [['aP', 4, gl.UNSIGNED_SHORT, true, 0], ['aN', 4, gl.BYTE, true, 8], ['aJ', 4, gl.UNSIGNED_BYTE, false, 12], ['aW', 4, gl.UNSIGNED_BYTE, true, 16], ['aT', 2, gl.UNSIGNED_SHORT, true, 20]].forEach(a => { const l = gl.getAttribLocation(p, a[0]); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, a[1], a[2], a[3], 24, a[4]); });
   return A;

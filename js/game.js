@@ -143,6 +143,7 @@
     const p = pet === undefined ? SV.pet : pet, mm = m || M, pets = p ? [p] : [];
     if (name === 'map') return { pets, rain: wx.kind === 'rain' };
     if (name !== 'climb') return {};
+    if (p && SX.pet3d && SC.gl().ok) SX.pet3d.want(p);   // 3D 寵物跟登山畫面的圖一起先載（載過就不再載；還沒好不用等，先畫手繪的）
     const f = st && M === mm ? st.dist / mm.dist : 0, now = M === mm ? wx : wxOverride || (mm ? calcWx(mm.id, 0, f) : wx);   // 登山畫面畫的就是 wx
     const soon = !wxOverride && mm ? [calcWx(mm.id, 0, f), calcWx(mm.id, Date.now() + RAIN_AHEAD_MS, f)] : [];
     return { pets, rain: now.kind === 'rain' || soon.some(w => w.kind === 'rain'), mt: mm };

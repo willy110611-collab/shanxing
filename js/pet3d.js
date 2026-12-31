@@ -236,14 +236,19 @@ function matrices(D, pose, B, at, out){
 
 // ───────── 載入：只載正在帶的那一隻 ─────────
 const S = { id:null, D:null, img:null, W:null, bad:{} }, MAT = new Float32Array(40 * 12);
+const warm = () => !SX.gl2d || SX.gl2d.warmActor(), compiled = () => new Promise(ok => { const f = () => warm() ? ok() : setTimeout(f, 30); f(); });   // 顯示卡程式也編好才算載好，換上 3D 那一格才不會卡
 function load(id){
   if (S.id === id || S.bad[id]) return; S.id = id; S.D = S.img = S.W = null;
+  warm();
   const get = u => fetch('art/pets/' + u).then(r => { if (!r.ok) throw new Error(u); return r; }), im = new Image(); im.noAtlas = true;   // 自己一張貼圖，不放進圖集
   get('files.json').then(r => r.json()).then(ver => { const u = f => f + '?v=' + ver[f];
-    return Promise.all([get(u(id + '.bin')).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'art/pets/' + u(id + '.webp'); })]);
+    return Promise.all([get(u(id + '.bin')).then(r => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = 'art/pets/' + u(id + '.webp'); }).then(() => im.decode()), compiled()]);
   }).then(([ab]) => { if (S.id !== id) return; const D = decode(ab); S.D = D; S.img = im; S.W = new Walker(D); }).catch(() => { S.bad[id] = 1; if (S.id === id) S.id = null; });
 }
-SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, has:id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStream === 'function', load, ready:id => S.id === id && !!S.W,
+const can = id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStream === 'function', ready = id => S.id === id && !!S.W;
+// want：出發前先載好（game.js 準備登山畫面的圖時一起叫），第一格就是 3D。
+// has：這隻現在能用 3D 畫嗎，載好了才算有。還在載的時候 trail.js 當作沒有 3D、照舊手繪；載好的那一格跟剛進這座山一樣直接站好、從走路接上，不用等登山客停下來
+SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(id)) load(id); }, has:id => can(id) && ready(id), load, ready,
   // 擺好骨頭，再把整隻繞四隻腳正中間轉到從 paint.see 度往下看的樣子（跟登山客的畫法一致，階梯上再放平一點）。只用身體的高度和斜度算，兩個都是慢慢變的，所以角度也是。
   // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
   // vw：轉視角時鏡頭怎麼轉（[c, s, tx, tz] 跟地面網格同一套；up：鏡頭比平常高幾公尺），沒轉就不給。姿勢和踏面先照沒轉過的算，再整隻換過去，最後才對著鏡頭放平
