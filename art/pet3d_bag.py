@@ -2,10 +2,12 @@
 """寵物的小背包：照手繪的樣子做成實體，接在 art/pets/<id>.bin 身體的後面，貼圖接在 <id>.webp 右邊。身體的點、三角形、動作都不動。
 黑熊：背上一個卡其黃背包，兩條肩帶繞過肩膀、從腋下回來；柴犬：左右各一個紅包，胸前、肚子各一圈背帶。
 每個點跟著它底下那塊皮的骨頭走，所以身體怎麼彎背包就怎麼彎。貼圖全部從 Gemini 畫的背包圖裁（art/raw/05.寵物）。
-用法：python art/pet3d_bag.py 05.寵物資料夾 還沒背包的pets資料夾 bear shiba"""
+用法：python art/pet3d_bag.py 05.寵物資料夾 還沒背包的pets資料夾 bear shiba=坐睡動作檔
+坐睡動作檔（<id>_rest.bin）可以不給；給了，背帶會連趴下、睡著的每一格一起比，碰到皮的那一小段才墊高"""
 import sys, os, json, struct, gzip, hashlib, heapq, numpy as np, cv2
 from PIL import Image
 from scipy.spatial import cKDTree
+from scipy.spatial.transform import Rotation
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'pets')
 DT = np.dtype([('p', '<u2', 4), ('n', 'i1', 4), ('j', 'u1', 4), ('w', 'u1', 4), ('t', '<u2', 2)])
 STRIP = 128                                                  # 貼圖右邊多接幾點寬
@@ -27,11 +29,38 @@ def cross(V, T, E):
     k = ~(T[t][:, :, None] == E[e][:, None, :]).any((1, 2)); e, t = e[k], t[k]; p, d = a[e], b[e]; t0, t1, t2 = q[t, 0], q[t, 1], q[t, 2]; vol = lambda a, b, c, d: ((b - a) * np.cross(c - a, d - a)).sum(1); x = np.array([vol(p, d, t0, t1), vol(p, d, t1, t2), vol(p, d, t2, t0)]); k = (vol(t0, t1, t2, p) * vol(t0, t1, t2, d) < 0) & ((x > 0).all(0) | (x < 0).all(0)); return e[k], t[k]
 def edges(T): return np.unique(np.sort(np.r_[T[:, :2], T[:, 1:], T[:, [2, 0]]], 1), axis=0)
 
+class Rest:
+    """坐下、趴睡時皮在哪裡（跟 js/pet3d.js 播坐睡動作同一套算法）：骨頭帶著走，再加每個點自己的小位移"""
+    def __init__(s, h, S, f, every=3):
+        b = gzip.decompress(open(f, 'rb').read()); n = struct.unpack('<I', b[:4])[0]; X = json.loads(b[4:4 + n]); d = b[4 + n:]; ch = len(h['main']) * 7
+        def plane(at, N, c): a = np.frombuffer(d, 'u1', N * c * 2, at).astype(np.int32); t = N * c; return np.cumsum((a[:t] | a[t:] << 8).reshape(c, N), 1).astype(np.int16).T
+        weld = np.frombuffer(d, '<u2', len(S.P), X['weldAt']).astype(int); move = np.frombuffer(d, '<u2', X['nm'], X['moveAt']).astype(int); dom = np.frombuffer(d, 'u1', X['nw'], X['domAt']).astype(int); pool = plane(X['pool'][1], X['pool'][0], X['nm'] * 3); s.f = []
+        for c in X['clips'].values():
+            F = plane(c['at'], c['n'], ch).reshape(c['n'], -1, 7); K, I = c['skey'], c['sid']
+            for i in range(0, c['n'], every):
+                A = s.bones(h, F[i]); x = i * c['every']; j = int(np.clip(np.searchsorted(K, x, 'right') - 1, 0, len(K) - 2)); t = np.clip((x - K[j]) / (K[j + 1] - K[j]), 0, 1); u = np.zeros((X['nw'], 3)); u[move] = ((pool[I[j]] * (1 - t) + pool[I[j + 1]] * t) * X['step']).reshape(-1, 3); u = np.einsum('vij,vj->vi', A[dom][:, :, :3], u)[weld]; s.f.append((A, u, s.go(A, S.P, four(S.W)) + u))
+    def bones(s, h, F):
+        B = h['bones']; I = {n: i for i, n in enumerate(B)}; rest = np.array(h['rest']); R = [None] * len(B); O = np.zeros((len(B), 3))
+        for m, b in enumerate(h['main']): q = Rotation.from_quat(F[m, :4] / 32767.); p = F[m, 4:] * h['unit']; a = h['par'][b]; R[b], O[b] = (q, p) if a < 0 else (R[a] * q, O[a] + R[a].apply(p))
+        for H, (a, b) in (h.get('help') or {}).items():
+            for x in 'LR':
+                if H + x not in I: continue
+                p, c, n = I[a] if a in I else I[a + x], I[b + x], I[H + x]; q = np.array([R[p].as_quat(), R[c].as_quat()]); q[1] *= -1 if q[0] @ q[1] < 0 else 1; R[n] = Rotation.from_quat(q.sum(0)); O[n] = (O[p] + R[p].apply(rest[n] - rest[p]) + O[c] + R[c].apply(rest[n] - rest[c])) / 2
+        Q = np.array([r.as_matrix() for r in R]); return np.concatenate([Q, (O - np.einsum('bij,bj->bi', Q, rest))[:, :, None]], 2)
+    def go(s, A, P, W): M = np.einsum('vb,bij->vij', W, A); return np.einsum('vij,vj->vi', M[:, :, :3], P) + M[:, :, 3]
+    def poses(s, P, W, on):
+        """這件東西和身體在每一格的位置"""
+        for A, u, Q in s.f: yield s.go(A, P, four(W)) + (u[on[:, :3].astype(int)] * on[:, 3:, None]).sum(1), Q
+
+def four(W):
+    """每個點只留最大的四根骨頭（檔案裡就是這樣存）"""
+    W = np.where(W >= -np.sort(-W, 1)[:, 3:4], W, 0); return W / W.sum(1, keepdims=True)
+
 class Skin:
     """身體的皮：找最近的點、那裡朝哪、跟哪幾根骨頭"""
     def __init__(s, h, v, ix, limb):
         m = h['mesh']; s.P = v['p'][:, :3] / 65535. * m['size'] + m['lo']; s.T = ix.reshape(-1, 3); s.W = np.zeros((len(v), len(h['bones']))); np.add.at(s.W, (np.arange(len(v))[:, None], v['j'].astype(int)), v['w'] / 255.); s.B = h['bones']
-        s.limb = np.array([any(b.startswith(x) for x in limb) for b in s.B]); s.N = v['n'][:, :3] / 127.; s.use(np.ones(len(s.T), bool))
+        s.limb = np.array([any(b.startswith(x) for x in limb) for b in s.B]); s.N = v['n'][:, :3] / 127.; s.use(np.ones(len(s.T), bool)); s.rest = None
     def use(s, keep): s.K = s.T[keep]; q = s.P[s.K]; s.q = q; s.kd = cKDTree(q.mean(1)); s.rad = np.linalg.norm(q - q.mean(1)[:, None], axis=2).max()
     def near(s, X):
         """X 最近的皮：(位置, 朝外, 骨頭權重, 那塊三角形的三個身體點和各佔幾成)"""
@@ -98,7 +127,9 @@ def tape(S, C, path, closed, wide=None):
     if wide is not None: S.use(wide)   # 中線只走軀幹，兩邊可以貼到腋下的皺褶
     B = np.cross(t, N); B /= np.linalg.norm(B, axis=1)[:, None]; up, wd = np.zeros(n), np.ones(n)
     for _ in range(12):   # 還碰到皮的那一段：再浮起來一點、收窄一點，直到不碰
-        P, T, UV, W, on = grow(S, X, N, B, L, n, up, wd, C['strap'], closed); q = np.r_[P, S.P]; t = S.T + len(P); a = edges(T)[cross(q, t, edges(T))[0]].ravel(); b = T[cross(q, T, edges(t))[1]].ravel(); hit = np.unique(np.r_[a, b] // 6 % n)
+        P, T, UV, W, on = grow(S, X, N, B, L, n, up, wd, C['strap'], closed); t = S.T + len(P); e, k = edges(T), edges(t); hit = []
+        for p, s in [(P, S.P), *(S.rest.poses(P, W, on) if S.rest else [])]: q = np.r_[p, s]; hit += [*e[cross(q, t, e)[0]].ravel(), *T[cross(q, T, k)[1]].ravel()]
+        hit = np.unique(np.array(hit, int) // 6 % n)
         if not len(hit): break
         z = np.zeros(n); z[hit] = 1
         for _ in range(2): z = np.maximum(z, .5 * np.maximum(np.roll(z, 1), np.roll(z, -1)))
@@ -177,8 +208,8 @@ def strip(id_, raw, H):
         x, y, w, h = A[k]; p = 2; a = warp(v[0], v[1], w, h); s[y - p:y + h + p, x - p:x + w + p] = np.pad(a, ((p, p), (p, p), (0, 0)), 'edge')
     return s.astype('u1')
 
-def pack(id_, raw, src):
-    C = BAG[id_]; h, d, v, ti, to = load(f'{src}/{id_}.bin'); m = h['mesh']; S = Skin(h, v, ti, C['limb']); parts = []
+def pack(id_, raw, src, rest=None):
+    C = BAG[id_]; h, d, v, ti, to = load(f'{src}/{id_}.bin'); m = h['mesh']; S = Skin(h, v, ti, C['limb']); S.rest = Rest(h, S, rest) if rest else None; parts = []
     for sg in C['sides']: parts.append(box(S, C, sg)[:5])
     dom = np.array(h['bones'])[S.W.argmax(1)]
     if id_ == 'bear':
@@ -202,5 +233,5 @@ def pack(id_, raw, src):
 
 if __name__ == '__main__':
     raw, src = sys.argv[1:3]
-    for k in sys.argv[3:]: pack(k, raw, src)
+    for k in sys.argv[3:]: pack(*(k.split('=')[:1]), raw, src, *k.split('=')[1:])
     with open(f'{OUT}/files.json', 'w', newline='') as o: json.dump({f: hashlib.sha1(open(f'{OUT}/{f}', 'rb').read()).hexdigest()[:8] for f in sorted(os.listdir(OUT)) if f != 'files.json'}, o)

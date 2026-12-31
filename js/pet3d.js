@@ -10,6 +10,7 @@ const PET3D = {
   ids:['shiba', 'bear', 'leopardcat'],
   lag:0.15,                       // 走路時站在手繪位置後面幾公尺：停下來還會往前走一點，前後各差這麼多，不會全部往前跑
   up:0.45, down:0.34, hold:0.6,   // 每秒幾公尺換成小跑、換回走路（照原本步調寫，用的時候乘 data.js 的 SX.PACE）；要連續這麼多秒才換（中間留一段，不會來回切）
+  rush:[3.6, 3.4],                // 平常走時，一秒要走超過這麼多輪（四隻腳各一步算一輪）才跟得上，步子太急，沒長按也換小跑；少於第二個數就換回走路
   gain:1.5, over:[0.6, 1.5],      // 離位置差 1 公尺時每秒多走幾公尺；最慢、最快是登山客的幾倍
   rate:{ start:2.4, min:0.35, max:4 }, ease:4,   // 動作播多快（原本速度的幾倍）；停下來時多快回到原本速度
   fine:1,                         // 一次最多算動作的幾格：手機畫面慢的時候分幾小步算，結果跟快的時候一樣
@@ -35,7 +36,7 @@ const PET3D = {
   // soft：毛的花紋淡掉幾成、模糊到多粗；shade：背光、側光剩幾成；ink：外框的顏色和多粗（公尺，跟 3D 登山客同樣粗細）
   paint:{ see:10, level:0.6, leg:0.07, flat:[0.15, 0.1], soft:[0.45, 2.5], shade:[0.72, 0.89], ink:[0.29, 0.208, 0.141, 0.0086] },
   tone:{ shiba:[0.95, 0.79, 0.62, 1.06, 0.96, 0.8], bear:[1, 1, 1, 1.36, 1.16, 1.01], leopardcat:[1.18, 1.1, 0.95, 1.14, 1.05, 0.92] },   // 毛色往手繪那隻靠：深色的毛乘多少（紅、綠、藍）、淺色的毛乘多少
-  dark:{ bear:{ back:[0.19, 0.17, 0.155], shade:[0.58, 0.86], rim:1.18 }, leopardcat:{ shade:[0.72, 0.89], rim:1, soft:[0, 0] } },   // 深色的毛：逆光混進去的顏色、背光側光剩幾成；soft：花紋淡化改用自己的（石虎的斑點要清楚）；rim：金邊照畫面上離邊緣多近算（寬度是手繪的幾倍），平的頭頂、背不會整片亮
+  dark:{ bear:{ back:[0.19, 0.17, 0.155], shade:[0.58, 0.86], rim:1.18, glow:0 }, leopardcat:{ shade:[0.72, 0.89], rim:1, soft:[0, 0] } },   // 深色的毛：逆光混進去的顏色、背光側光剩幾成；soft：花紋淡化改用自己的（石虎的斑點要清楚）；rim：金邊照畫面上離邊緣多近算（寬度是手繪的幾倍），平的頭頂、背不會整片亮；glow：金邊多亮（1＝照光線設定）。黑熊的毛跟描邊一樣深，金邊會變成一整圈金線，所以不畫，只留跟柴犬同一種的深色描邊
   buried:0.4,   // 很陡的下坡，鏡頭後面的地面比鏡頭還高，會把牠整隻蓋掉：鏡頭快低於地面時（還差這麼多公尺就開始）慢慢把牠算在最前面，跟轉視角時同一套
   lags:{ bear:0.06 },             // 不一樣的 lag：熊停下來多走的比較少
   back:[0.7, 0.06],               // 腿伸太長、胸口快頂到下一階時，身體前後讓一點：讓幾成、最多幾公尺
@@ -128,12 +129,14 @@ Walker.prototype = {
   // s：後腳在路上幾公尺；k、c：動作、第幾格；go：起步時從「站著等」的第幾格開始（上半身慢慢接過去）
   reset(s){ this.s = s; this.k = 'idle'; this.c = 0; this.r = 1; this.tl = 0; this.ts = s; this.go = -1; this.fast = 0; this.th = 0; this.w = this.py = this.sh = this.bx = this.bk = 0; this.fx = [0, 0]; this.big = 1; this.top = null; this.dev = 0; this.pl = this.sl = null; this.sg = this.kx = 1; this.leap = 0; this.nod = 0; this.ns = s; this.seg = 0; this.legs = this.D.legIx.map(() => ({ on:1, lv:null, nx:null, u:0, el:0, dx:0, d0:0, d1:0, up:0 })); },
   enter(k, c){ const g = this.D.clips.idle.segs; this.k = k; this.c = k === 'idle' && c === 0 && g ? g[this.seg++ % g.length] : c; },   // 站著等有幾段的：每次停下來輪下一段
+  // pressing：玩家正在長按（true／false；沒給就照速度猜）。長按就小跑，平常就用走的，除非用走的會太急
   // home：手繪站的位置（公尺）；v：登山客每秒幾公尺；want：要走還是要停；gd：地面 { lin 平順的高度, lvl 踏面的高度, stair 是不是階梯, edge 那一階從哪到哪 }
-  step(dt, home, v, want, gd){
+  step(dt, home, v, want, gd, pressing){
     const D = this.D, A = PET3D; dt = Math.min(dt, 0.1); this.home = home;
     if (Math.abs(home - this.s) > A.jump) { this.reset(home); if (want) this.enter(this.D.move, 0); }
     const back = this.k === 'idle' ? 0 : A.lags[D.id] || A.lag, err = home - back - this.s, vt = want ? clamp(v + err * A.gain, v * A.over[0], v * A.over[1] + 0.05) : 0; this.dev = this.s - home;
-    this.fast = want && (this.trot() ? v < own(D, 'down') * pace() : v > own(D, 'up') * pace()) ? this.fast + dt : 0;
+    const up = pressing == null ? own(D, 'up') * pace() : pressing ? -1 : A.rush[0] * D.clips[D.move].stride, down = pressing == null ? own(D, 'down') * pace() : pressing ? -1 : A.rush[1] * D.clips[D.move].stride;
+    this.fast = want && (this.trot() ? v < down : v > up) ? this.fast + dt : 0;
     if (D.stand) { const T = A.two, b = want ? clamp(vt / D.clips.walk.stride / T.pace, 1, T.big) : 1; this.big += (b - this.big) * Math.min(1, dt * A.ease); }
     let left = dt;
     for (let g = 0; g < 60 && left > 1e-6; g++) {
@@ -343,5 +346,5 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
       w.g[0] += e[0]; w.g[1] += e[1]; });
     S.near = ease(1 + gnd(0) / PET3D.buried);
     S.flat = [Math.min(body[0][2], vw ? body[1][2] : 1e9) - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
-  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V; return c.actor({ mesh:S.D.mesh, img:S.img, mat:MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
+  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V; return c.actor({ mesh:S.D.mesh, img:S.img, mat:MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
 })();
