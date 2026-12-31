@@ -712,12 +712,12 @@ void main(){
 }`;
 const AFS = `#version 300 es
 precision mediump float;
-in vec2 vT; in vec3 vN; in vec3 vP; in float vR; in float vG; uniform float uEdge; uniform sampler2D uT; uniform vec3 uL; uniform vec3 uTone[2]; uniform vec4 uFur; uniform vec4 uBack; uniform vec4 uRim; uniform vec4 uInk; out vec4 o;
+in vec2 vT; in vec3 vN; in vec3 vP; in float vR; in float vG; uniform float uEdge; uniform sampler2D uT; uniform vec3 uL; uniform vec3 uTone[2]; uniform vec4 uFur; uniform vec4 uBack; uniform vec4 uRim; uniform vec4 uInk; uniform vec3 uDim; out vec4 o;
 void main(){
   vec3 n = normalize(vN), c = mix(texture(uT, vT).rgb, texture(uT, vT, uFur.w).rgb, uFur.x * (1.0 - vG)); float s = dot(n, uL);
   c *= mix(mix(uTone[0], uTone[1], smoothstep(0.45, 0.72, c.b / max(c.r, 0.01))), vec3(1.0), vG);   // vG：背包，不套毛色、也不模糊
   c *= mix(uFur.y, uFur.z, smoothstep(-0.25, 0.0, s)); c *= mix(uFur.z, 1.0, smoothstep(0.2, 0.62, s));
-  c = mix(c, uInk.rgb, uInk.a); c = mix(c, uBack.rgb, uBack.a);
+  c = mix(c * uDim, uInk.rgb, uInk.a); c = mix(c, uBack.rgb, uBack.a);
   float sun = smoothstep(0.1, 0.5, dot(n.xy, normalize(vec2(uL.x, 0.5)))), e = length(n.xy) * sun, f = abs(dot(n, normalize(vec3(-vP.xy, vP.z)))), d = f / max(length(vec2(dFdx(f), dFdy(f))), 1e-5);   // d：離畫面上的邊緣大約幾點
   o = vec4(mix(c, uRim.rgb, uRim.a * vR * mix(uEdge > 0.0 ? sun * (1.0 - smoothstep(0.6, 1.0, d / uEdge)) : smoothstep(0.88, 0.97, e), smoothstep(0.1, 0.5, e), uInk.a)), 1.0);
 }`;
@@ -729,7 +729,7 @@ P.actorWarm = function(){
   return !!gl.getProgramParameter(this.actP, x.COMPLETION_STATUS_KHR);
 };
 P.actorInit = function(){
-  const gl = this.gl, w = this.actP, p = w && gl.getProgramParameter(w, gl.LINK_STATUS) ? w : compile(gl, AVS, AFS), u = n => gl.getUniformLocation(p, n), A = this.act = { p, u:{ M:u('uM[0]'), Lo:u('uLo'), Sz:u('uSz'), K:u('uK'), Z:u('uZ'), L:u('uL'), T:u('uT'), B:u('uB'), Tone:u('uTone[0]'), Fur:u('uFur'), Back:u('uBack'), Rim:u('uRim'), Ink:u('uInk'), Edge:u('uEdge') }, vao:gl.createVertexArray(), vb:gl.createBuffer(), ib:gl.createBuffer(), mesh:null };
+  const gl = this.gl, w = this.actP, p = w && gl.getProgramParameter(w, gl.LINK_STATUS) ? w : compile(gl, AVS, AFS), u = n => gl.getUniformLocation(p, n), A = this.act = { p, u:{ M:u('uM[0]'), Lo:u('uLo'), Sz:u('uSz'), K:u('uK'), Z:u('uZ'), L:u('uL'), T:u('uT'), B:u('uB'), Tone:u('uTone[0]'), Fur:u('uFur'), Back:u('uBack'), Rim:u('uRim'), Ink:u('uInk'), Dim:u('uDim'), Edge:u('uEdge') }, vao:gl.createVertexArray(), vb:gl.createBuffer(), ib:gl.createBuffer(), mesh:null };
   gl.bindVertexArray(A.vao); gl.bindBuffer(gl.ARRAY_BUFFER, A.vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, A.ib);
   [['aP', 4, gl.UNSIGNED_SHORT, true, 0], ['aN', 4, gl.BYTE, true, 8], ['aJ', 4, gl.UNSIGNED_BYTE, false, 12], ['aW', 4, gl.UNSIGNED_BYTE, true, 16], ['aT', 2, gl.UNSIGNED_SHORT, true, 20]].forEach(a => { const l = gl.getAttribLocation(p, a[0]); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, a[1], a[2], a[3], 24, a[4]); });
   return A;
@@ -744,7 +744,7 @@ P.actor = function(o){
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t || this.white); gl.uniform1i(U.T, 0);
   gl.uniform4fv(U.M, o.mat); gl.uniform3fv(U.Lo, m.lo); gl.uniform3fv(U.Sz, m.size); gl.uniform3fv(U.K, o.k); gl.uniform2f(U.Z, (ZF + ZN) / (ZF - ZN), -2 * ZF * ZN / (ZF - ZN)); gl.uniform3fv(U.L, o.light);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); this.setBlend('source-over');
-  gl.uniform3fv(U.Tone, o.tone); gl.uniform4fv(U.Fur, o.fur); gl.uniform4fv(U.Back, o.back); gl.uniform4fv(U.Rim, o.rim); gl.uniform1f(U.Edge, (o.edge || 0) * o.k[1] / 2 * gl.drawingBufferHeight / o.flat[0]);
+  gl.uniform3fv(U.Tone, o.tone); gl.uniform4fv(U.Fur, o.fur); gl.uniform4fv(U.Back, o.back); gl.uniform4fv(U.Rim, o.rim); gl.uniform3fv(U.Dim, o.dim); gl.uniform1f(U.Edge, (o.edge || 0) * o.k[1] / 2 * gl.drawingBufferHeight / o.flat[0]);
   const fz = o.flat[0] + (0.5 - o.flat[0]) * (o.near || 0);   // near（0～1，轉視角時）：跟 3D 登山客一樣算在最前面，不被鏡頭旁邊淡掉的欄杆切掉
   gl.uniform3f(U.B, 0, fz, o.flat[1]); gl.uniform4f(U.Ink, 0, 0, 0, 0); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.drawElements(gl.TRIANGLES, m.ni, gl.UNSIGNED_SHORT, 0);   // 身體是封起來的，背面看不到，不畫
   gl.cullFace(gl.FRONT); gl.uniform3f(U.B, o.ink[3], fz, o.flat[1]); gl.uniform4f(U.Ink, o.ink[0], o.ink[1], o.ink[2], 1); gl.drawElements(gl.TRIANGLES, m.no, gl.UNSIGNED_SHORT, m.ni * 2); gl.disable(gl.CULL_FACE);   // 外框：身體往外推一點、只畫背面（跟 3D 登山客同一種）

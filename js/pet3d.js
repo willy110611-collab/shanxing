@@ -34,7 +34,8 @@ const PET3D = {
   // 怎麼畫（每隻寵物共用）。see：往下看幾度（手繪登山客差不多這個角度）；level：階梯上身體斜著，再放平幾成；flat：跟地面比遠近時整隻算在後腳往鏡頭幾公尺、自己前後留幾成；
   // leg：踩地的腳跟著路面走時，腿最多伸縮幾公尺
   // soft：毛的花紋淡掉幾成、模糊到多粗；shade：背光、側光剩幾成；ink：外框的顏色和多粗（公尺，跟 3D 登山客同樣粗細）
-  paint:{ see:10, level:0.6, leg:0.07, flat:[0.15, 0.1], soft:[0.45, 2.5], shade:[0.72, 0.89], ink:[0.29, 0.208, 0.141, 0.0086] },
+  // night：晚上身上的光剩幾成（紅、綠、藍），之後再跟整個畫面一起調暗。3D 登山客晚上燈光調暗（js/full3d.js），量出來身上就是剩這麼多，走在旁邊才一樣暗
+  paint:{ see:10, level:0.6, leg:0.07, flat:[0.15, 0.1], soft:[0.45, 2.5], shade:[0.72, 0.89], night:[0.62, 0.63, 0.68], ink:[0.29, 0.208, 0.141, 0.0086] },
   tone:{ shiba:[0.95, 0.79, 0.62, 1.06, 0.96, 0.8], bear:[1, 1, 1, 1.36, 1.16, 1.01], leopardcat:[1.18, 1.1, 0.95, 1.14, 1.05, 0.92] },   // 毛色往手繪那隻靠：深色的毛乘多少（紅、綠、藍）、淺色的毛乘多少
   dark:{ bear:{ back:[0.19, 0.17, 0.155], shade:[0.58, 0.86], rim:1.18, glow:0 }, leopardcat:{ shade:[0.72, 0.89], rim:1, soft:[0, 0] } },   // 深色的毛：逆光混進去的顏色、背光側光剩幾成；soft：花紋淡化改用自己的（石虎的斑點要清楚）；rim：金邊照畫面上離邊緣多近算（寬度是手繪的幾倍），平的頭頂、背不會整片亮；glow：金邊多亮（1＝照光線設定）。黑熊的毛跟描邊一樣深，金邊會變成一整圈金線，所以不畫，只留跟柴犬同一種的深色描邊
   buried:0.4,   // 很陡的下坡，鏡頭後面的地面比鏡頭還高，會把牠整隻蓋掉：鏡頭快低於地面時（還差這麼多公尺就開始）慢慢把牠算在最前面，跟轉視角時同一套
@@ -445,5 +446,5 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
       w.g[0] += e[0]; w.g[1] += e[1]; });
     S.near = ease(1 + gnd(0) / PET3D.buried);
     S.flat = [Math.min(body[0][2], vw ? body[1][2] : 1e9) - V.flat[0], V.flat[1]]; return { paw, body:body.map(turn) }; },
-  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V, L = S.lay && S.lay.k ? S.lay : null; return c.actor({ mesh:L ? L.skin(MAT, S.eye) : S.D.mesh, img:L && L.shut() && S.shut || S.img, mat:L ? L.X.id : MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
+  draw(c, k, lit){ const V = PET3D.paint, K = PET3D.dark[S.id] || V, L = S.lay && S.lay.k ? S.lay : null; return c.actor({ mesh:L ? L.skin(MAT, S.eye) : S.D.mesh, img:L && L.shut() && S.shut || S.img, mat:L ? L.X.id : MAT, k, flat:S.flat, tone:PET3D.tone[S.id], fur:[(K.soft || V.soft)[0], K.shade[0], K.shade[1], (K.soft || V.soft)[1]], ink:V.ink, dim:SX.scene.geo().night ? V.night : [1, 1, 1], ...lit, rim:[...lit.rim.slice(0, 3), lit.rim[3] * (K.glow ?? 1)], near:Math.max(lit.near || 0, S.near), back:K.back ? [...K.back, lit.back[3]] : lit.back, edge:(K.rim || 0) * SX.look.rimW * S.D.mesh.size[1] }); } };
 })();
