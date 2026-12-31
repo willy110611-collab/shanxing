@@ -1160,11 +1160,9 @@ function walkPose(RG, ph, S, gr, W){
 }
 // 手腳的擺動：一個循環兩步（hero.ph 走 2π）。階梯上大腿抬高、膝蓋彎多一點、身體前傾；停下來時慢慢站直（hero.mv 0～1）。角度的算法跟之前一樣，只是改成重算每個環
 const GDW = { back:1, fwd:2, st:0.01, dh:0.02 };   // 坡度往後、往前看幾公尺；找立面：每 st 公尺取一點，一格高低差超過 dh 就是立面
-// 長按走出階梯：平路的步子是平常的 SX.BOOST 倍大，階梯的步子只有它一半不到，一出來就換大步，後腳會留在身體後面 1 公尺，身體為了搆它一沉。改成 EXS.len 公尺內從階梯的步子慢慢放大到大步：多出來剛好半圈（左右對稱，走完姿勢跟原本的相位一樣，下一段階梯對拍子不受影響），
+// 長按走出階梯：平路的步子比平常大（trail.js 的 GAIT.farK 倍），階梯的步子小得多，一出來就換大步，後腳會留在身體後面 1 公尺，身體為了搆它一沉。改成 EXS.len 公尺內從階梯的步子慢慢放大到大步：多出來剛好半圈（左右對稱，走完姿勢跟原本的相位一樣，下一段階梯對拍子不受影響），
 // H3.phO＝比 trail.js 的相位多幾度，H3.S 跟著換成這時候真正一圈多遠，腳、手、杖都照同一個步子。前進速度不變。平常走（沒長按）不會啟動
-const EXS = { len:2.6 }, FARK = 1.02;   // FARK：長按把步子放大這麼多倍以上才算大步
-// 平路上長按現在把步子放大幾倍（沒長按 1）：S.pace() 是「正常／累的倍率 × 放大幾倍 ÷ 遊戲已經乘的 SX.BOOST」，反算回來
-function bigK(){ const S = SX.scene, g = S && S.gait && S.pace ? S.gait().g : null; return g && g.pace > 0 ? S.pace() * (g.boost ? SX.BOOST : 1) / g.pace : 1; }
+const EXS = { len:2.6 }, FARK = 1.02;   // FARK：長按把步子放大這麼多倍以上才算大步（S.stride() 的 far）
 function exitTick(hr, s, sd, dist){
   const on = hr.stepL > 0, kw = H3.kw || 1, was = H3.exOn, pd = H3.exD; H3.exOn = on; H3.exD = dist;
   if (pd == null || Math.abs(dist - pd) > 3) { H3.exs = H3.exW = null; H3.phO = 0; return; }
@@ -1179,7 +1177,7 @@ function poseHiker(dist, rest, flat2d, s){   // s：遊戲這一格的狀態（3
     const dd = dist - H3.pd, dp = ph - H3.pp, dw = flat2d ? dd : Math.hypot(p.x - H3.px, p.z - H3.pz);
     if (dp > 1e-4 && dd > 1e-4 && dd < 3 && st < 0.01) {   // 階梯上 ph 的走法不一樣，不量
       H3.S += (TAU * dw / dp - H3.S) * 0.25; H3.kw += (dw / dd - H3.kw) * 0.25; } H3.pd = dist; H3.pp = ph; H3.px = p.x; H3.pz = p.z; }
-  const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; } if (!(hr.stepL > 0)) { const k = bigK(); H3.far9 = k > FARK ? H3.S / k : 0; } exitTick(hr, s, sd, dist); ph += H3.phO || 0;   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
+  const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; } if (!(hr.stepL > 0)) { const k = sd && sd.far || 1; H3.far9 = k > FARK ? H3.S / k : 0; } exitTick(hr, s, sd, dist); ph += H3.phO || 0;   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
   // 時鐘：照遊戲每格的時間（跟 game.js 一樣一格最多 0.05 秒，切回前景不會一次跳一大段）；odo：登山客沿路實際走了多遠（登山客座標），杖尖、腳釘在地上都照它
   const now = performance.now(), dt = clamp(((now - (H3.tn || now)) / 1000), 0, 0.05); H3.tn = now;
   const dd0 = dist - (H3.odD == null ? dist : H3.odD); H3.odD = dist; { const P = H3.path || (H3.path = new T.Vector3()), far = !(Math.abs(dd0) < 3), d = far ? 0 : dd0 * (H3.kw || 1); H3.odo = (H3.odo || 0) + d / H3.g.scale.x; if (far) memReset(true); if (H3.ryO != null && !far) { P.x += (G.hdx || 0) * d; P.z -= d; } else P.copy(H3.g.position); }   // 換山、讀檔（一次跳 3 公尺以上）：記憶全清，人在哪裡（path）也換到新的地方（以前這一格還留在舊地方，新踩下的腳釘在幾百公尺外，腿整隻扭過去）
