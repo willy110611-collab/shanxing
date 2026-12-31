@@ -2256,7 +2256,7 @@ function updHero(s, t, dt, dist, sp){
   const si = Math.floor(dist / SEG), rise = sAt(si) === 1 ? eAt(si + 1) - eAt(si) : 0, nSt = rise > 0 ? stepsOf(rise) : 0;
   const sm = stairSteps(nSt), stepL = nSt ? stairStepOf(nSt) : 0, dd = dist - hero.pd;
   hero.stepL = stepL;
-  if (!stepL && gait.fast > 1) { hero.far1 *= gait.fast; gait.fast = 1; }   // 長按走下階梯：多出來的速度馬上改由步子變大來走，不會有幾步踩得特別快
+  if (!stepL && gait.fast > 1) gait.fast = 1;   // 長按走下階梯：先回到平常的步子，再慢慢把步子放大（每秒步數不變）；踩快的那一份不帶到平路，才不會有幾步特別急
   // 上坡多陡（0～1）：看腳下往前三段的平均坡度，階梯段不算（階梯有自己的節奏）；慢慢變
   const gr = nSt ? 0 : (eAt(si + 3) - eAt(si)) / (3 * SEG);
   hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dw * 2);
