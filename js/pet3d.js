@@ -326,6 +326,9 @@ function* decodeRest(D, ab){
   X.on = new Uint16Array(under.length * 3); X.by = new Float32Array(under.length * 3); under.forEach((b, i) => { for (let k = 0; k < 3; k++) { X.on[i * 3 + k] = weld[M.bag.on[b * 3 + k]]; X.by[i * 3 + k] = M.bag.by[b * 3 + k] / 255; } });
   X.nt = nw; X.mv = new Float32Array(X.nw * 3); const V = X.V = new Float32Array(nw * 3), J = X.J = new Uint8Array(nw * 4), G = X.G = new Float32Array(nw * 4), seen = new Uint8Array(nw);
   yield; for (let i = 0; i < M.nv; i++) { if (i % 512 === 0) yield; const w = all[i], o = i * 24; if (seen[w]) continue; seen[w] = 1; for (let k = 0; k < 4; k++) { if (k < 3) V[w * 3 + k] = M.lo[k] + v.getUint16(o + k * 2, true) / 65535 * M.size[k]; J[w * 4 + k] = v.getUint8(o + 12 + k); G[w * 4 + k] = v.getUint8(o + 16 + k) / 255; } }
+  // 石虎的長尾巴：走路時尾巴的皮有一半跟著骨盆，繞到身邊會拉扁；坐趴時這些點改跟尾巴的骨頭（檔頭 wv：[從哪開始, 幾個點]，後面接哪些點、四根骨頭、四個份量）
+  if (X.wv) { yield; const n = X.wv[1], a = base + X.wv[0], id = new Uint16Array(ab.slice(a, a + n * 2)), b = new Uint8Array(ab, a + n * 2, n * 8), slot = new Int32Array(X.nw).fill(-1); X.move.forEach((w, m) => slot[w] = m);
+    X.swap = Array.from(id, (w, i) => { const o = { w, m:slot[w], J:J.slice(w * 4, w * 4 + 4), G:G.slice(w * 4, w * 4 + 4) }; for (let k = 0; k < 4; k++) { J[w * 4 + k] = b[i * 4 + k]; G[w * 4 + k] = b[n * 4 + i * 4 + k] / 255; } o.J2 = J.slice(w * 4, w * 4 + 4); o.G2 = G.slice(w * 4, w * 4 + 4); return o; }); }
   X.D = Object.create(D); X.D.clips = X.clips;   // local() 照用
   for (const k of ['sit', 'lie']) { const C = X.clips[k], n = C.len + 1, Q = [], P = [], W = [], O = [], at = D.legIx.map(() => []); for (let i = 0; i < n; i++) { local(X.D, k, i, Q, P); world(X.D, Q, P, W, O); D.legIx.forEach((l, q) => at[q].push(O[l.b[3]])); yield; }
     C.foot = at.map(a => { const go = a.map((p, i) => len(sub(p, a[Math.max(0, i - 1)])) > 0.0006 || len(sub(p, a[Math.min(n - 1, i + 1)])) > 0.0006), u = new Float32Array(n).fill(-1); for (let i = 0; i < n; i++) if (go[i]) { let e = i; while (e < n && go[e]) e++; for (let j = i; j < e; j++) u[j] = (j - i) / Math.max(1, e - 1 - i); i = e; } return u; }); }   // 每隻腳：-1＝踩著，0～1＝抬起來走到哪
@@ -347,7 +350,7 @@ Lay.prototype = {
   // W：Walker（站著等）。回 true＝這一格由這裡擺姿勢
   step(dt, lvl, W){
     const C = this.X.clips; dt = Math.min(dt, 0.1);
-    if (!this.k) { if (!lvl || W.k !== 'idle') return false; const D = this.D, Q = [], P = []; local(D, 'idle', W.c, Q, P); this.old = { Q, P, S:null }; this.m = 1; this.k = 'sit'; this.c = 0; this.v = 0; }
+    if (!this.k) { if (!lvl || W.k !== 'idle') return false; const D = this.D, Q = [], P = []; local(D, 'idle', W.c, Q, P); this.old = { Q, P, S:this.keep(Q, P) }; this.m = 1; this.k = 'sit'; this.c = 0; this.v = 0; }
     if (this.m > 0) this.m = Math.max(0, this.m - dt / LAY.mix);
     if (C[this.k].loop) { const want = this.k === 'sleep' ? 2 : 1; if (lvl === want) { this.c = (this.c + dt * FPS) % C[this.k].len; } else { this.v = 0; if (this.k === 'sleep') this.go('lie', C.lie.len, 1); else if (lvl > 1) this.go('lie', 0, 1); else this.go('sit', C.sit.len, 1); } }
     if (!C[this.k].loop) { const need = this.k === 'sit' ? 1 : 2, to = lvl >= need ? 1 : -LAY.up; this.v += clamp(to - this.v, -LAY.turn * dt, LAY.turn * dt); this.c += this.v * dt * FPS;
@@ -362,7 +365,11 @@ Lay.prototype = {
   now(){ const X = this.X, C = X.clips[this.k], Q = [], P = []; local(X.D, this.k, this.c, Q, P); const n = X.nm * 3, S = new Float32Array(n), K = C.skey; let g = 0; while (g < K.length - 2 && this.c >= K[g + 1]) g++; const t = clamp((this.c - K[g]) / (K[g + 1] - K[g]), 0, 1), i = C.sid[g] * n, j = C.sid[g + 1] * n; for (let k = 0; k < n; k++) S[k] = (X.pool[i + k] * (1 - t) + X.pool[j + k] * t) * X.step;
     if (this.m > 0 && this.old) { const o = this.old, e = ease(this.m); for (const b of this.D.main) { Q[b] = qmix(Q[b], o.Q[b], e); P[b] = vmix(P[b], o.P[b], e); } for (let k = 0; k < n; k++) S[k] += ((o.S ? o.S[k] : 0) - S[k]) * e; }
     return { Q, P, S }; },
-  pose(){ const D = this.D, { Q, P, S } = this.now(), W = [], O = []; this.S = S; world(D, Q, P, W, O); for (const [b, p, c] of D.helpIx) { const q = W[b] = qmix(W[p], W[c], 0.5), r = D.rest; O[b] = mul(add(add(O[p], qrot(W[p], sub(r[b], r[p]))), add(O[c], qrot(W[c], sub(r[b], r[c])))), 0.5); } return { W, O }; },
+  pose(){ const { Q, P, S } = this.now(); this.S = S; return this.full(Q, P); },
+  full(Q, P){ const D = this.D, W = [], O = []; world(D, Q, P, W, O); for (const [b, p, c] of D.helpIx) { const q = W[b] = qmix(W[p], W[c], 0.5), r = D.rest; O[b] = mul(add(add(O[p], qrot(W[p], sub(r[b], r[p]))), add(O[c], qrot(W[c], sub(r[b], r[c])))), 0.5); } return { W, O }; },
+  // 從站著等開始坐：改跟尾巴骨頭的點，先補回原本的樣子，再慢慢換過去（才不會跳一下）
+  keep(Q, P){ const X = this.X; if (!X.swap) return null; const { W, O } = this.full(Q, P), r = this.D.rest, S = new Float32Array(X.nm * 3), at = (v, J, G) => { let p = [0, 0, 0]; for (let k = 0; k < 4; k++) if (G[k]) p = add(p, mul(add(O[J[k]], qrot(W[J[k]], sub(v, r[J[k]]))), G[k])); return p; };
+    for (const o of X.swap) { const i = o.w * 3, v = [X.V[i], X.V[i + 1], X.V[i + 2]], d = sub(at(v, o.J, o.G), at(v, o.J2, o.G2)), q = W[X.dom[o.w]]; S.set(qrot([-q[0], -q[1], -q[2], q[3]], d), o.m * 3); } return S; },
   // mat：place() 算完的骨頭（鏡頭座標）→ 身體每個點直接放到鏡頭座標。分三步：移點、算法線、收成顯示卡的格式
   // 睡著只有呼吸，很慢：一格做一步，三格更新一次；鏡頭動了、坐著（頭和尾巴會動）、在坐下或起來，就一格全部做完
   // eye：站在哪、鏡頭怎麼看（place() 給的一排數字）
