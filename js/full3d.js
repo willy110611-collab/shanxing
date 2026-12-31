@@ -2262,9 +2262,9 @@ function poleGd(RG){ const c = H3.odo || 0, o = RG.gS, q = !o || H3.warm ? 1 : 1
 // 走路、停下、站著、起步都只能換落點 b，不能直接寫杖尖在哪。落點換了：新的路減掉現在的位置和速度，那段差（o）照彈簧收到 0，所以位置和速度都接得上。
 // tMin 最快幾秒走完；v 杖尖最快每秒幾公尺（不夠快就晚一點插）；keep 快落地時（剩幾秒）不再換落點；ease 差的那段一秒收多快（連續收，落點每格微調也不會重新開始）；late 著地那段過了幾成還沒插下去，就改插下一圈的；lead 手快搆不到時提早幾秒離地；
 // stT、stV 停下時最少幾秒、每秒幾公尺；bk 停下時杖尖落後站好的地方多少才重插；rMin 步伐幾乎停住時一秒至少走幾成；nr 杖尖離肩膀是手搆得到的幾成開始加快；jump 落點換了、照原來的進度會差超過多遠，就從現在的位置重新規劃一條（mid：半路重來的不再從靜止慢慢起步）；sl 台階前、後照多斜上下；wait 旁邊高一公尺就多等幾成；step 站著小小移一步：幾秒、抬多高
-const TIPP = { tMin:0.32, v:5, keep:0.09, ease:25, late:0.6, lead:0.12, stT:0.4, stV:1.1, bk:0.25, rMin:0.1, nr:[0.88, 0.98], jump:0.15, sl:[1, 1.5], wait:0.8, step:[0.5, 0.02] };
+const TIPP = { tMin:0.32, v:5, keep:0.09, ease:25, late:0.6, lead:0.12, stT:0.4, stV:1.1, bk:0.25, rMin:0.1, nr:[0.88, 0.98], jump:0.15, sl:[0.5, 1.5], wait:0, step:[0.5, 0.02] };
 function tipAt(T, t){   // 走到 t（0 離地、1 插下去）時在哪：沿路先慢後快再慢；高度順著地面的包絡線 env 走，頭尾接回離地、落地的高度
-  const E = T.env, v = clamp((t - T.lag) / (1 - T.lag - T.end), 0, 1), u = T.mid ? v * (2 - v) : sm(v), s = lerp(T.a.s, T.b.s, u), q = clamp((s - E.s0) / E.d, 0, E.H.length - 1.001), i = Math.floor(q), top = lerp(E.H[i], E.H[i + 1], q - i) + T.lift * Math.sin(Math.PI * t);
+  const E = T.env, lg = T.mid ? 0 : T.lag, v = clamp((t - lg) / (1 - lg - T.end), 0, 1), u = T.mid ? v * (2 - v) : sm(v), s = lerp(T.a.s, T.b.s, u), q = clamp((s - E.s0) / E.d, 0, E.H.length - 1.001), i = Math.floor(q), top = lerp(E.H[i], E.H[i + 1], q - i) + T.lift * Math.sin(Math.PI * t);
   const up = t < 0.5; return { s, x:lerp(T.a.x, T.b.x, u), h:lerp(up ? T.a.h : T.b.h, top, sm(clamp((up ? t / T.up : (1 - t) / T.dn), 0, 1))) }; }
 function tipPlan(T, gA, k){   // 地面的包絡線：每一階前面 sl[0]、後面 sl[1] 的斜度慢慢上下，杖尖不會撞到立面。旁邊就是高一階（離地、落地點離包絡線遠）就多花一點時間原地上下
   const P = TIPP, d = 0.01 * k, s0 = Math.min(T.a.s, T.b.s) - 0.1 * k, n = Math.ceil((Math.abs(T.b.s - T.a.s) + 0.7 * k) / d) + 1, G = new Float64Array(n), H = new Float64Array(n); for (let j = 0; j < n; j++) G[j] = gA(s0 + j * d);
@@ -2289,7 +2289,7 @@ function tipPath(B, q){   // q：這一格的相位 f、插地佔幾成 pS、一
   if (ts >= 1) { const h1 = q.gA(was.s), at = Math.abs(h1 - T.b.h) < 0.03 * k ? was : T.b; T.p = { s:at.s, x:at.x, h:q.gA(at.s) };   // 插在現在這個位置，不吸到落點（吸過去那一格杖尖會在地上滑）
     T.on = true; T.o = null; if (q.stand && q.idle) T.idle = true; B.pst.kp = null; return T; }
   if (T.re || (rem > P.keep && !(T.st && q.stand))) { const b = T.re && rem <= P.keep ? T.b : q.goal(T.nx); if (T.st && !q.stand) T.st = false; if (T.re || Math.abs(b.s - T.b.s) + Math.abs(b.x - T.b.x) + Math.abs(b.h - T.b.h) > 5e-4 * k) { const far = Math.abs(b.s - T.b.s) > 0.05 * k || Math.abs(b.h - T.b.h) > 0.03 * k; T.b = b; if (far) { tipPlan(T, q.gA, k); const m = tipAt(T, T.t); if (Math.hypot(was.s - m.s, was.h - m.h) > P.jump * k) { T.a = { s:was.s, x:was.x, h:was.h }; T.t = 0; T.mid = true; ts = T.r * dt; tipPlan(T, q.gA, k); } }
-    T.re = false; const n = tipAt(T, T.t), n1 = tipAt(T, Math.max(0, T.t - T.r * dt)), o = T.o = { d:{}, v:{} }; for (const c of ['s', 'x', 'h']) { o.d[c] = was[c] - n[c]; o.v[c] = T.v0[c] - (dt > 0 ? (n[c] - n1[c]) / dt : 0); } } }
+    T.re = false; const n = tipAt(T, T.t), n1 = tipAt(T, Math.min(1, T.t + T.r * dt)), o = T.o = { d:{}, v:{} }; for (const c of ['s', 'x', 'h']) { o.d[c] = was[c] - n[c]; o.v[c] = T.v0[c] - (dt > 0 ? (n1[c] - n[c]) / dt : 0); } } }
   T.t = ts; const p = tipAt(T, ts), o = T.o; if (o) { const w = P.ease, e = Math.exp(-w * dt); for (const c of ['s', 'x', 'h']) { const q1 = o.v[c] + w * o.d[c]; o.d[c] = (o.d[c] + q1 * dt) * e; o.v[c] = (o.v[c] - w * q1 * dt) * e; p[c] += o.d[c]; } }
   const g0 = q.gA(p.s); if (g0 > p.h + 0.005 * k) { const g1 = Math.max(g0, tipAt(T, ts).h); p.h = Math.min(g1, was.h + P.v * 0.7 * dt); if (g0 > p.h + 0.005 * k) p.s = was.s; T.re = true; } else p.h = Math.max(p.h, g0); if (dt > 0) for (const c of ['s', 'x', 'h']) T.v0[c] = (p[c] - was[c]) / dt; T.p = p; return T;
 }
