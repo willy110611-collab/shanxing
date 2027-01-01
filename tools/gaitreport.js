@@ -5,7 +5,7 @@
 //       node tools/gaitreport.js --base fa630f6 --also d527841   換比的版本、多加幾版並列（逗號分開）
 //       node tools/gaitreport.js --at 0.4                 起點往前挪幾公尺（步伐對到的地方不一樣，換幾種起點各跑一次才不會漏）
 //       node tools/gaitreport.js --jobs 2 --out 資料夾       同時開幾個瀏覽器（預設 3）；把每一格的數字存下來
-// 只開 127.0.0.1 上的網頁伺服器和瀏覽器，不連外、不改檔案。舊版只換 js、css、index.html，圖和模型用工作資料夾的
+// 只開 127.0.0.1 上的網頁伺服器和瀏覽器，不連外、不改檔案。舊版換 js、css、index.html，還有 art 裡跟這一版不一樣的檔（手臂表要跟程式同一版，不然 3D 登山客不出來），其他圖和模型用工作資料夾的
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
@@ -23,7 +23,7 @@ process.on('exit', () => { try { fs.rmSync(TMP, { recursive:true, force:true, ma
 const boostOf = dir => { const m = /const BOOST = ([\d.]+)/.exec(fs.readFileSync(path.join(dir, 'js/game.js'), 'utf8')); return m ? +m[1] : 'NaN'; };   // 184 以前長按加速幾倍寫在 game.js，之後在 SX.BOOST
 function version(ref){   // 舊版的 js、css、index.html 拿出來放暫存資料夾
   const sha = git('rev-parse', '--short', ref + '^{commit}').toString().trim(), dir = path.join(TMP, sha);
-  for (const f of git('ls-tree', '-r', '-z', '--name-only', sha, 'js', 'css', 'index.html').toString().split('\0').filter(Boolean)) { const p = path.join(dir, f); fs.mkdirSync(path.dirname(p), { recursive:true }); fs.writeFileSync(p, git('show', sha + ':' + f)); }
+  for (const f of git('ls-tree', '-r', '-z', '--name-only', sha, 'js', 'css', 'index.html').toString().split('\0').concat(git('diff', '--name-only', '--diff-filter=DM', '-z', sha, '--', 'art').toString().split('\0')).filter(Boolean)) { const p = path.join(dir, f); fs.mkdirSync(path.dirname(p), { recursive:true }); fs.writeFileSync(p, git('show', sha + ':' + f)); }
   return { name:ref === 'origin/main' ? '線上' : ref, dir, sha, boost:boostOf(dir) };
 }
 
@@ -88,7 +88,7 @@ const worse = (c, now, base) => c[1] && now != null && base != null && c[1] * (b
 
 (async () => {
   const vers = [version(arg('base', 'origin/main')), ...(arg('also', '') ? arg('also', '').split(',').map(version) : []), { name:'這一版', dir:ROOT, sha:null, boost:boostOf(ROOT) }], t0 = Date.now();
-  for (const v of vers) { v.srv = http.createServer((q, s) => { let u = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (u.endsWith('/')) u += 'index.html'; const own = path.join(v.dir, u), f = /^\/(js|css)\/|^\/index\.html$/.test(u) ? own : path.join(ROOT, u); if (!f.startsWith(v.dir) && !f.startsWith(ROOT)) { s.writeHead(403); return s.end(); } fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type':TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control':'no-store' }); s.end(d); }); }); await new Promise(r => v.srv.listen(0, '127.0.0.1', r)); }
+  for (const v of vers) { v.srv = http.createServer((q, s) => { let u = decodeURIComponent(new URL(q.url, 'http://x').pathname); if (u.endsWith('/')) u += 'index.html'; const own = path.join(v.dir, u), f = /^\/(js|css)\/|^\/index\.html$/.test(u) || fs.existsSync(own) ? own : path.join(ROOT, u); if (!f.startsWith(v.dir) && !f.startsWith(ROOT)) { s.writeHead(403); return s.end(); } fs.readFile(f, (e, d) => { if (e) { s.writeHead(404); return s.end(); } s.writeHead(200, { 'Content-Type':TYPES[path.extname(f)] || 'application/octet-stream', 'Cache-Control':'no-store' }); s.end(d); }); }); await new Promise(r => v.srv.listen(0, '127.0.0.1', r)); }
   const todo = mts.flatMap(m => vers.map(v => ({ m, v }))), res = {}, fail = [];
   await Promise.all(Array.from({ length:Math.min(JOBS, todo.length) }, async () => { for (let j; (j = todo.shift());) { try { const r = await run(j.v, j.m, j.v.srv.address().port); for (const s of scs) { res[[j.m, s, j.v.name]] = measure(r.out[s]); if (OUT) { fs.mkdirSync(OUT, { recursive:true }); fs.writeFileSync(path.join(OUT, `${j.m}_${s}_${j.v.name.replace(/[^\w一-龥.-]/g, '_')}.json`), JSON.stringify(r.out[s])); } } for (const e of r.errs) fail.push(`${j.m} ${j.v.name}：遊戲出錯 ${e}`); } catch (e) { fail.push(`${j.m} ${j.v.name}：${e.message}`); } } }));
   console.log('停、起步、長按量測（公分、度；▲＝比「' + vers[0].name + '」差超過一成）　' + vers.map(v => v.name + (v.sha ? ' ' + v.sha : '')).join('、'));
