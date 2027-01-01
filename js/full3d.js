@@ -876,7 +876,7 @@ function fpTick(RG, hr, gr, yb, ph, Wf, Ws, Sf, Ss, wS){
   if (hr.stair > Q.st + 1e-6) Q.tg = 1; else if (hr.stair < Q.st - 1e-6 && !(hr.stepL > 0)) Q.tg = 0; Q.st = hr.stair; if (Q.tg) { Q.leg[0].out = Q.leg[1].out = false; Q.nOut = 0; }
   if (!(hr.stepL > 0)) Q.sx = null; else if (Q.sx === undefined) Q.sx = -Infinity; else if (Q.sx === null) Q.sx = od;   // 這段階梯從沿路哪裡開始（一開始就在階梯上：-Infinity）：剛接手的腳踩在它之後，就是踩在階梯上，當場記下階梯步長（sl1）
   if (Q.tg) Q.sP += (1 - Q.sP) * Math.min(1, dd / FPR.wl); else Q.sP = Math.max(0, Math.min(Q.sP, FPR.sw) - FPR.sw * dd / (FPR.out * (H3.fpSf || Sf)));   // 出階梯：相位起點、著地比例照走的距離一直線換回平地的（out 圈平地步幅＝平台上兩步，每步補一半），不在一小段裡換完
-  const wP = sm(clamp(Q.sP / FPR.sw, 0, 1)), Dc = lerp(Wf.duty, Ws.duty, wP), ph0 = lerp(Wf.ph0, Ws.ph0 + 1, wP), mv = hr.mv > 0.5, stop = Q.mv && !mv, go = !Q.mv && mv; Q.mv = mv; Q.rk = hr.mvS != null ? hr.mvS : 1; Q.wP = wP; Q.Dc = Dc; Q.ph0 = ph0; const beside = H3.vs && H3.vs.x != null;   // beside：停在兩腳交會那一刻（haltTick）
+  const wP = sm(clamp(Q.sP / FPR.sw, 0, 1)), Dc = lerp(Wf.duty, Ws.duty, wP), ph0 = lerp(Wf.ph0, Ws.ph0 + 1, wP), mv = hr.mv > 0.5, stop = Q.mv && !mv, go = !Q.mv && mv; Q.mv = mv; Q.rk = hr.mvS != null ? hr.mvS : 1; Q.wP = wP; Q.Dc = Dc; Q.ph0 = ph0; const beside = H3.bes;   // beside：停在兩腳交會那一刻（haltAt）
   if (!(hr.stepL > 0)) { H3.fpSf = Sf; if (!((hr.up || 0) > FPR.upLv)) H3.fpS0 = Sf; } const SfM = hr.stepL > 0 && !H3.cyT ? H3.fpS0 || H3.fpSf || Sf : Sf, mix = wS > FPR.rel || wP > FPR.rel || Q.tg > 0; Q.sLen = Dc * lerp(SfM, Ss, wP);   // SfM：平地一圈多長（階梯上記著進階梯前的）；mix：階梯比重還沒歸零
   for (let i = 0; i < 2; i++) { const E = Q.leg[i], O = Q.leg[1 - i], B = RG[i], F = B.ft, hz = -B.thigh.p.z, fc = (((ph / TAU + ph0 + (i ? 0.5 : 0)) % 1) + 1) % 1, K = B.u0K || {}, u0 = w => K.w != null && K.s != null ? lerp(K.w, K.s, w) : K.s != null ? K.s : K.w != null ? K.w : 0, yO = O.act ? (O.on ? O.g : O.Y1) - yb : null;
     const plan = hn => { const lk = fpLook(gr, hr, sc, Ws, Ss), a = fpAhead(Q, lk, i, ph, Wf, Ws, SfM, Ss), sL = a.stL || { W:Ws, S:Ss }, sT = a.stT || { W:Ws, S:Ss }, from = hn != null ? hn - od : E.on ? E.h - od : E.P0 - od, uS = fpU0s(B, F, sL.W, sL.S), uF = fpU0f(B, F, Wf, SfM, Wf.fwd), uT = fpU0s(B, F, sT.W, sT.S),
@@ -1158,31 +1158,29 @@ function exitTick(hr, s, sd, dist){
     if (len >= EXS.min) { const b0 = H3.phO || 0, r = Math.PI - b0 % Math.PI; Q = H3.exs = { d0:dist, len, b0, a:r < Math.PI / 2 ? r + Math.PI : r }; } }   // a：這次多走幾度。上一次還沒走完就停下又起步：連剩下的一起補到半圈的倍數
   if (!Q) return; const u = clamp((dist - Q.d0) / Q.len, 0, 1); H3.phO = Q.b0 + Q.a * u * (2 - u); if (u >= 1) { H3.exs = null; return; }   // 走完停在半圈的倍數，不歸零：相位一格少一圈會被當成位置跳開（jumpCheck），姿勢整個重來
   H3.S = kw / (kw / H3.S + Q.a / Math.PI * (1 - u) / Q.len); }
-// 階梯上停下（2026-12-31，主人 186 站姿）：3D 登山客自己多走、或少走不到一步，停在「一腳踩在身體下方、另一腳正從旁邊經過」那一刻，經過的腳放在旁邊，兩腳就靠在一起。再走時從這一刻接著走，所以不用另外補步、不會蹲低。
-// 遊戲的距離、相位都不動：H3.vs.x＝3D 登山客自己走到哪（沿路公尺，null＝跟遊戲一樣），H3.phV＝跟著差的相位。再走以後慢慢跟回遊戲的位置；走的還是正常的步子，踩著的腳不會滑
-// w：停下、跟回去每秒收多快；brake：停得最急時還要滑「速度的幾分之一」公尺；near：離停的地方多近就把腳放下；snap：差這麼少就算跟上了
-const HALT = { w:6, back:4, brake:14, near:0.08, snap:0.002 };
-function haltTick(hr, dist, dt, on){
-  const mv = hr.mv > 0.5, RG = H3.rig, Q = RG && RG.fpOn && RG.fp; let V = H3.vs; if (!on || !V || !(Math.abs(dist - V.d) < 3)) { V = H3.vs = on ? { d:dist, v:0, m:mv, x:null } : null; H3.phV = 0; return dist; }
-  if (!(dt > 0)) return V.x == null ? dist : V.x; const v = Math.max(0, (dist - V.d) / dt), was = V.m, kT = TAU / (hr.stepL > 0 ? 2 * hr.stepL : H3.S / (H3.kw || 1)); V.d = dist; V.m = mv;
-  if (was && !mv && hr.stepL > 0 && Q && Q.leg[0].act && Q.leg[1].act && Q.wP > 0.9) { const x0 = V.x == null ? dist : V.x, u = V.x == null ? v : V.u, c = dist + v / HALT.w - x0, f = (hr.ph + (H3.phO || 0) + (H3.phV || 0)) / TAU + Q.ph0, g = hr.stepL, lo = Math.max(u / HALT.brake, HALT.near); let R = (((Q.Dc / 2 - f) % 0.5) + 0.5) % 0.5 * 2 * g; R += g * Math.max(Math.round((c - R) / g), Math.ceil((lo - R) / g));   // R：還要走多遠兩腳才剛好交會，挑離遊戲停的地方最近的那次
-    if (x0 + R < G.N * G.SEG) { if (V.x == null) V.k = kT; Object.assign(V, { x:x0, u, X:x0 + R, w:Math.max(HALT.w, u / R), mv:1 }); } }
-  if (!mv && V.x != null && V.X == null) { const R = Math.max(V.u / HALT.brake, dist + v / HALT.w - V.x, HALT.near); V.X = V.x + R; V.w = Math.max(HALT.w, V.u / R); }   // 還沒跟回來就在平地停下：停在遊戲停的地方
-  if (V.x == null) { H3.phV = 0; return dist; } const x0 = V.x;
-  if (mv) { let e = V.x - dist + v * dt, de = V.u - v; const a = de + HALT.back * e, q = Math.exp(-HALT.back * dt); e = (e + a * dt) * q; de = (a - HALT.back * (e / q)) * q; V.x = Math.max(x0, dist + e); V.X = null; V.mv = 1; if (Math.abs(e) < HALT.snap && Math.abs(de) < 5 * HALT.snap) { V.x = null; H3.phV = 0; return dist; } }
-  else if (V.X != null) { const w = V.w; let e = V.X - V.x, de = -V.u; const a = de + w * e, q = Math.exp(-w * dt); e = (e + a * dt) * q; V.x = Math.max(x0, V.X - e); if (e < HALT.near) V.mv += (0 - V.mv) * Math.min(1, dt * 8); if (e < 1e-4) { V.x = V.X; } }
-  V.u = (V.x - x0) / dt; V.k += (kT - V.k) * (1 - Math.exp(-dt * HALT.w)); H3.phV = (V.x - dist) * V.k; return V.x;
-}
+// 停下的地方（2026-12-31 起，主人 186 站姿）：要停下來做動作時，trail.js 問這裡該停在沿路哪裡，遊戲就剛好走到那裡才停（人、鏡頭、寵物都在同一個地方）。
+// 停在「一腳踩在身體下方、另一腳正從旁邊經過」那一刻，經過的腳放在旁邊，兩腳就靠在一起；再走時從這一刻接著走，不用補步、不會蹲低。
+// 階梯上兩隻腳都是腳印接手才算得準；平地、往前走到停點以前會走出階梯，就回 null（照原本的減速停）
+// v：現在一秒走幾公尺；w：平常減速每秒收多快（trail.js 的 gait.pace）；wMax：停得最急收多快；at：離停點多近算停在那裡了
+const HALT = { wMax:9, at:0.05 };
+F3.haltAt = function(dist, v, w){
+  const hr = SX.scene.geo().hero, RG = H3 && H3.ok && !ST.off && H3.rig, Q = RG && RG.fpOn && RG.fp; if (!Q || !(v > 0) || !(hr.mv > 0.5)) return null; H3.stop = null;
+  const on = hr.stepL > 0, a = Q.leg[0].act, b = Q.leg[1].act, g = on && a && b && Q.wP > 0.9 ? hr.stepL : 0; if (!(g > 0)) return null;   // g：一步多長
+  const f = (hr.ph + (H3.phO || 0)) / TAU + Q.ph0; let R = (((Q.Dc / 2 - f) % 0.5) + 0.5) % 0.5 * 2 * g; while (R < v / HALT.wMax) R += g; while (R - g >= v / HALT.wMax && Math.abs(R - g - v / w) < Math.abs(R - v / w)) R -= g;   // R：還要走多遠兩腳才剛好交會，煞得住的裡面挑最近的那次
+  if (dist + R >= G.N * G.SEG) return null; for (let i = at(dist).i, i1 = at(dist + R).i; i <= i1; i++) if (!!stair(i) !== on) return null;
+  return H3.stop = dist + R;
+};
 function poseHiker(dist, rest, flat2d, s){   // s：遊戲這一格的狀態（3D 登山客照它決定做什麼動作）
   if (GLB && !H3.rig) attachModel(); faceTick();
-  const d0 = dist, now = performance.now(), dt = clamp(((now - (H3.tn || now)) / 1000), 0, 0.05); H3.tn = now; dist = haltTick(G.hero, d0, dt, !!s && flat2d && !rest);   // dt：照遊戲每格的時間（跟 game.js 一樣一格最多 0.05 秒，切回前景不會一次跳一大段）
-  const V9 = H3.vs, hr = V9 && V9.x != null ? Object.assign({}, G.hero, { mv:V9.mv }) : G.hero, st = hr.stair, p = at(dist), y = heroY(dist, rest), RG = H3.rig; let ph = hr.ph;
+  const d0 = dist, now = performance.now(), dt = clamp(((now - (H3.tn || now)) / 1000), 0, 0.05); H3.tn = now; if (H3.stop != null) { const e = d0 - H3.stop; if (!(Math.abs(e) < 3) || (H3.bes && e > HALT.at && G.hero.mv > 0.6)) { H3.stop = null; H3.bes = false; } else if (Math.abs(e) < HALT.at && !(G.hero.mv > 0.6)) H3.bes = true; }   // bes：停在 haltAt 給的地方了，到再走起來為止
+  // dt：照遊戲每格的時間（跟 game.js 一樣一格最多 0.05 秒，切回前景不會一次跳一大段）
+  const hr = G.hero, st = hr.stair, p = at(dist), y = heroY(dist, rest), RG = H3.rig; let ph = hr.ph;
   H3.g.position.set(p.x, y, p.z); H3.g.rotation.y = H3.ryO != null ? H3.ryO : -p.h; H3.sh.position.set(p.x, y + 0.03, p.z);
   if (RG && RG.walk) {   // 一個循環走多遠：從 trail.js 的 dist、ph 量（不改登山客的步頻、步幅）。3D 步道上照人實際移動多遠（路線的點不一定剛好一公尺一公尺）
     const dd = d0 - H3.pd, dp = ph - H3.pp, dw = flat2d ? dd : Math.hypot(p.x - H3.px, p.z - H3.pz);
     if (dp > 1e-4 && dd > 1e-4 && dd < 3 && st < 0.01) {   // 階梯上 ph 的走法不一樣，不量
       H3.S += (TAU * dw / dp - H3.S) * 0.25; H3.kw += (dw / dd - H3.kw) * 0.25; } H3.pd = d0; H3.pp = ph; H3.px = p.x; H3.pz = p.z; }
-  const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; } if (!(hr.stepL > 0)) { const k = sd && sd.far || 1; H3.far9 = k > FARK ? H3.S / k : 0; } exitTick(G.hero, s, sd, d0); ph += (H3.phO || 0) + (H3.phV || 0);   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
+  const sd = SX.scene && SX.scene.stride && SX.scene.stride(); if (sd && sd.cycle > 0) H3.S = (sd.flat > 0 ? sd.flat : sd.cycle) * (H3.kw || 1); H3.cyT = !!(sd && sd.flat > 0); { const a = sd && sd.ahead && sd.ahead.find(x => x.stair); H3.stA = a ? a.cycle / 2 : 0; } if (!(hr.stepL > 0)) { const k = sd && sd.far || 1; H3.far9 = k > FARK ? H3.S / k : 0; } exitTick(G.hero, s, sd, d0); ph += H3.phO || 0;   // trail.js 算好的一個循環幾公尺（步子變小、步頻變慢都在那裡算），有就直接用，不自己再算
   // odo：登山客沿路實際走了多遠（登山客座標），杖尖、腳釘在地上都照它
   const dd0 = dist - (H3.odD == null ? dist : H3.odD); H3.odD = dist; { const P = H3.path || (H3.path = new T.Vector3()), far = !(Math.abs(dd0) < 3), d = far ? 0 : dd0 * (H3.kw || 1); H3.odo = (H3.odo || 0) + d / H3.g.scale.x; if (far) memReset(true); if (H3.ryO != null && !far) { P.x += (G.hdx || 0) * d; P.z -= d; } else P.copy(H3.g.position); }   // 換山、讀檔（一次跳 3 公尺以上）：記憶全清，人在哪裡（path）也換到新的地方（以前這一格還留在舊地方，新踩下的腳釘在幾百公尺外，腿整隻扭過去）
   const tr = hr.turn || 0, dtr = dt > 0 ? (tr - (H3.tr == null ? tr : H3.tr)) / dt : 0; H3.tr = tr;
@@ -2693,9 +2691,8 @@ F3.hero = function(s){
   const ry = H3.ryO = H3.ryO == null || rd > 2 ? ry0 : H3.ryO + (ry0 - H3.ryO) * (1 - Math.exp(-rd / HERO_TURN));   // 路的方向在路段接點會突然轉：人照走的距離慢慢轉過去；擺姿勢前先轉好，踩著的腳才照真的朝向補回來（不會在地上轉一下）
   H3.g.scale.setScalar(sc);   // 大小先定好再擺姿勢：腳印、骨盆的高度是照這個大小記的。以前擺完才設，換上 3D 那一刻大小從 1 變 0.96，記著的高度全部差 4%（爬高 91 公尺就沉 3.7 公尺）
   const rdy = heroReady(); if (rdy && hr.far) preWalk(dist, hr); poseHiker(dist, false, true, s); if (!rdy) return null;
-  const xd = H3.vs && H3.vs.x != null ? H3.vs.x : dist, fw = (xd - dist) * (H3.kw || 1);   // 3D 登山客自己站在哪（haltTick），比遊戲的位置往前幾公尺
-  const y0 = heroY(dist, false), ox = (H3.ox || 0) * sc; H3.g.position.set(ox * Math.cos(ry) - fw * Math.sin(ry), H3.g.position.y - y0, -ox * Math.sin(ry) - fw * Math.cos(ry)); H3.g.rotation.y = ry;   // 左右晃是照登山客自己的左右（轉彎時人是斜的），踩著的腳才不會跟著晃
-  H3.g.updateMatrixWorld(true); shadowTick(xd, y0);
+  const y0 = heroY(dist, false), ox = (H3.ox || 0) * sc; H3.g.position.set(ox * Math.cos(ry), H3.g.position.y - y0, -ox * Math.sin(ry)); H3.g.rotation.y = ry;   // 左右晃是照登山客自己的左右（轉彎時人是斜的），踩著的腳才不會跟著晃
+  H3.g.updateMatrixWorld(true); shadowTick(dist, y0);
   // 只畫人附近那一塊，畫布大小不夠才放大
   const p = G.dpr, x0 = Math.max(0, Math.floor((hr.sx - HBOX.side * gs) * p)), x1 = Math.min(Math.round(G.W * p), Math.ceil((hr.sx + HBOX.side * gs) * p)), yT = Math.max(0, Math.floor((hr.sy - HBOX.up * gs) * p)), yB = Math.min(Math.round(G.H * p), Math.ceil((hr.sy + HBOX.down * gs) * p)), w = x1 - x0, h = yB - yT;
   if (w < 2 || h < 2) return null;
