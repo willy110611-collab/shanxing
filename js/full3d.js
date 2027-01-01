@@ -1597,10 +1597,10 @@ function selfDrink(RG, R, S, pl, put){
   // 水壺在側袋的位置（跟著背包）
   const bb = bt.bone; bb.position.set(0, 0, 0); bb.quaternion.identity(); bb.scale.set(1, 1, 1); bb.updateMatrixWorld(true); const mesh = bt.mesh; mesh.updateWorldMatrix(true, false); bt.bag.updateWorldMatrix(true, false);
   const Z = new T.Matrix4().multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse).multiply(bt.bag.matrixWorld), pw = new T.Vector3(), qw = new T.Quaternion(), sw = new T.Vector3(); Z.clone().multiply(bt.Cb).decompose(pw, qw, sw); const bc = g.worldToLocal(pw.clone()), bq = gi.clone().multiply(qw), ax = new T.Vector3(0, 1, 0).applyQuaternion(bq);
-  // 三個手的位置：握杖（現在）、側袋、嘴邊
+  // 三個手的位置：握杖（現在）、側袋、嘴邊（tl：喝的時候繞著嘴把瓶底抬高）
   const W0 = lp(B.hand), Q0 = lq(B.hand).multiply(B.handR.q.clone().invert()), G0 = W0.clone().add(off.clone().applyQuaternion(Q0)), capP = V3(C.pocket.cap).normalize();
   const Qp = rotOf(capP, V3(C.pocket.o)), Gp = bc.clone().addScaledVector(ax, -C.g[0] * sc).add(V3(C.side).multiplyScalar(sc));
-  const hd = RG.headR.b, hq = lq(hd).multiply(RG.headR.q.clone().invert()), mo = lp(hd).add(new T.Vector3(0, -C.lip[0], -C.lip[1]).multiplyScalar(sc).applyQuaternion(hq)), capM = V3(C.mouth.cap).normalize(), Qm = rotOf(capM, V3(C.mouth.o)), Gm = mo.clone().addScaledVector(capM, -(C.g[1] * sc + bt.topB * sw.x / g.scale.y));
+  const hd = RG.headR.b, hq = lq(hd).multiply(RG.headR.q.clone().invert()), mo = lp(hd).add(new T.Vector3(0, -C.lip[0], -C.lip[1]).multiplyScalar(sc).applyQuaternion(hq)), tl = new T.Quaternion().setFromAxisAngle(perp(new T.Vector3(1, 0, 0), V3(C.mouth.cap).normalize()), C.tilt * C.sipK * Math.PI / 180), capM = V3(C.mouth.cap).normalize().applyQuaternion(tl), Qm = rotOf(capM, V3(C.mouth.o).applyQuaternion(tl)), Gm = mo.clone().addScaledVector(capM, -(C.g[1] * sc + bt.topB * sw.x / g.scale.y));
   // 每個位置先算出兩節手臂和手的轉角，再照關節一路轉過去（不走直線，才不會穿過身體）
   const set = (o, q) => { o.quaternion.copy(lq(o.parent).invert().multiply(q)); o.updateMatrixWorld(true); }, turn = (u, v) => new T.Quaternion().setFromUnitVectors(u.clone().normalize(), v.clone().normalize());
   const A = lp(B.arm.b), E0 = lp(B.fore.b), L1 = A.distanceTo(E0), L2 = E0.distanceTo(W0), save = () => [B.arm.b.quaternion.clone(), B.fore.b.quaternion.clone(), B.hand.quaternion.clone()], load = k => { [B.arm.b, B.fore.b, B.hand].forEach((o, n) => { o.quaternion.copy(k[n]); o.updateMatrixWorld(true); }); };
