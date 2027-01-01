@@ -176,7 +176,7 @@ const GAIT = {
   breathDur:[2.2, 3],
   gap:20,                               // 節奏（2026-12-08 主人同意）：兩件小事（泡泡、小跳、喝水擦汗、看風景、喘氣）至少隔幾秒；大事（隨機遭遇、小目標打勾、拍立得）前後也安靜這麼久。喘氣、看風景不會被擋
   happy:70, hop:[60, 120], hopDur:1.1,  // 體力 70% 以上：每 1～2 分鐘開心小跳一下（系統設定減少動態就不跳）
-  idle:[100, 180], idleDur:[2, 3],      // 偶爾停下來喝口水或擦汗
+  idle:[100, 180], idleDur:[2, 3], drinkDur:4.2, drinkAt:[2, 3, 0.08],   // 偶爾停下來喝口水或擦汗；drinkAt：後面、前面幾公尺內沒有階梯，而且坡度不超過多少才喝水（階梯、陡坡停下來只擦汗）；drinkDur：喝水那一次停幾秒（收腳要先用掉約半秒，太短 3D 喝不完）
   wipe:[0.35, 0.3, 0.25],               // 停下來時擦汗的機率：基本＋大太陽＋爬坡（其餘是喝水）
   look:6, lookDur:[2.2, 3],             // 觀景台、路線地標在前面幾公尺內：停下來轉頭看
   bendIn:0.034, bendOut:0.02,           // 轉身走路圖只在真的彎道（中彎、大彎；路上每隔幾十公尺就有的小彎不算）：腳下往前 8 公尺的平均彎度超過 bendIn 換上、低於 bendOut 才算彎完（直線上的小擺動不會換）
@@ -2361,6 +2361,11 @@ function lookAhead(dist){
   return 0;
 }
 // 還要安靜幾秒才能排下一件小事（calmT）。game.js 的泡泡也看這個：S.calm() 問還剩幾秒，S.calm(true) 從現在起安靜 GAIT.gap 秒
+function drinkOk(dist){
+  const [b, f, sl] = GAIT.drinkAt, e = Math.ceil((dist + f) / SEG);
+  for (let i = Math.floor((dist - b) / SEG); i < e; i++) if (sAt(i) || Math.abs(eAt(i + 1) - eAt(i)) > sl * SEG) return false;
+  return true;
+}
 let calmT = 0;
 S.calm = function(on){ if (on) calmT = Math.max(calmT, GAIT.gap); return calmT; };
 S.CALM = GAIT.gap;
@@ -2377,7 +2382,7 @@ function updGait(s, dt, dist){
     const hot = !isNight && !isRain && !isSnow && !isFog && sunVis > 0.6, side = lookAhead(dist);
     if (side) gaitStart('hiker_look', rnd(G.lookDur), side < 0);   // 圖是往右看：景在左邊就鏡射
     else if (lvl && gait.tB <= 0) { gaitStart('hiker_breath', rnd(G.breathDur)); gait.tB = rnd(G.breath[lvl]); }
-    else if (gait.tI <= 0 && calmT <= 0) { gaitStart(Math.random() < G.wipe[0] + (hot ? G.wipe[1] : 0) + (hero.stair > 0.3 ? G.wipe[2] : 0) ? 'hiker_wipe' : 'hiker_drink', rnd(G.idleDur)); gait.tI = rnd(G.idle); }
+    else if (gait.tI <= 0 && calmT <= 0) { const wipe = !drinkOk(dist) || Math.random() < G.wipe[0] + (hot ? G.wipe[1] : 0) + (hero.stair > 0.3 ? G.wipe[2] : 0); gaitStart(wipe ? 'hiker_wipe' : 'hiker_drink', wipe ? rnd(G.idleDur) : G.drinkDur); gait.tI = rnd(G.idle); }
     else if (gait.tH <= 0 && calmT <= 0 && stam >= G.happy && hero.stair < 0.2 && Math.abs(hero.turn) < 0.2) { if (!(RMOT && RMOT.matches)) gaitStart('hiker_hop4', G.hopDur); gait.tH = rnd(G.hop); }
   }
   // 前進速度：做動作時停下來，累了慢慢走；長按快走照原本的速度。慢慢變，不會一下子停住
