@@ -2347,6 +2347,7 @@ function lookAhead(dist){
 let calmT = 0;
 S.calm = function(on){ if (on) calmT = Math.max(calmT, GAIT.gap); return calmT; };
 S.CALM = GAIT.gap;
+const haltFar = (v, dist) => gait.hx != null && (gait.hx - dist) * gait.hw > v * 1.02;   // 決定停下來做動作了，但還在走向停點、沒開始減速
 function updGait(s, dt, dist){
   const v = dt > 0 ? (dist - gait.pd) / dt : 0; gait.pd = dist;   // v：這一格一秒走幾公尺
   if (calmT > 0) calmT -= dt;
@@ -2354,7 +2355,7 @@ function updGait(s, dt, dist){
   if (lvl !== gait.lvl) { gait.tB = lvl ? Math.min(gait.tB, rnd(G.breath[lvl])) : rnd(G.breath[1]); gait.lvl = lvl; }
   // 長按快走、休息、睡覺、快到山頂、東峰岩溝（戴頭盔那段）都不停下來做動作
   const free = !s.boost && !s.rest && !s.sleep && (s.frac == null || s.frac < 0.985) && !(helmetFrom != null && dist >= helmetFrom) && dist > 15;
-  gait.hold = gait.hx != null && (gait.hx - dist) * gait.hw > v * 1.02;   // 還沒開始減速（正走向停點）：動作的時間先不算
+  gait.hold = haltFar(v, dist);   // 還沒開始減速（正走向停點）：動作的時間先不算
   if (gait.act) { if (!gait.hold) gait.at += dt; if (!free || gait.at >= gait.dur) { gait.act = null; S.calm(true); } }
   else if (free && hero.mv > 0.6) {
     gait.tB -= dt; gait.tH -= dt; gait.tI -= dt;
@@ -2859,7 +2860,7 @@ function pet3dGo(s){
   }
   P3D.hand = false; if (!(s.dt > 0)) return true;
   if (lvl !== P3D.lvl) { P3D.lvl = lvl; if (lvl) { if (P3D.lay) E.rest(0, 0, true); P3D.free = true; P3D.lay = false; p3Spot(s, w, lvl, lvl > 1 ? P3R.go : 0); } }
-  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, s.speed > 0.05 && !gait.act, p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
+  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, p3Go(s), p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
   return true;
 }
 const p3Home = () => 0.68 + hero.turn * TURN_X;   // 平常站在登山客右邊：離路中心幾公尺
@@ -2870,12 +2871,13 @@ function p3Spot(s, w, lvl, go){
   w.reset(s.dist + z); P3D.x = x; P3D.psi = a; P3D.to = end; P3D.go = go; if (go > 0) w.enter('walk', 0);
 }
 // 休息、睡覺：走到要待的地方 → 停好 → 坐下（趴下）。起來：一邊起來一邊轉正 → 跟登山客同時往前走；在他左邊的話，先跑到前面再換到右邊 → 回到平常
+const p3Go = s => s.speed > 0.05 && (!gait.act || haltFar(s.speed, s.dist));   // 登山客在走：要停下來做動作時，他走到開始減速的地方，寵物才一起停
 const p3Turn = (w, a) => { const c = SX.pet3d.state.D.span / 2, p = P3D.psi; P3D.x += c * (Math.sin(p) - Math.sin(a)); w.s += c * (Math.cos(p) - Math.cos(a)); P3D.psi = a; };   // 繞著身體中間轉
 function p3Free(s, w, home, lvl){
   const E = SX.pet3d, R = P3R, right = p3Home(), rel = w.s - s.dist, up = !lvl || s.wake != null && s.wake < R.wake;   // up：該起來了（登山客快醒了就先起來，走到他前面等）
   const spin = up && (P3D.lay || w.k === 'idle' && Math.abs(P3D.psi) > 0.05); if (spin) p3Turn(w, P3D.psi - clamp(P3D.psi, -R.spin * s.dt, R.spin * s.dt));
   if (P3D.lay && (P3D.lay = E.rest(up ? s.dt * R.up : s.dt, up ? 0 : lvl))) return;
-  let tx = right, to = home, v = s.speed || 0, want, hurry = false; const go = v > 0.05 && !gait.act;
+  let tx = right, to = home, v = s.speed || 0, want, hurry = false; const go = p3Go(s);
   if (lvl && !up) {
     want = P3D.go > R.halt; v = R.v; to = w.s + 0.3;
     if (!want && w.k === 'idle' && (P3D.lay = E.rest(s.dt, lvl))) return;
