@@ -2869,7 +2869,7 @@ function pet3dGo(s){
   }
   P3D.hand = false; if (!(s.dt > 0)) return true;
   if (lvl !== P3D.lvl) { P3D.lvl = lvl; if (lvl) { if (P3D.lay) E.rest(0, 0, true); P3D.free = true; P3D.lay = false; p3Spot(s, w, lvl, lvl > 1 ? P3R.go : 0); } }
-  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, p3Go(s), p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
+  if (P3D.free) p3Free(s, w, home, lvl); else w.step(s.dt, home, s.speed || 0, p3Go(s, w, home), p3G, !!s.boost);   // 最後一個：玩家正在長按（寵物照它決定走或小跑）
   return true;
 }
 const p3Home = () => 0.68 + hero.turn * TURN_X;   // 平常站在登山客右邊：離路中心幾公尺
@@ -2880,13 +2880,14 @@ function p3Spot(s, w, lvl, go){
   w.reset(s.dist + z); P3D.x = x; P3D.psi = a; P3D.to = end; P3D.go = go; if (go > 0) w.enter('walk', 0);
 }
 // 休息、睡覺：走到要待的地方 → 停好 → 坐下（趴下）。起來：一邊起來一邊轉正 → 跟登山客同時往前走；在他左邊的話，先跑到前面再換到右邊 → 回到平常
-const p3Go = s => s.speed > 0.05 && (!gait.act || haltFar(s.speed, s.dist));   // 登山客在走：要停下來做動作時，他走到開始減速的地方，寵物才一起停
+// 登山客在走：要停下來做動作時，他走到開始減速的地方，寵物才一起停；牠離自己的停點還超過 halt 就再走一點
+const p3Go = (s, w, home) => s.speed > 0.05 && (!gait.act || haltFar(s.speed, s.dist) || gait.hx != null && w.k !== 'idle' && gait.hx + home - s.dist - w.s > P3R.halt);
 const p3Turn = (w, a) => { const c = SX.pet3d.state.D.span / 2, p = P3D.psi; P3D.x += c * (Math.sin(p) - Math.sin(a)); w.s += c * (Math.cos(p) - Math.cos(a)); P3D.psi = a; };   // 繞著身體中間轉
 function p3Free(s, w, home, lvl){
   const E = SX.pet3d, R = P3R, right = p3Home(), rel = w.s - s.dist, up = !lvl || s.wake != null && s.wake < R.wake;   // up：該起來了（登山客快醒了就先起來，走到他前面等）
   const spin = up && (P3D.lay || w.k === 'idle' && Math.abs(P3D.psi) > 0.05); if (spin) p3Turn(w, P3D.psi - clamp(P3D.psi, -R.spin * s.dt, R.spin * s.dt));
   if (P3D.lay && (P3D.lay = E.rest(up ? s.dt * R.up : s.dt, up ? 0 : lvl))) return;
-  let tx = right, to = home, v = s.speed || 0, want, hurry = false; const go = p3Go(s);
+  let tx = right, to = home, v = s.speed || 0, want, hurry = false; const go = p3Go(s, w, home);
   if (lvl && !up) {
     want = P3D.go > R.halt; v = R.v; to = w.s + 0.3;
     if (!want && w.k === 'idle' && (P3D.lay = E.rest(s.dt, lvl))) return;
