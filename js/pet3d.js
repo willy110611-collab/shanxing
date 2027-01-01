@@ -12,7 +12,7 @@ const PET3D = {
   up:0.45, down:0.34, hold:0.6,   // 每秒幾公尺換成小跑、換回走路（照原本步調寫，用的時候乘 data.js 的 SX.PACE）；要連續這麼多秒才換（中間留一段，不會來回切）
   rush:[3.6, 3.2],                // 平常走時，一秒要走超過這麼多輪（四隻腳各一步算一輪）才跟得上，步子太急，沒長按也換小跑；少於第二個數就換回走路
   gain:1.5, over:[0.6, 1.5],      // 離位置差 1 公尺時每秒多走幾公尺；最慢、最快是登山客的幾倍
-  rate:{ start:2.4, min:0.35, max:4 }, ease:4,   // 動作播多快（原本速度的幾倍）；停下來時多快回到原本速度
+  rate:{ start:2.4, min:0.35, max:4 }, ease:4,   // 動作播多快（原本速度的幾倍；start、max 照原本的走路節奏寫，走路變快會跟著乘，不然起步、走換小跑時會被登山客拋在後面）；停下來時多快回到原本速度
   fine:1,                         // 一次最多算動作的幾格：手機畫面慢的時候分幾小步算，結果跟快的時候一樣
   same:0.005,                     // 換步走到一半要停：四隻腳跟走路（小跑）的某一格差不到幾公尺，就直接退回那一格去停
   jump:2,                         // 一下差超過幾公尺（換山、補進度）就直接站過去
@@ -146,7 +146,7 @@ Walker.prototype = {
       const twin = !want && C.same && C.same[Math.round(this.c)]; if (twin) { this.enter(twin[0], twin[1]); this.go = -1; continue; }
       if (/^start/.test(this.k) && !want && this.c <= C.plant) { const c0 = this.c, s0 = this.s, dc = Math.min(c0, left * FPS * this.r); this.c -= dc; left = c0 > dc ? 0 : left - dc / (FPS * this.r); this.s += advAt(C, this.c) - advAt(C, c0); this.feet(gd, 0); this.body(gd, this.s - s0); if (this.c <= 0) { this.enter('idle', Math.max(0, this.go)); this.go = -1; } continue; }   // 剛起步、四隻腳都還沒離地就要停：倒回去站好
       const halt = /^(stop|halt)/.test(this.k), sp = idle ? 0 : (advAt(C, this.c + 0.5) - advAt(C, Math.max(0, this.c - 0.5))) * FPS / (this.c < 0.5 ? 0.5 + this.c : 1) * (D.stand ? this.kx : 1);
-      if (idle) this.r = 1; else if (halt || !want) this.r += ((C.r || 1) - this.r) * Math.min(1, left * A.ease) * (this.r > (C.r || 1) ? 1 : 0); else this.r = clamp(sp > 0.01 ? vt / sp : 1.5, A.rate.min, C.loop || !C.from || !/^start/.test(this.k) ? (C.loop ? 99 : A.rate.max) : A.rate.start);
+      if (idle) this.r = 1; else if (halt || !want) this.r += ((C.r || 1) - this.r) * Math.min(1, left * A.ease) * (this.r > (C.r || 1) ? 1 : 0); else this.r = clamp(sp > 0.01 ? vt / sp : 1.5, A.rate.min, C.loop || !C.from || !/^start/.test(this.k) ? (C.loop ? 99 : A.rate.max * pace()) : A.rate.start * pace());
       if (D.stand && this.pl && this.pl.hi != null) this.r = Math.min(this.r, A.two.quick * pace());
       let dc = Math.min(left * FPS * this.r, idle ? 99 : A.fine), to = C.loop ? Infinity : C.len, nk = C.next;
       if (C.loop && !idle) for (const k in D.clips) { const f = D.clips[k].from; if (!f || f[0] !== this.k) continue;   // 等走到能接的那一格：停下來，或換走路、小跑
