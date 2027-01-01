@@ -2538,7 +2538,7 @@ function fpButton(){
 F3.probe = function(d){ if (!PX) return null; const p = at(d); return { p:[+p.x.toFixed(1), +p.z.toFixed(1), +heroY(d, true).toFixed(2)], ground:REAL ? +rH(p.x, p.z).toFixed(2) : null, cam:cam && [cam.position.x, cam.position.y, cam.position.z].map(v => +v.toFixed(1)), NR, N:G.N, real:REAL }; };   // 測試用：某個距離的路中心、腳下高度、真實地面高度、鏡頭位置
 // 3D 登山客：trail.js 畫到登山客時叫，把人（連腳底接觸影、身體影子）畫在一張透明的小畫布上，回傳貼在畫面哪裡。腳底的位置、每公尺幾像素照原本那個人（hero.sx、hero.sy、hero.u），
 // 鏡頭平視、地平線對齊原本的畫面，所以大小、遠近跟原本的人一樣；走路、爬階梯的動作照 trail.js 算的步伐
-let HGID = null, slowT = 0, slowN = 0, heroT = 0;
+let HGID = null, slowT = 0, slowN = 0, heroT = 0, heroS = null;   // heroS：上一次擺 3D 的人是遊戲時間第幾秒
 F3.hk = function(){ return { H3, GLB, T, heroY, at, ST, tAt, cam, SH3, HA }; };   // 測試掛鉤：量登山客的關節角度、腳底位置
 F3.gearTest = function(g){ if (H3) H3.gearFix = g || null; };   // 測試用：指定穿哪些裝備（null＝照存檔）
 // ───────── 登山途中的動作：遊戲原本什麼時候停下來做什麼（trail.js 的 gait.act、登頂），就在那時候做 3D 的動作，不新增時機 ─────────
@@ -2652,6 +2652,7 @@ F3.hero = function(s){
   const ry0 = G.hdx != null ? -Math.atan(G.hdx) : -(hr.turn || 0) * TURN.yaw, rd = H3.rdP == null ? 1e9 : Math.abs(dist - H3.rdP); H3.rdP = dist;
   const ry = H3.ryO = H3.ryO == null || rd > 2 ? ry0 : H3.ryO + (ry0 - H3.ryO) * (1 - Math.exp(-rd / HERO_TURN));   // 路的方向在路段接點會突然轉：人照走的距離慢慢轉過去；擺姿勢前先轉好，踩著的腳才照真的朝向補回來（不會在地上轉一下）
   H3.g.scale.setScalar(sc);   // 大小先定好再擺姿勢：腳印、骨盆的高度是照這個大小記的。以前擺完才設，換上 3D 那一刻大小從 1 變 0.96，記著的高度全部差 4%（爬高 91 公尺就沉 3.7 公尺）
+  if (heroS != null && s.t - heroS > (s.dt || 0) * 1.5 + 1e-3) { HA.cur = null; if (!hr.far) { hr.far = true; hr.fit = null; } if (s.speed > 0.05) hr.mv = 1; } heroS = s.t;   // 中間有幾格沒擺他（坐下休息、睡覺畫的是手繪的人）：他還記著半路跨步的樣子，人其實早就停了。舊的腳印、走路比重都不算。遊戲一起來就是全速（沒有慢慢加快），所以直接擺成走著的樣子（從站好開始的話，腳還沒邁出去身體就衝走，腿會劈開），在階梯上照 preWalk 補腳印
   const rdy = heroReady(); if (rdy && hr.far) preWalk(dist, hr); poseHiker(dist, false, true, s); if (!rdy) return null;
   const y0 = heroY(dist, false), ox = (H3.ox || 0) * sc; H3.g.position.set(ox * Math.cos(ry), H3.g.position.y - y0, -ox * Math.sin(ry)); H3.g.rotation.y = ry;   // 左右晃是照登山客自己的左右（轉彎時人是斜的），踩著的腳才不會跟著晃
   H3.g.updateMatrixWorld(true); shadowTick(dist, y0);
