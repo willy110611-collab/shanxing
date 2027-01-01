@@ -2779,6 +2779,7 @@
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
     const S1 = { dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest && !hold, sleep:!!st.sleep && !hold, wake:st.sleep && !st.camp ? Math.max((WAKE.stam - st.stam) / NAP, (WAKE.temp - st.temp) / NAPT) : null, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow };   // ft、fps：給自動畫質量真正每格花多久
     if (hold || !poseFade(S1)) SC.render(S1);
+    if ((S1.rest || S1.sleep) && !poseEl) { const F = SX.full3d; if (F && F.resting) F.resting(S1); }   // 坐著、睡著時（淡接完以後）一格備一點起身的樣子，起來那一格就不用一口氣算完
     if ($('#bubble').classList.contains('on')) placeBubble();
     if (st.away && !hold && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
     updTag();

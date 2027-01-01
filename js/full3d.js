@@ -2684,13 +2684,25 @@ function heroReady(){   // 第一次換上 3D 的人以前：模型、臉、身�
 }
 // 落在階梯中間（在階梯上接續進度、切回前景）：兩隻腳還沒有踩過的腳印。畫第一格以前，先在同一格裡把前面那 cyc 圈（一圈兩步）的姿勢擺過一遍，腳印、骨盆、杖就都是走到這裡的樣子。只補 3D 登山客自己的記憶，遊戲的距離、時間、步伐都不動
 // hr.far：trail.js 說這一格一下子跳很遠（連續走不會有）；hr.fit：那裡的步伐相位和階梯比重
-const PREWALK = { cyc:2, n:48, dt:0.033 };   // 補走幾圈、一圈擺幾次、每次算幾秒
-function preWalk(dist, hr){
-  hr.far = false; memReset(); if (hr.fit) { hr.ph = hr.fit.ph; hr.stair = hr.fit.stair; } if (!(hr.stepL > 0)) return;
-  const ph = hr.ph, mv = hr.mv, L = 2 * hr.stepL; hr.mv = 1;
-  for (let k = PREWALK.cyc * PREWALK.n; k > 0; k--) { const b = k / PREWALK.n; if (dist < b * L) continue; hr.ph = ph - b * TAU; H3.tn = performance.now() - PREWALK.dt * 1000; poseHiker(dist - b * L, false, true); }
+const PREWALK = { cyc:2, n:48, dt:0.033, rest:4 };   // 補走幾圈、一圈擺幾次、每次算幾秒；rest：坐著、睡著時一格先擺幾次
+function preWalk(dist, hr){ preStart(dist, hr); preStep(hr, Infinity); H3.pre = null; }
+function preStart(dist, hr){
+  hr.far = false; memReset(); if (hr.fit) { hr.ph = hr.fit.ph; hr.stair = hr.fit.stair; }
+  H3.pre = { dist, ph:hr.ph, stair:hr.stair, L:2 * hr.stepL, k:hr.stepL > 0 ? PREWALK.cyc * PREWALK.n : 0 };   // k：還剩幾次沒擺
+}
+function preStep(hr, n){   // 接著擺 n 次
+  const P = H3.pre, ph = hr.ph, mv = hr.mv; hr.mv = 1;
+  for (; P.k > 0 && n > 0; P.k--) { const b = P.k / PREWALK.n; if (P.dist < b * P.L) continue; n--; hr.ph = P.ph - b * TAU; H3.tn = performance.now() - PREWALK.dt * 1000; poseHiker(P.dist - b * P.L, false, true); }
   hr.ph = ph; hr.mv = mv;
 }
+const preSame = (dist, hr) => !!H3.pre && !hr.far && Math.abs(H3.pre.dist - dist) < 0.3 && Math.abs(H3.pre.ph - hr.ph) < 0.6 && Math.abs(H3.pre.stair - hr.stair) < 0.02;   // 備好的還是不是這裡、這個樣子（起來那一格會先走一點點）
+// 坐著、睡著時（畫面上是手繪的人）每格叫一次：把起來時要補的那幾步先分開擺好。以前起來那一格一口氣擺 cyc × n 次，慢的手機會停一下
+F3.resting = function(s){
+  if (!H3 || !H3.ok || !R || ST.off || !(s.dt > 0) || heroS == null || !(s.t - heroS > s.dt * 1.5 + 1e-3)) return;   // 3D 的人還在畫面上（坐長椅用 3D 的人時）就不用備
+  G = SX.scene.geo(); const hr = G.hero, dist = Math.max(0, s.dist || 0); if (HGID !== G.id + ':' + G.N || hr.far) return;
+  if (!preSame(dist, hr)) { HA.cur = null; hr.fit = null; preStart(dist, hr); }
+  preStep(hr, PREWALK.rest);
+};
 // 同一隻腳踩下去以後至少再走幾圈才會再踩下去（一圈＝左右各一步）：從階梯走法換成平地走法時相位會差 0.235 圈，同一次落腳不要響兩聲。正在停下就不擋、重新算：腳收到旁邊會真的放下一次，再走時也會真的再踩一次
 const STEPGAP = 0.7;
 // 回傳 { cv, sw, sh, x, y, w, h, near }：畫布左上角 sw × sh 像素那塊，貼在畫面 (x, y)、寬 w、高 h；回 null＝這一格照舊畫手繪的人
@@ -2707,7 +2719,7 @@ F3.hero = function(s){
   const ry0 = G.hdx != null ? -Math.atan(G.hdx) : -(hr.turn || 0) * TURN.yaw, rd = H3.rdP == null ? 1e9 : Math.abs(dist - H3.rdP); H3.rdP = dist;
   const ry = H3.ryO = H3.ryO == null || rd > 2 ? ry0 : H3.ryO + (ry0 - H3.ryO) * (1 - Math.exp(-rd / HERO_TURN));   // 路的方向在路段接點會突然轉：人照走的距離慢慢轉過去；擺姿勢前先轉好，踩著的腳才照真的朝向補回來（不會在地上轉一下）
   H3.g.scale.setScalar(sc);   // 大小先定好再擺姿勢：腳印、骨盆的高度是照這個大小記的。以前擺完才設，換上 3D 那一刻大小從 1 變 0.96，記著的高度全部差 4%（爬高 91 公尺就沉 3.7 公尺）
-  if (heroS != null && s.t - heroS > (s.dt || 0) * 1.5 + 1e-3) { HA.cur = null; if (!hr.far) { hr.far = true; hr.fit = null; } if (s.speed > 0.05) hr.mv = 1; } heroS = s.t;   // 中間有幾格沒擺他（坐下休息、睡覺畫的是手繪的人）：他還記著半路跨步的樣子，人其實早就停了。舊的腳印、走路比重都不算。遊戲一起來就是全速（沒有慢慢加快），所以直接擺成走著的樣子（從站好開始的話，腳還沒邁出去身體就衝走，腿會劈開），在階梯上照 preWalk 補腳印
+  if (heroS != null && s.t - heroS > (s.dt || 0) * 1.5 + 1e-3) { HA.cur = null; if (preSame(dist, hr)) { preStep(hr, Infinity); H3.pre = null; } else if (!hr.far) { hr.far = true; hr.fit = null; } if (s.speed > 0.05) hr.mv = 1; } heroS = s.t;   // 中間有幾格沒擺他（坐下休息、睡覺畫的是手繪的人）：他還記著半路跨步的樣子，人其實早就停了。舊的腳印、走路比重都不算。遊戲一起來就是全速（沒有慢慢加快），所以直接擺成走著的樣子（從站好開始的話，腳還沒邁出去身體就衝走，腿會劈開），在階梯上照 preWalk 補腳印
   const rdy = heroReady(); if (rdy && hr.far) preWalk(dist, hr); poseHiker(dist, false, true, s); if (!rdy) return null;
   const y0 = heroY(dist, false), ox = (H3.ox || 0) * sc; H3.g.position.set(ox * Math.cos(ry), H3.g.position.y - y0, -ox * Math.sin(ry)); H3.g.rotation.y = ry;   // 左右晃是照登山客自己的左右（轉彎時人是斜的），踩著的腳才不會跟著晃
   H3.g.updateMatrixWorld(true); shadowTick(dist, y0);
