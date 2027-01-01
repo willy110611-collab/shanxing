@@ -43,6 +43,11 @@ const PET3D = {
   back:[0.7, 0.06],               // 腿伸太長、胸口快頂到下一階時，身體前後讓一點：讓幾成、最多幾公尺
   belly:{ gap:0.015, near:[0, 0.03, 0.06], slope:1.2 },   // 階梯上肚子跟階邊至少留幾公尺；階邊前後幾公尺內就先慢慢抬、慢慢放，抬放多陡
   climb:5.5,                      // 階梯上每往前走 1 公尺，肩膀、屁股最多抬高（放低）幾公尺
+  // 四隻腳的上階梯：整隻跳上去，落地後前後腳都在同一階。min：一階比幾公尺高才跳；back、front：站在踏面上時後腳的位置離這一階後緣、離下一階階邊幾公尺（胸口才不會頂到）；walk：踏面上剩下的路比幾公尺短就不走，站在中間接著跳；
+  // ready：起跳前走多遠把腳收攏、最慢幾秒；hold：跳之前、落地後腳踩著不動走多遠；quick：跳一次最快、最慢幾秒；low：起跳前、落地時身體蹲低幾公尺；lean：跳的時候身體斜階高的幾成、最多幾弧度；up：跳過頭多高；high、fwd：跳到幾成就到高度、到幾成才開始往前；
+  // rear：一階比第一個數高（到第二個數全滿），踏面上站不下平平的身體，頭會頂進上一階：接著跳的時候前身抬著幾弧度、前腳收著；停下來幾秒內放平
+  // lift：後腳到幾成才離地；land：前腳到幾成落地；tuck：收起來的前腳、後腳在肩膀（屁股）下面幾公尺、前面幾公尺、腳掌垂幾弧度；grip：腳離階邊至少幾公尺；near：腳離該站的位置幾公尺內就不挪；off：跳完走多遠換回走路；least：腿最多折到原本動作最短的幾成
+  leap:{ min:0.1, back:0.03, front:0.48, walk:0.2, ready:[0.08, 0.12], hold:0.06, quick:[0.22, 0.5], low:0, lean:[0.7, 0.42], up:0.04, high:0.7, fwd:0.1, lift:0.14, land:0.84, tuck:{ F:[0.16, 0.02, -0.5], B:[0.24, -0.02, -0.1] }, grip:[0.045, 0.06], near:0.03, off:0.12, least:0.75, step:0.02, nod:0.5, rear:[0.28, 0.36, 0.62, 0.2] },
   carry:0.8,                      // 腳踩的地方往前後挪時，身體跟著挪幾成
   turnIn:0.04                     // 走上階梯時，走多遠從「整隻傾斜」換成「逐隻腳」
 };
@@ -124,11 +129,14 @@ function scan(D){
 // 會踩到階邊：往旁邊挪幾公尺，整個腳掌才踩在同一階（e：那一階從哪到哪）
 const inside = (e, x, A) => !e ? 0 : x - A[0] < e[0] ? e[0] + A[0] - x : x + A[1] > e[1] ? e[1] - A[1] - x : 0;
 
+// x 踩的那一階從哪到哪；兩頭接著平地、斜坡（沒有高低差）的不算階邊
+const tread = (gd, x) => gd.edge(x).map((e, i) => Math.abs(e) < 1e8 && Math.abs(gd.lvl(e + 0.002) - gd.lvl(e - 0.002)) > 0.02 ? e : i ? 1e9 : -1e9);
+
 // ───────── 牠走到哪、在做哪個動作 ─────────
 function Walker(D){ this.D = D; this.reset(0); }
 Walker.prototype = {
   // s：後腳在路上幾公尺；k、c：動作、第幾格；go：起步時從「站著等」的第幾格開始（上半身慢慢接過去）
-  reset(s){ this.s = s; this.k = 'idle'; this.c = 0; this.r = 1; this.tl = 0; this.ts = s; this.go = -1; this.fast = 0; this.th = 0; this.w = this.py = this.sh = this.bx = this.bk = 0; this.fx = [0, 0]; this.big = 1; this.top = null; this.dev = 0; this.pl = this.sl = null; this.sg = this.kx = 1; this.leap = 0; this.nod = 0; this.ns = s; this.seg = 0; this.legs = this.D.legIx.map(() => ({ on:1, lv:null, nx:null, u:0, el:0, dx:0, d0:0, d1:0, up:0 })); },
+  reset(s){ this.s = s; this.k = 'idle'; this.c = 0; this.r = 1; this.tl = 0; this.ts = s; this.go = -1; this.fast = 0; this.th = 0; this.w = this.py = this.sh = this.bx = this.bk = 0; this.fx = [0, 0]; this.big = 1; this.top = null; this.dev = 0; this.pl = this.sl = null; this.sg = this.kx = 1; this.leap = 0; this.J = null; this.jw = this.ex = 0; this.wall = 1e9; this.floor = -1e9; this.rl = 1; this.nod = 0; this.ns = s; this.seg = 0; this.legs = this.D.legIx.map(() => ({ on:1, lv:null, nx:null, u:0, el:0, dx:0, d0:0, d1:0, up:0 })); },
   enter(k, c){ const g = this.D.clips.idle.segs; this.k = k; this.c = k === 'idle' && c === 0 && g ? g[this.seg++ % g.length] : c; },   // 站著等有幾段的：每次停下來輪下一段
   // pressing：玩家正在長按（true／false；沒給就照速度猜）。長按就小跑，平常就用走的，除非用走的會太急
   // home：手繪站的位置（公尺）；v：登山客每秒幾公尺；want：要走還是要停；gd：地面 { lin 平順的高度, lvl 踏面的高度, stair 是不是階梯, edge 那一階從哪到哪 }
@@ -144,7 +152,7 @@ Walker.prototype = {
       const C = D.clips[this.k], idle = this.k === 'idle';
       if (idle && want && err > -(A.lags[D.id] || A.lag) * 0.5) { this.go = this.c; this.enter(D.go(this.c), 0); continue; }
       const twin = !want && C.same && C.same[Math.round(this.c)]; if (twin) { this.enter(twin[0], twin[1]); this.go = -1; continue; }
-      if (/^start/.test(this.k) && !want && this.c <= C.plant) { const c0 = this.c, s0 = this.s, dc = Math.min(c0, left * FPS * this.r); this.c -= dc; left = c0 > dc ? 0 : left - dc / (FPS * this.r); this.s += advAt(C, this.c) - advAt(C, c0); this.feet(gd, 0); this.body(gd, this.s - s0); if (this.c <= 0) { this.enter('idle', Math.max(0, this.go)); this.go = -1; } continue; }   // 剛起步、四隻腳都還沒離地就要停：倒回去站好
+      if (/^start/.test(this.k) && !want && this.c <= C.plant) { const c0 = this.c, s0 = this.s, dc = Math.min(c0, left * FPS * this.r); this.want = want; this.dt = dc / (FPS * this.r); this.c -= dc; left = c0 > dc ? 0 : left - dc / (FPS * this.r); this.s += advAt(C, this.c) - advAt(C, c0); this.feet(gd, 0); this.body(gd, this.s - s0); if (this.c <= 0) { this.enter('idle', Math.max(0, this.go)); this.go = -1; } continue; }   // 剛起步、四隻腳都還沒離地就要停：倒回去站好
       const halt = /^(stop|halt)/.test(this.k), sp = idle ? 0 : (advAt(C, this.c + 0.5) - advAt(C, Math.max(0, this.c - 0.5))) * FPS / (this.c < 0.5 ? 0.5 + this.c : 1) * (D.stand ? this.kx : 1);
       if (idle) this.r = 1; else if (halt || !want) this.r += ((C.r || 1) - this.r) * Math.min(1, left * A.ease) * (this.r > (C.r || 1) ? 1 : 0); else this.r = clamp(sp > 0.01 ? vt / sp : 1.5, A.rate.min, C.loop || !C.from || !/^start/.test(this.k) ? (C.loop ? 99 : A.rate.max) : A.rate.start);
       if (D.stand && this.pl && this.pl.hi != null) this.r = Math.min(this.r, A.two.quick * pace());
@@ -153,7 +161,7 @@ Walker.prototype = {
         if (/^(stop|halt)/.test(k) ? want || D.stand && !this.canStop(gd, D.clips[k]) : !want || this.fast < A.hold) continue; let e = f[1] - this.c; if (e < -1e-6) e += C.len; if (this.c + e < to) { to = this.c + e; nk = [k, 0]; } }
       const end = this.c + dc >= to; if (end) dc = Math.max(0, to - this.c); const c0 = this.c, s0 = this.s, sg = D.stand ? this.plan(gd) : 1; this.c += dc; left -= dc / (FPS * this.r);
       this.s += (advAt(C, this.c) - advAt(C, c0)) * sg * (1 + (Math.cos(this.th) - 1) * (1 - this.w));
-      this.gd = gd; this.feet(gd, dc); this.body(gd, this.s - s0);
+      this.gd = gd; this.want = want; this.dt = dc / (FPS * this.r); this.feet(gd, dc); this.body(gd, this.s - s0);
       if (end) { if (/2/.test(nk[0]) && !/^(stop|halt)/.test(nk[0])) this.fast = 0; this.enter(nk[0], nk[1]); if (!/^start/.test(nk[0])) this.go = -1; } else if (C.loop) this.c %= C.len;
     }
   },
@@ -191,20 +199,61 @@ Walker.prototype = {
     const q0 = Math.exp(-Math.abs(ds) / PET3D.fit[0]), q1 = Math.exp(-Math.abs(ds) / PET3D.fit[1]); let a = 0, b = 0; for (const L of this.legs) if (L.on && L.off) { a = Math.min(a, L.fix); b = Math.max(b, L.fix); }
     this.fx[1] = clamp(this.fx[1] * q1 + (a < -5e-4 ? a : b) * (1 - q0), -PET3D.fit[2], PET3D.fit[2]); this.hF = this.hB = this.base + this.fx[1]; this.th = this.w = this.py = this.sh = 0; this.top = [this.hF, this.hB];
   },
+  // ── 四隻腳的跳上階梯 ──
+  // 前面那一階從哪裡起跳、落在哪裡（後腳的位置）：踏面夠長就走一段，不夠長就站在中間接著跳
+  rung(gd, e){
+    const Z = PET3D.leap, a = tread(gd, e - 1e-3)[0], up = x => gd.lvl(x + 0.002) - gd.lvl(x - 0.002), n = this.riser(gd, e + 1e-3), at = (b, f) => f - Z.front - b - Z.back < Z.walk ? (b + Z.back + f - Z.front) / 2 : null, K = up(a) > Z.min ? at(a, e) : null, L = n != null && up(n) > Z.min ? at(e, n) : null;
+    return { e, a, n, K:K == null ? e - Z.front : K, L:L == null ? e + Z.back : L, lo:gd.lvl(e - 0.002), hi:gd.lvl(e + 0.002) };
+  },
+  hipAt(){ const h = this.D.hip - this.py; return [this.s - h * Math.sin(this.th) + this.sh, this.hB + this.py + h * Math.cos(this.th), this.th]; },
+  // 走到階邊：收攏腳、跳、落地。腳由這裡管的時候回傳 true
+  jump(gd, dc){
+    const D = this.D, Z = PET3D.leap, grip = (x, a, b) => clamp(x, a + Z.grip[0], Math.max(a + Z.grip[0], b - Z.grip[1])), dt = this.dt || 0; let J = this.J;
+    if (J && J.t >= 1 && this.s >= J.L) { const x = this.riser(gd, J.e + 1e-3), R = x != null && gd.lvl(x + 0.002) - gd.lvl(x - 0.002) > Z.min ? this.rung(gd, x) : null, feet = J.feet;   // 落地了：接著跳下一階，或換回走路
+      if (R && R.K <= this.s + 1e-6) { J = this.J = { ...R, g:1, t:0, s:this.s, from:null, feet:feet.map((w, q) => ({ x0:w.x1, y0:w.y1, xk:w.x1 })) }; this.aim(gd, J, grip); }
+      else { this.J = null; this.wall = R ? R.e : 1e9; this.floor = J.e; this.ex = 1; this.hold = [J.L - this.s, J.y1 + D.hip - Z.low, J.th1]; const C = D.clips[this.k], i = Math.min(Math.floor(this.c), C.paw[0].x.length - 1) % C.paw[0].x.length;
+        this.legs.forEach((L, q) => { const x = this.s + C.paw[q].x[i], to = inside([J.e, J.n == null ? 1e9 : J.n], x, PET3D.paw[D.legIx[q].k[0]]); L.x = x; L.on = 1; L.lv = L.nx = L.y0 = L.r0 = feet[q].y1; L.dx = L.d0 = L.d1 = feet[q].x1 - x; L.tx = feet[q].x1; L.st = true; L.u = L.el = L.up = L.held = 0; L.at = null; L.off = 0; L.hop = C.paw[q].on[i] && Math.abs(L.dx - to) > Z.near ? { flat:1, dx:L.dx, x1:to, lv:feet[q].y1 + Z.step, up:0, t:0 } : null; }); return false; } }
+    if (!J) { const now = !this.top, x = this.riser(gd, this.s - Z.back - 0.3); let R = null; this.wall = 1e9; for (let e = x, n = 0; e != null && n < 4 && !R; n++) { if (gd.lvl(e + 0.002) - gd.lvl(e - 0.002) > Z.min) { const r = this.rung(gd, e); if (this.s < r.L) { if (this.s >= r.K - Z.ready[0]) R = r; this.wall = e; break; } } e = this.riser(gd, e + 1e-3); }
+      if (!R) return false; J = this.J = { ...R, g:now ? 1 : 0, t:now && this.s > (R.K + R.L) / 2 ? 1 : 0, s:this.s, from:now ? null : this.hipAt() };
+      J.feet = this.legs.map((L, q) => { const f = D.legIx[q].fore, to = J.K + (f ? D.span : 0), x = now || L.tx == null ? to : L.on && !L.hop ? L.tx : L.x + L.dx, y = now || L.lv == null ? J.lo : L.on ? L.lv : L.y0 + (L.nx - L.y0) * L.up, stay = !now && L.on && !L.hop && Math.abs(L.lv - gd.lvl(L.tx)) < 0.01; return { x0:x, y0:y, xk:grip(stay ? clamp(x, to - Z.near, to + Z.near) : to, J.a, J.e) }; }); this.aim(gd, J, grip); this.ex = 0; if (now) this.top = [J.lo, J.lo]; }
+    J.g = clamp(J.g + Math.max((this.s - J.s) / Z.ready[0], dt / Z.ready[1]), 0, 1); J.s = this.s;
+    this.rl = clamp(this.rl + (this.want && this.k !== 'idle' || J.t > 0 && J.t < 1 ? dt : -dt) / Z.rear[3], 0, 1);
+    if (J.g >= 1 && (J.t > 0 || this.want && this.k !== 'idle')) { const to = (this.s - J.K - Z.hold) / (J.L - J.K - 2 * Z.hold); J.t = clamp(to, J.t + (J.t > 0 ? dt / Z.quick[1] : 0), J.t + dt / Z.quick[0]); J.t = clamp(J.t, 0, 1); }
+    this.legs.forEach((L, q) => { const w = J.feet[q], f = D.legIx[q].fore, a = f ? 0 : Z.lift, b = f ? Z.land : 1, down = J.t >= b && J.t > 0; w.u = clamp((J.t - a) / (b - a), 0, 1); const step = J.g < 1 && Math.abs(w.xk - w.x0) + Math.abs(w.y0 - w.yk) > 1e-3; L.hop = null; L.st = true; L.off = 0; w.up = f ? (down ? J.r1 : J.r0) * this.rl : 0;
+      L.on = !step && w.up < 0.05 && (w.u <= 0 || down) ? 1 : 0; L.u = step ? J.g : w.u; L.lv = L.nx = L.y0 = L.r0 = down ? w.y1 : w.yk; L.tx = down ? w.x1 : w.xk; L.dx = 0; });
+    this.jw = Math.max(this.jw, ease(J.g)); return this.st = true;
+  },
+  // 起跳、落地時四隻腳踩的位置和那裡的地面高度；前後腳一高一低（階梯接著斜坡），身體跟著斜
+  aim(gd, J, grip){ const D = this.D; J.feet.forEach((w, q) => { w.x1 = grip(J.L + (D.legIx[q].fore ? D.span : 0), J.e, J.n == null ? 1e9 : J.n); w.y1 = gd.lvl(w.x1); w.yk = gd.lvl(w.xk); });
+    const tilt = y => { const m = f => { let a = 0, n = 0; J.feet.forEach((w, q) => { if (D.legIx[q].fore === f) { a += w[y]; n++; } }); return a / n; }, a = m(true), b = m(false); return [b, Math.atan((a - b) / D.span)]; }; [J.y0, J.th0] = tilt('yk'); [J.y1, J.th1] = tilt('y1');
+    const Z = PET3D.leap, rear = e => ease((gd.lvl(e + 0.002) - gd.lvl(e - 0.002) - Z.rear[0]) / (Z.rear[1] - Z.rear[0])); J.r0 = rear(J.e); J.r1 = J.n != null && this.rung(gd, J.n).K <= J.L + 1e-6 ? rear(J.n) : 0; },
+  // 跳的時候身體在哪裡：先蹲低，往上抬、前面抬高，再往前，落地前放平
+  fly(gd){
+    const D = this.D, J = this.J, Z = PET3D.leap, t = J.t, h = J.y1 - J.y0, low = Z.low * (1 - ease(t / Z.lift) + ease((t - Z.land) / (1 - Z.land)));
+    let p = [J.K + (J.L - J.K) * ease((t - Z.fwd) / (1 - Z.fwd)), J.y0 + h * ease((t - 0.08) / (Z.high - 0.08)) + Z.up * 4 * t * (1 - t) + D.hip - low, Math.min(Z.lean[1], Math.atan(h / D.span) * Z.lean[0]) * ease(t / 0.3) * (1 - ease((t - 0.4) / (Z.land - 0.4)))]; const r0 = Math.max(J.th0, J.r0 * this.rl * Z.rear[2]), r1 = Math.max(J.th1, J.r1 * this.rl * Z.rear[2]); p[2] = Math.max(p[2], r0 * (1 - ease(t / 0.3)) + r1 * ease((t - 0.4) / (Z.land - 0.4)));
+    if (J.from && J.g < 1) { const k = ease(J.g), F = J.from; p = [F[0] + (p[0] - F[0]) * k, F[1] + (p[1] - F[1]) * k, F[2] + (p[2] - F[2]) * k]; }
+    this.sit(p); const B = own(D, 'belly'), c = Math.cos(this.th), s = Math.sin(this.th); let need = 0;
+    for (const [u, y] of D.under) { const x = p[0] + u * c - (y - D.hip) * s; need = Math.max(need, gd.lvl(x) + B.gap - (p[1] + (y - D.hip) * c + u * s)); }
+    if (need > 0 && t > 0 && t < 1) { p[1] += need * Math.min(1, t / 0.15, (1 - t) / 0.1); this.sit(p); }
+    this.bx = this.bk = 0; this.fx = [0, 0]; this.top = [this.hF, this.hB];
+  },
+  // 屁股的關節放在 p（路上幾公尺、多高），身體斜 p[2]
+  sit(p){ const D = this.D; this.py = D.hip; this.th = p[2]; this.sh = p[0] - this.s; this.hB = p[1] - D.hip; this.hF = this.hB + Math.tan(p[2]) * D.span; },
   // 每隻腳現在踩的那一塊多高（lv）、下一腳要踩多高（nx）、腳抬到哪了（u：0 剛離地、1 踩下去）
   feet(gd, dc){
     if (this.D.stand) return this.feet2(gd, dc);
+    if (this.jump(gd, dc)) return;
     const C = this.D.clips[this.k], i = Math.min(Math.floor(this.c), C.paw[0].x.length - 1) % C.paw[0].x.length; let st = false;
     const D = this.D; this.legs.forEach((L, q) => { const A = PET3D.paw[D.legIx[q].k[0]], p = C.paw[q], fr = this.c - Math.floor(this.c), n = p.x.length, x = this.s + p.x[i] + (p.x[C.loop ? (i + 1) % n : Math.min(i + 1, n - 1)] - p.x[i]) * fr; L.x = x;
       if (!p.on[i] && L.hop) { L.lv += (L.hop.lv - L.lv) * L.hop.up; L.d0 = L.dx; L.hop = null; }
-      if (p.on[i]) { if (!L.on || L.lv == null) { L.dx = L.lv == null ? inside(gd.stair(x) ? gd.edge(x) : null, x, A) : L.d1; L.lv = gd.lvl(x + L.dx); L.st = gd.stair(x + L.dx); } else if (!L.st && !L.hop) L.lv = gd.lvl(x + L.dx); L.on = 1; L.nx = L.y0 = L.r0 = L.lv; L.u = L.el = L.up = L.held = 0; L.d0 = L.d1 = L.dx; L.tx = x + L.dx; }
-      else { if (L.lv == null) L.lv = L.nx = gd.lvl(x); if (L.on) { L.y0 = L.r0 = L.nx = L.lv; L.ub = 0; } L.on = 0; L.el += dc; const rem = Math.max(0, p.rem[i] - (fr)), xl = this.s + p.land[i]; L.u = Math.max(L.u, L.el / Math.max(1e-3, L.el + rem)); L.ns = gd.stair(xl);
+      if (p.on[i]) { if (!L.on || L.lv == null) { L.dx = L.lv == null ? inside(gd.stair(x) ? tread(gd, x) : null, x, A) : L.d1; L.lv = gd.lvl(x + L.dx); L.st = gd.stair(x + L.dx); } else if (!L.st && !L.hop) L.lv = gd.lvl(x + L.dx); L.on = 1; L.nx = L.y0 = L.r0 = L.lv; L.u = L.el = L.up = L.held = 0; L.d0 = L.d1 = L.dx; L.tx = x + L.dx; }
+      else { if (L.lv == null) L.lv = L.nx = gd.lvl(x); if (L.on) { L.y0 = L.r0 = L.nx = L.lv; L.ub = 0; } L.on = 0; L.el += dc; const rem = Math.max(0, p.rem[i] - (fr)), x0 = this.s + p.land[i], xl = Math.min(Math.max(x0, this.floor + A[0]), this.wall - A[2]); L.u = Math.max(L.u, L.el / Math.max(1e-3, L.el + rem)); L.ns = gd.stair(xl);
         const kept = L.u > 0.5 && L.at && Math.abs(L.at.xl - xl) < 0.02;   // 抬過一半就不再改踩哪一階（停下來、換動作時落點真的變了才改）
-        let e = kept ? L.at.e : L.ns || L.st ? gd.edge(xl) : null; if (!kept && e && e[1] - xl < A[2] && gd.lvl(e[1] + 0.01) > gd.lvl(xl) + 0.02) e = gd.edge(e[1] + 0.01);   // 太靠近上一階：直接跨上去
-        const mt = this.legs[q ^ 1]; if (!kept && e && mt.tx != null && mt.tx > e[1] && gd.lvl(mt.tx) > gd.lvl(xl) + 0.02) e = gd.edge(mt.tx);   // 旁邊那隻腳已經在上一階：跟上去
+        let e = kept ? L.at.e : L.ns || L.st ? tread(gd, xl) : null; if (!kept && e && e[1] - xl < A[2] && gd.lvl(e[1] + 0.01) > gd.lvl(xl) + 0.02) e = tread(gd, e[1] + 0.01);   // 太靠近上一階：直接跨上去
+        const mt = this.legs[q ^ 1]; if (!kept && e && mt.tx != null && mt.tx > e[1] && gd.lvl(mt.tx) > gd.lvl(xl) + 0.02) e = tread(gd, mt.tx);   // 旁邊那隻腳已經在上一階：跟上去
         if (!kept) L.at = { xl, e };
-        L.d1 = inside(e, xl, A);
-        L.tx = xl + L.d1; const nx = gd.lvl(L.tx); if (Math.abs(nx - L.nx) > 0.005 && L.u > 0) { L.y0 += (L.nx - L.y0) * L.up; L.r0 += (L.nx - L.r0) * this.lift(L); L.ub = Math.min(L.u, 0.8); L.up = 0; }   // 抬到一半改踩別階：從現在的高度接過去，身體和腳都不會跳一下
+        L.d1 = inside(e, xl, A) + xl - x0;
+        L.tx = x0 + L.d1; const nx = gd.lvl(L.tx); if (Math.abs(nx - L.nx) > 0.005 && L.u > 0) { L.y0 += (L.nx - L.y0) * L.up; L.r0 += (L.nx - L.r0) * this.lift(L); L.ub = Math.min(L.u, 0.8); L.up = 0; }   // 抬到一半改踩別階：從現在的高度接過去，身體和腳都不會跳一下
         L.nx = nx; const rise = nx - L.y0;
         L.up = Math.max(L.up, Math.min(this.lift(L), rise > 0.01 && this.top ? clamp((this.top[D.legIx[q].fore ? 0 : 1] + PET3D.fold - L.y0) / rise, 0, 1) : 1));
         const want = L.d0 + (L.d1 - L.d0) * ease(L.u), stop = e && rise > 0.01 && L.up < 0.97 && x + L.dx < e[0] ? e[0] - A[1] - x : 9;   // 還沒抬到夠高：先停在階邊前面，抬過了再往前伸
@@ -212,6 +261,7 @@ Walker.prototype = {
       if (L.st || !L.on && L.ns || L.hop || Math.abs(L.dx) > 1e-3) st = true; });   // 腳還踩在挪過的地方：先不換回平地的算法，不然腳會滑回去
     // 一階很高，兩隻腳不能一上一下站著：一隻跨上去，身體抬高時另一隻跟著跳上同一階，踩在旁邊
     this.legs.forEach((L, q) => { const m = this.legs[q ^ 1], A = PET3D.paw[D.legIx[q].k[0]]; if (!L.on || !this.top) return; if (!L.hop && L.lv != null && m.tx != null && m.nx > L.lv + 0.02 && m.tx > L.tx && (m.st || m.ns)) { const e = gd.edge(m.tx)[0]; if (L.tx < e) { const x1 = Math.max(L.dx, e + A[0] - L.x); L.hop = { dx:L.dx, x1, lv:gd.lvl(L.x + x1), e, up:0, t:0 }; } } const h = L.hop; if (!h) return;
+      if (h.flat) { h.t = clamp(h.t + dc / PET3D.hop, 0, 1); h.up = Math.sin(Math.PI * h.t); L.dx = h.dx + (h.x1 - h.dx) * ease(h.t); L.tx = L.x + L.dx; if (h.t >= 1) { L.hop = null; L.d0 = L.d1 = L.dx; } return; }   // 跳完落地的腳離走路該踩的地方太遠：小小抬一下挪過去
       const t = h.t = clamp(m.on ? h.t + dc / PET3D.hop : Math.max(h.t, (m.u - 0.15) / 0.85), 0, 1), x1 = h.x1, stop = h.e - A[1] - L.x; h.up = Math.max(h.up, Math.min(ease(t / 0.65), clamp((this.top[D.legIx[q].fore ? 0 : 1] + PET3D.fold - L.lv) / (h.lv - L.lv), 0, 1)));
       const want = h.dx + (x1 - h.dx) * ease((t - 0.3) / 0.7); L.dx = h.up < 0.97 ? Math.max(h.dx, Math.min(want, Math.max(stop, h.dx))) : want; if (t >= 1 && h.up > 0.97) { L.lv = L.nx = L.y0 = L.r0 = h.lv; L.dx = x1; L.tx = L.x + x1; L.st = gd.stair(L.tx); L.hop = null; } });
     this.st = st;
@@ -219,6 +269,11 @@ Walker.prototype = {
   // 這一腳跨到現在，肩膀（屁股）該抬到幾成
   lift(L){ return L.on ? 1 : ease((L.u - L.ub) / (1 - L.ub) / PET3D.rise); },
   body(gd, ds){
+    if (this.J) { this.w += (1 - this.w) * (1 - Math.exp(-Math.abs(ds) / PET3D.turnIn)); return this.fly(gd); }
+    this.walk(gd, ds); if (!(this.ex > 0)) return;
+    this.ex = Math.max(0, this.ex - Math.max(Math.abs(ds) / PET3D.leap.off, this.k === 'idle' ? this.dt * 2 : 0)); const k = this.jw = ease(this.ex), n = this.hipAt(), F = this.hold; if (this.ex > 0) this.sit([n[0] + F[0] * k, n[1] + (F[1] - n[1]) * k, n[2] + (F[2] - n[2]) * k]);   // 跳完換回走路：身體慢慢接過去
+  },
+  walk(gd, ds){
     const D = this.D, now = !this.top, p0 = [this.hF, this.hB], part = m => now ? 1 : 1 - Math.exp(-Math.abs(ds) / m);   // now：剛站過來，直接擺好
     this.w += ((this.st ? 1 : 0) - this.w) * part(PET3D.turnIn); if (this.w < 0.002) this.w = 0;
     if (D.stand) return this.body2(gd, ds);
@@ -246,16 +301,17 @@ Walker.prototype = {
   pose(){
     const gd = this.gd;
     const D = this.D, Q = [], P = [], W = [], O = []; local(D, this.k, this.c, Q, P); world(D, Q, P, W, O);
-    const n = D.keep.length, go = this.go >= 0 && /^start/.test(this.k) && this.c < n, w = this.w; let paws = D.legIx.map(l => [W[l.b[2]], O[l.b[2]], W[l.b[3]], O[l.b[3]]]);
+    const n = D.keep.length, go = this.go >= 0 && /^start/.test(this.k) && this.c < n, J = this.J, w = J || this.ex > 0 ? 1 : this.w; let paws = D.legIx.map(l => [W[l.b[2]], O[l.b[2]], W[l.b[3]], O[l.b[3]]]);
     const bend = D.legIx.map(l => sub(O[l.b[1]], O[l.b[0]]).map((v, i) => v - (O[l.b[2]][i] - O[l.b[0]][i]) * 0.5));
     const cut = go || w > 0 || D.stand;
     if (D.stand && this.sl < 0) { const T = PET3D.two, a = Math.min(-this.sl * T.lean[0], T.lean[1]), n = D.spine.length, W0 = D.back.map(b => W[b]); D.back.forEach((b, i) => { const p = D.par[b]; O[b] = add(O[p], qrot(W[p], P[b])); W[b] = qmul(rx(a * D.backK[i] / n), W0[i]); }); }   // 下陡坡：上半身往後靠一點
     if (go) { const q2 = [], p2 = [], i = Math.floor(this.c), k0 = D.keep[i][1], k1 = i + 1 < n ? D.keep[i + 1][1] : 0, t = k0 + (k1 - k0) * (this.c - i); local(D, 'idle', this.go + this.c, q2, p2); for (const b of D.main) { Q[b] = qmix(Q[b], q2[b], t); P[b] = vmix(P[b], p2[b], t); } world(D, Q, P, W, O); }
+    if (this.jw > 0 && !D.stand) { const A = D.calm || (D.calm = (q => { const p = [], W = [], O = []; local(D, 'idle', 0, q, p); world(D, q, p, W, O); return { Q:q, P:p, W, O }; })([])), t = this.k === 'idle' ? 0 : this.jw; for (const b of D.main) { Q[b] = qmix(Q[b], A.Q[b], t); P[b] = vmix(P[b], A.P[b], t); } world(D, Q, P, W, O); }   // 跳的時候身體用站著的樣子，腿另外擺
     const wn = D.stand ? 1 : w;
-    if (wn > 0) { const a0 = -Math.sign(this.th) * Math.min(Math.abs(this.th) * PET3D.look[0], PET3D.look[1]) * w, W0 = D.neck.map(b => W[b]), V = PET3D.nod, c = Math.cos(this.th), s = Math.sin(this.th);
+    if (wn > 0) { const a0 = -Math.sign(this.th) * Math.min(Math.abs(this.th) * PET3D.look[0], PET3D.look[1]) * w, W0 = D.neck.map(b => W[b]), V = PET3D.nod, Z = PET3D.leap, c = Math.cos(this.th), s = Math.sin(this.th);
       const set = a => D.neck.forEach((b, i) => { const p = D.par[b]; O[b] = add(O[p], qrot(W[p], P[b])); W[b] = qmul(rx(a * D.neckK[i]), W0[i]); });
       const hit = a => { set(a0 + a); return D.face.some(([b, v]) => { const p = add(O[b], qrot(W[b], v)), u = D.hindZ - p[2], y = p[1] - this.py; return gd.lvl(this.s + u * c - y * s + this.sh + V.gap) > this.hB + this.py + y * c + u * s; }); };
-      let k = 0; if (gd && hit(0)) { let lo = 0; for (k = 0.1; k < V.max && hit(k); k += 0.1) lo = k; for (let n = 0; n < 5; n++) { const m = (lo + k) / 2; if (hit(m)) lo = m; else k = m; } }   // 剛好讓開就好，不多抬
+      let k = 0; if (gd && hit(0)) { let lo = 0; const top = J ? Z.nod : V.max; for (k = 0.1; k < top && hit(k); k += 0.1) lo = k; for (let n = 0; n < 5; n++) { const m = (lo + k) / 2; if (hit(m)) lo = m; else k = m; } }   // 剛好讓開就好，不多抬
       this.nod = Math.max(k, this.nod * Math.exp(-Math.abs(this.s - this.ns) / V.back)) * wn; this.ns = this.s; set(a0 + this.nod); }
     if (D.hang && w > 0 && gd) {   // 垂著的長尾巴：身體斜著時照身體轉回來幾成，還會碰到階梯就再抬高，剛好讓開
       const V = PET3D.tail, B = D.hang, W0 = B.map(b => W[b]), c = Math.cos(this.th), s = Math.sin(this.th), a0 = -this.th * V.keep * w, set = a => B.forEach((b, i) => { const p = D.par[b]; O[b] = add(O[p], qrot(W[p], P[b])); W[b] = qmul(rx(a0 + a * Math.min(1, (i + 1) / V.soft)), W0[i]); });
@@ -269,7 +325,8 @@ Walker.prototype = {
         if (!this.leap && (m0 < r[0] || m0 > r[1])) { const w0 = m0 < r[0] ? r[0] : r[1], z = D.tip[l.k], up = rx(-L.a), now = pitch(qrot(up, sub(a, t4)), [0, 0, 0]), far = m0 < r[0] ? Math.max(0, now - Math.max(z[0], pitch(D.rest[l.b[2]], D.rest[l.b[3]]))) : Math.min(0, now - z[1]), turn = v => { const q = rx(v); return add(pv, qrot(q, sub(a, pv))); };   // 腿太短、太長：先放低、踮高腳跟，腳掌還是貼著地
           let lo = 0, hi = 1; if ((len(sub(turn(far), H)) - w0) * (m0 - w0) < 0) for (let n = 0; n < 12; n++) { const c = (lo + hi) / 2; if ((len(sub(turn(far * c), H)) - w0) * (m0 - w0) > 0) lo = c; else hi = c; } const v = far * hi; a = turn(v); q3 = qmul(rx(v), q3); }
         const d = sub(a, H), m = len(d), g = clamp(m, r[0], r[1]); if (Math.abs(g - m) > 2e-4) { const v = mul(d, g / m - 1); if (v[1] > 0) { a = add(a, v); t4 = add(t4, v); } /* 太近：腳掌留在地面，膝蓋多折一點，不把腳往地裡推 */ L.off = len(v); L.fix = -v[1]; } else L.off = L.fix = 0; }
-      if (w > 0) {   // 階梯：腳掌照平的踩在那一階上，換到傾斜的身體座標裡
+      if (J) [a, q3, t4, q4] = this.tuck(l, J.feet[q], H);
+      else if (w > 0) {   // 階梯：腳掌照平的踩在那一階上，換到傾斜的身體座標裡
         const off = (L.hop ? L.lv + (L.hop.lv - L.lv) * L.hop.up : L.on ? L.lv : L.y0 + (L.nx - L.y0) * L.up) - this.hB - this.py, c = Math.cos(this.th), s = Math.sin(this.th), z0 = D.hindZ, inv = rx(-this.th), f = v => { const d = z0 - v[2] + L.dx - this.sh, y = v[1] + off; return [v[0], this.py - d * s + y * c, z0 - (d * c + y * s)]; }, a2 = f(a), r = D.reach[l.k];
         a = vmix(a, a2, w); t4 = vmix(t4, f(t4), w); q3 = qmix(q3, qmul(inv, q3), w); q4 = qmix(q4, qmul(inv, q4), w);
         let d = sub(a, H), m = len(d), g = clamp(m, r[0], r[1]); const bent = m < r[0], bent0 = [a, q3, t4];
@@ -278,8 +335,9 @@ Walker.prototype = {
           for (const end of [D.tip[l.k][0] - p0, D.tip[l.k][1] - p0]) { let lo = 0, hi = end; for (let n = 0; n < 9; n++) { const a1 = lo + (hi - lo) / 3, a2 = hi - (hi - lo) / 3; if (miss(a1) < miss(a2)) hi = a2; else lo = a1; } const x = (lo + hi) / 2; if (miss(x) < miss(f) - 1e-5) f = x; }
           a = turn(f); q3 = qmul(rx(f), q3); d = sub(a, H); m = len(d); g = clamp(m, r[0], r[1]);
         }
-        if (Math.abs(g - m) > 2e-4) { const up = [0, c, -s], b = dot(d, up), e = b * b - m * m + g * g, k = e > 0 ? -b + (b < 0 ? -1 : 1) * Math.sqrt(e) : 0, v = e > 0 ? mul(up, k) : mul(d, g / m - 1); a = add(a, v); t4 = add(t4, v); L.off = len(v); L.fix = -dot(v, up); L.far = dot(sub(a, H), [0, -s, -c]) * Math.min(1, L.off / 0.03); } else L.off = 0;   // fix：身體要墊高（放低）多少，這隻腳才剛好踩到
+        if (Math.abs(g - m) > 2e-4) { const up = [0, c, -s], b = dot(d, up), e = b * b - m * m + g * g, k = e > 0 ? -b + (b < 0 ? -1 : 1) * Math.sqrt(e) : 0, fw = [0, s, c], bf = dot(d, fw), ef = bf * bf - m * m + g * g, kf = ef > 0 ? -bf + Math.sign(bf) * Math.sqrt(ef) : 0, v = e > 0 && Math.abs(k) < PET3D.fold ? mul(up, k) : ef > 0 && bf ? mul(fw, kf) : mul(d, g / m - 1); a = add(a, v); t4 = add(t4, v); L.off = len(v); L.fix = -dot(v, up); L.far = dot(sub(a, H), [0, -s, -c]) * Math.min(1, L.off / 0.03); } else L.off = 0;   // fix：身體要墊高（放低）多少，這隻腳才剛好踩到
         if (bent || L.off && dot(sub(a, bent0[0]), [0, c, -s]) < -1e-4) [a, q3, t4] = bent0;   // 太近：腳掌留在踏面上，膝蓋多折一點；不管怎麼樣都不把腳往踏面下面推
+        d = sub(a, H); m = len(d); if (m > r[1]) { const v = mul(d, r[1] / m - 1); a = add(a, v); t4 = add(t4, v); }   // 腿再怎麼樣都不超過原本動作的最長
       }
       let bd = bend[q]; if (w > 0 && l.fore && this.gd) { const c = Math.cos(this.th), s = Math.sin(this.th), R = own(D, 'splay'), side = Math.sign(D.rest[l.b[0]][0]) * len(bd), open = f => add(mul(bend[q], Math.cos(f)), [side * Math.sin(f), 0, 0]);
         const hit = f => { const k = knee(l.b, a, O, open(f)), u = D.hindZ - k[2], y = k[1] - this.py; return this.gd.lvl(this.s + u * c - y * s + this.sh + R[2]) + R[0] > this.hB + this.py + y * c + u * s; };
@@ -288,6 +346,20 @@ Walker.prototype = {
     });
     helpers(D, W, O);
     return { W, O };
+  },
+  // 跳的時候一隻腳放哪裡：踩著、收起來、伸出去踩下一階
+  tuck(l, w, H){
+    const D = this.D, J = this.J, Z = PET3D.leap, A = D.calm, c = Math.cos(this.th), s = Math.sin(this.th), a0 = A.O[l.b[2]], t0 = A.O[l.b[3]], K = Z.tuck[l.k[0]], r = D.reach[l.k], out = v => { const u = D.hindZ - v[2], y = v[1] - this.py; return [this.s + u * c - y * s + this.sh, this.hB + this.py + y * c + u * s]; }, back = (x, y) => { const d = x - this.s - this.sh, e = y - this.hB - this.py; return [this.py - d * s + e * c, D.hindZ - (d * c + e * s)]; };
+    const hang = l.fore ? [J.r0 * this.rl, J.r1 * this.rl] : [0, 0], h0 = ease(J.g) * hang[0], fold = out([0, H[1] - K[0], H[2] - K[1]]), lift = (x, y, k) => [x + (fold[0] - x) * k, y + (fold[1] - y) * k];
+    const free = (e, y) => e - Z.grip[1] + Math.max(0, y - this.gd.lvl(e + 0.002) - t0[1] + 0.04) * 6;   // 腳還沒抬過階邊以前，不伸進那一階裡
+    let X, Y, turn = 0; const u = w.u;
+    if (J.g < 1) { const k = ease(J.g), go = Math.abs(w.xk - w.x0) + Math.abs(w.y0 - w.yk) > 1e-3; X = w.x0 + (w.xk - w.x0) * k; Y = w.y0 + (w.yk - w.y0) * k + t0[1] + (go ? Z.step * Math.sin(Math.PI * J.g) : 0); [X, Y] = lift(X, Y, h0); turn = K[2] * h0; }
+    else if (u <= 0) { [X, Y] = lift(w.xk, w.yk + t0[1], h0); turn = K[2] * h0; } else if (u >= 1) { [X, Y] = lift(w.x1, w.y1 + t0[1], hang[1]); turn = K[2] * hang[1]; }
+    else { const k1 = h0 + (1 - h0) * ease(u / 0.45), k2 = (1 - hang[1]) * ease((u - 0.5) / 0.5); [X, Y] = lift(w.xk, w.yk + t0[1], k1); X += (w.x1 - X) * k2; Y += (w.y1 + t0[1] - Y) * k2; turn = K[2] * k1 * (1 - k2); }
+    if (u < 1) X = Math.min(X, free(J.e, Y)); if (J.n != null) X = Math.min(X, free(J.n, Y)); if (u > 0 && u < 1) Y = Math.max(Y, Math.max(this.gd.lvl(X - 0.03), this.gd.lvl(X + Z.grip[1] - 0.01)) + t0[1]);
+    const put = (x, y, z) => { const p = back(y, z); return [x, p[0], p[1]]; }, e = qrot(rx(turn), sub(a0, t0)), q = rx(turn - this.th); let t4 = put(t0[0], X, Y), a = put(a0[0], X - e[2], Y + e[1]); const d = sub(a, H), m = len(d), g = clamp(m, r[0] * Z.least, r[1]);
+    if (g !== m) { const v = mul(d, g / m - 1); a = add(a, v); t4 = add(t4, v); }
+    return [a, qmul(q, A.W[l.b[2]]), t4, qmul(q, A.W[l.b[3]])];
   }
 };
 // 兩節腿：腳踝放在 a，膝蓋（手肘）照原本彎的那一邊
@@ -449,10 +521,10 @@ SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(
     const want = [], lay = S.lay && S.lay.k ? S.lay : null, hold = lay ? ease(lay.m) : 1;   // hold：坐下、趴睡的姿勢是收下的，腳不再跟路面挪，剛坐下時慢慢放掉；起來站好從 0 開始記
     D.legIx.forEach((l, q) => { const L = W.legs[q], w = paw[q], rest = off(body[l.fore ? 1 : 0]), now = off(w.p), z = turn(w.p)[2], on = L.on && !L.hop; if (!L.keep) { L.keep = rest; L.ku = 0; } if (lay && !(lay.m > 0)) L.keep = now;
       if (!on) { const u = L.hop ? L.hop.t : L.u, k = L.ku < 1 ? clamp((u - L.ku) / (1 - L.ku), 0, 1) : 1; L.keep = [0, 1].map(i => L.keep[i] + (rest[i] - L.keep[i]) * k); L.ku = Math.max(L.ku, u); } else L.ku = 0;
-      const k = l.fore ? 1 - W.w : 1, e = [0, 1].map(i => V.leg * Math.tanh((L.keep[i] - now[i]) * z * k / V.leg) * hold), u = [e[0], e[1] * c, -e[1] * s]; want[q] = vw ? [vw.c * u[0] - vw.s * u[2], u[1], vw.s * u[0] + vw.c * u[2]] : u; });
+      const k = (l.fore ? 1 - W.w : 1) * (1 - (W.jw || 0)) * (1 - ease(Math.min(W.leap || 0, 1 - (W.leap || 0)) * 5)), e = [0, 1].map(i => V.leg * Math.tanh((L.keep[i] - now[i]) * z * k / V.leg) * hold), u = [e[0], e[1] * c, -e[1] * s]; want[q] = vw ? [vw.c * u[0] - vw.s * u[2], u[1], vw.s * u[0] + vw.c * u[2]] : u; });
     // 畫面上的方向換回牠自己的方向，再彎膝蓋。踩著地的腿伸不夠長：身體慢慢放低一點（走過去再慢慢回來）；坐下、趴睡時不放低
     const inPet = (b, v) => { const o = b * 12; return qrot(pose.W[b], [0, 1, 2].map(j => MAT[o + j] * v[0] + MAT[o + 4 + j] * v[1] + MAT[o + 8 + j] * v[2])); }, ds = W.sags == null ? 0 : Math.abs(W.s - W.sags), G = V.sag; W.sags = W.s; let low = 0;
-    if (lay && !(lay.m > 0)) W.sag = 0; else if (!lay && D.reach && W.w < 1) D.legIx.forEach((l, q) => { const L = W.legs[q], O = pose.O; if (!L.on || L.hop) return; const up = inPet(l.b[3], [0, 1, 0]), d = add(sub(O[l.b[2]], O[l.b[0]]), inPet(l.b[3], want[q])), b = dot(d, up), m = len(d), g = D.reach[l.k][1], e = b * b - m * m + g * g; if (m > g) low = Math.max(low, e > 0 ? -b - Math.sqrt(e) : G[0]); });
+    if (lay && !(lay.m > 0)) W.sag = 0; else if (!lay && D.reach && W.w < 1 && !W.J) D.legIx.forEach((l, q) => { const L = W.legs[q], O = pose.O; if (!L.on || L.hop) return; const up = inPet(l.b[3], [0, 1, 0]), d = add(sub(O[l.b[2]], O[l.b[0]]), inPet(l.b[3], want[q])), b = dot(d, up), m = len(d), g = D.reach[l.k][1], e = b * b - m * m + g * g; if (m > g) low = Math.max(low, e > 0 ? -b - Math.sqrt(e) : G[0]); });
     low = clamp(low, 0, G[0]); W.sag = W.sag || 0; if (!lay) W.sag = low > W.sag ? W.sag + (low - W.sag) * (1 - Math.exp(-ds / G[1])) : low + (W.sag - low) * Math.exp(-ds / G[2]);
     const sag = W.sag * (1 - W.w) * hold, at1 = { ...at, y:at.y - sag }; D.legIx.forEach((l, q) => nudge(D, l, inPet(l.b[3], add(want[q], [0, sag, 0])), pose.W, pose.O));
     helpers(D, pose.W, pose.O); matrices(D, pose, W, at1, MAT);
