@@ -2733,12 +2733,14 @@
   // 走路（3D 的人）跟坐下、睡覺（手繪的人）之間、坐長椅時鏡頭換位置：上一格的樣子蓋在上面淡掉，不會一格硬切
   const POSE_FADE_MS = 250;   // 主人 2027-01-01。中間那段淡得快，兩個人同時看得到的時間才短
   let poseS = null, poseEl = null;   // poseS：上一格畫的樣子（剛進登山畫面是 null，不淡）
+  // 換姿勢那一格只重畫舊的樣子、抄下來，新的樣子下一格才畫（回 true）：兩個樣子擠在同一格畫，那一格會停比較久
   function poseFade(s){
-    const o = poseS; poseS = s; if (!o || (o.rest === s.rest && o.sleep === s.sleep) || document.hidden) return;
+    const o = poseS; poseS = s; if (!o || (o.rest === s.rest && o.sleep === s.sleep) || document.hidden) return false;
     SC.render(Object.assign({}, o, { dt:0 }));   // 畫布送出去以後就空了：上一格先重畫一次再抄下來
     const g = $('#scrClimb .cvgl'), cv = g && g.style.display !== 'none' ? g : $('#cv'), c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.className = 'poseFade'; c.getContext('2d').drawImage(cv, 0, 0);
     if (poseEl) poseEl.remove(); poseEl = c; cv.after(c);
     MO.run(c, [{ opacity:1 }, { opacity:0 }], { duration:POSE_FADE_MS, easing:'cubic-bezier(.8,0,.2,1)', fill:'forwards' }).then(() => { c.remove(); c.width = c.height = 0; if (poseEl === c) poseEl = null; });
+    return true;
   }
   function frame(dt){
     if (screen !== 'climb' || !st || !M) return;
@@ -2776,8 +2778,7 @@
       say(pick(wx.time === 'night' ? SX.LINES.night : wx.kind === 'snow' ? SX.LINES.snow : wx.kind === 'rain' ? SX.LINES.rain : wx.kind === 'fog' ? SX.LINES.fog : SX.LINES.walk)); }
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
     const S1 = { dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest && !hold, sleep:!!st.sleep && !hold, wake:st.sleep && !st.camp ? Math.max((WAKE.stam - st.stam) / NAP, (WAKE.temp - st.temp) / NAPT) : null, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow };   // ft、fps：給自動畫質量真正每格花多久
-    if (!hold) poseFade(S1);
-    SC.render(S1);
+    if (hold || !poseFade(S1)) SC.render(S1);
     if ($('#bubble').classList.contains('on')) placeBubble();
     if (st.away && !hold && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
     updTag();
