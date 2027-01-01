@@ -18,6 +18,7 @@ tools/*
 !tools/shadowaudit.js
 !tools/framecheck.js
 !tools/mapclick.js
+!tools/gaitreport.js
 !tools/turnaudit.detect.js
 !tools/hiker3d_files.js
 !tools/hiker3d_armtab/
