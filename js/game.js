@@ -1229,7 +1229,8 @@
   // 放在頭的旁邊（不擋住前面的路）：預設在右邊，放不下就放左邊；尾巴指向頭
   function placeBubble(){
     const b = $('#bubble'), cp = SC.charPos(), bw = b._w, W0 = b.parentElement.clientWidth, R = cp.x + BUB_X + bw <= W0 - 8 || W0 - cp.x >= cp.x, x = R ? Math.min(cp.x + BUB_X, W0 - 8 - bw) : Math.max(8, cp.x - BUB_X - bw);   // 放得下的那一邊（都放不下就放空間大的那邊）
-    b.classList.toggle('left', !R); b.style.left = x + 'px'; b.style.top = (cp.y + BUB_Y) + 'px';
+    const p = SC.petBox(), y = p && x < p[1] && x + bw > p[0] ? Math.min(cp.y + BUB_Y, p[2] - 8) : cp.y + BUB_Y;   // 會蓋到坐著的寵物：往上挪到牠頭上面
+    b.classList.toggle('left', !R); b.style.left = x + 'px'; b.style.top = y + 'px';
   }
 
   // ───────── 寶物 ─────────

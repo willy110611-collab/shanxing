@@ -419,6 +419,11 @@ const can = id => PET3D.on && PET3D.ids.includes(id) && typeof DecompressionStre
 SX.pet3d = { cfg:PET3D, decode, Walker, matrices, state:S, want:id => { if (can(id)) load(id); }, has:id => can(id) && ready(id), load, ready,
   // canRest：這隻有沒有坐下（1）、趴睡（2）的動作，載好了才算有。rest：休息、睡覺和起來時每格叫一次（lvl 0 起來、1 坐、2 睡），動作還在做回 true；now：直接擺好
   canRest:(id, lvl) => can(id) && ready(id) && !!S.lay && !!S.lay.X.clips[lvl > 1 ? 'sleep' : 'sitidle'],
+  // box：坐著（1）、趴睡（2）整隻佔多大，[左, 後, 右, 前] 公尺，從後腳中間量（沒轉身時）。從模型量一次就記著
+  box(lvl){ const L = S.lay, X = L.X, k = lvl > 1 ? 'sleep' : 'sitidle', all = X.box = X.box || {}; if (all[k]) return all[k]; const Y = new Lay(S.D), M = new Float32Array(MAT.length), a = [9, 9, -9, -9]; Y.k = k;
+    for (const f of [0, 0.5]) { Y.c = X.clips[k].len * f; matrices(S.D, Y.pose(), { th:0, py:0, sh:0 }, { x:0, y:0, z:0, yaw:0 }, M); Y.move(M); for (let i = 0; i < X.nt * 3; i += 3) { const x = X.p[i], z = X.p[i + 2]; a[0] = Math.min(a[0], x); a[1] = Math.min(a[1], z); a[2] = Math.max(a[2], x); a[3] = Math.max(a[3], z); } }
+    L.eye = null; return all[k] = a; },
+  low:() => !!S.lay && /^(lie|sleep)$/.test(S.lay.k),   // 還趴著、正從趴著起來
   rest(dt, lvl, now){ const L = S.lay; if (!L) return false; if (now) { L.put(lvl, S.W); return lvl > 0; } return L.step(dt, lvl, S.W); },
   // 擺好骨頭，再把整隻繞四隻腳正中間轉到從 paint.see 度往下看的樣子（跟登山客的畫法一致，階梯上再放平一點）。只用身體的高度和斜度算，兩個都是慢慢變的，所以角度也是。
   // gnd(z)：那裡踏面多高。回傳：腳底下的地面 paw（up：離地多高）、身體底下從後腳到前腳 body，都是轉過以後的位置，給影子用
