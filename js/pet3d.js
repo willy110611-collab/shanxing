@@ -25,7 +25,7 @@ const PET3D = {
   splay:[0.04, 1.4, 0.03],      // 前腳折得很短、手肘會折進階梯時，手肘往外讓：離踏面至少幾公尺，最多張幾弧度（剛好讓開就好），往前看幾公尺
   kink:[0.12, 0.002],             // 坡度突然變的地方：腳前後幾公尺內地面比身體的線高出幾公尺以上，整隻墊高，腳尖才不會陷進去
   low:[0.06, 0.5, 0.03, 60, 1.7],   // 階梯上肩膀至少比前腳踩的那一階高幾公尺（不然手肘、胸口會折進階梯裡）；墊高時肩膀那頭分幾成；離不到第三個數時抬快一點（差 1 公尺快幾倍、最多幾倍）
-  // 兩腳站的：腿只有一階那麼長，跨不上去，走到階邊前面兩腳輪流跳上去。tip：起跳前趾節離階邊多遠（肚子和手才不會碰到上一階）；near：站著不動時多遠就夠；quick：跳的時候動作最多播多快；ahead：跳上去會超過該站的位置這麼多就先原地踏一步等登山客；heel：跳上去後趾節離階邊多遠（腳跟踩得下）；n：跳幾格；end：落地前幾格就跳完；high：跳到幾成就到高度；fwd：到幾成才全速往前（先往上再往前，身體才不會撞到階邊）；up：跳過頭多高；
+  // 兩腳站的：腿只有一階那麼長，跨不上去，走到階邊前面兩腳輪流跳上去。tip：起跳前趾節離階邊多遠（肚子和手才不會碰到上一階）；near：站著不動時多遠就夠；quick：跳的時候動作最多播多快（照原本的走路節奏寫，走路變快會跟著乘）；ahead：跳上去會超過該站的位置這麼多就先原地踏一步等登山客；heel：跳上去後趾節離階邊多遠（腳跟踩得下）；n：跳幾格；end：落地前幾格就跳完；high：跳到幾成就到高度；fwd：到幾成才全速往前（先往上再往前，身體才不會撞到階邊）；up：跳過頭多高；
   // pace：每秒最多走幾輪（左右各一步算一輪），再快就把步子放大；big：最多放大幾倍
   // stop：停下時照原本的幾成往前走；reach：前面多遠有階邊就開始調步子；toe：腳尖在趾節前面多遠；lean：下坡越陡，上半身往後靠幾成的坡度、最多幾弧度；steep：一階比幾公尺高時早一點跳到高度（每高 1 公尺早幾成）；sink、lift：上坡越陡身體放低一點、下坡抬高一點（前後腳一高一低，腿才夠長）；short、least：坡越陡步子越小，最小到幾成
   two:{ tip:0.135, near:0.135, ahead:0.1, quick:2, heel:0.108, n:20, end:1, high:0.62, fwd:0.9, up:0.035, stop:[0, 0.6], reach:1.2, toe:0.045, lean:[0.25, 0.2], steep:[0.32, 0.6], sink:0.06, lift:0.1, short:0.6, least:0.5, pace:1.5, big:1.4 },
@@ -147,7 +147,7 @@ Walker.prototype = {
       if (/^start/.test(this.k) && !want && this.c <= C.plant) { const c0 = this.c, s0 = this.s, dc = Math.min(c0, left * FPS * this.r); this.c -= dc; left = c0 > dc ? 0 : left - dc / (FPS * this.r); this.s += advAt(C, this.c) - advAt(C, c0); this.feet(gd, 0); this.body(gd, this.s - s0); if (this.c <= 0) { this.enter('idle', Math.max(0, this.go)); this.go = -1; } continue; }   // 剛起步、四隻腳都還沒離地就要停：倒回去站好
       const halt = /^(stop|halt)/.test(this.k), sp = idle ? 0 : (advAt(C, this.c + 0.5) - advAt(C, Math.max(0, this.c - 0.5))) * FPS / (this.c < 0.5 ? 0.5 + this.c : 1) * (D.stand ? this.kx : 1);
       if (idle) this.r = 1; else if (halt || !want) this.r += ((C.r || 1) - this.r) * Math.min(1, left * A.ease) * (this.r > (C.r || 1) ? 1 : 0); else this.r = clamp(sp > 0.01 ? vt / sp : 1.5, A.rate.min, C.loop || !C.from || !/^start/.test(this.k) ? (C.loop ? 99 : A.rate.max) : A.rate.start);
-      if (D.stand && this.pl && this.pl.hi != null) this.r = Math.min(this.r, A.two.quick);
+      if (D.stand && this.pl && this.pl.hi != null) this.r = Math.min(this.r, A.two.quick * pace());
       let dc = Math.min(left * FPS * this.r, idle ? 99 : A.fine), to = C.loop ? Infinity : C.len, nk = C.next;
       if (C.loop && !idle) for (const k in D.clips) { const f = D.clips[k].from; if (!f || f[0] !== this.k) continue;   // 等走到能接的那一格：停下來，或換走路、小跑
         if (/^(stop|halt)/.test(k) ? want || D.stand && !this.canStop(gd, D.clips[k]) : !want || this.fast < A.hold) continue; let e = f[1] - this.c; if (e < -1e-6) e += C.len; if (this.c + e < to) { to = this.c + e; nk = [k, 0]; } }
