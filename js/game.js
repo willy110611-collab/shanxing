@@ -737,10 +737,21 @@
   // 再走幾秒會碰到下一件照距離算的大事（小目標、500 公尺拍立得、山頂）
   const bigIn = () => { const nx = Math.min(st.seg ? st.seg.m : Infinity, (Math.floor(st.dist / 500) + 1) * 500, M.dist); return SX.walkSec(M, st.dist, nx) / devX() / (etaV > 0 ? etaK() : 1); };
   let lineT = 8, coldT = 0, lastEnc = null, switchTo = null;   // switchTo：「下山，改爬」{ from 正在爬的, to 要改爬的 }
-  const sceneSet = m => SC.setMountain(m, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(nowMonth()), month: nowMonth() });
-  // 出發前檢查開著時先把那座山蓋好（要半秒），按「出發」就不用等。只在這次開遊戲還沒進過登山畫面時做（進過的話那座山還要留著）
-  const SCENE_AHEAD_MS = 400;   // 等檢查卡彈出來的動畫播完
-  const sceneAhead = m => setTimeout(() => SX.art.prefetch('climb', artOpts('climb', undefined, m)).then(() => { if (!M && !goWait && $('#modal.on #gcGo')) sceneSet(m); }), SCENE_AHEAD_MS);
+  const sceneOpt = () => ({ rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(nowMonth()), month: nowMonth() }), sceneSet = m => SC.setMountain(m, sceneOpt());
+  // 出發前檢查開著時先把那座山一小段一小段蓋好，按「出發」就不用等：檢查卡彈出來的動畫播完才開始，每段之間讓畫面和手指先走；還沒蓋完就按出發，會接著蓋完。
+  // 只在這次開遊戲還沒進過登山畫面時做（進過的話那座山還要留著）
+  function sceneAhead(m){
+    const btn = $('#gcGo'), open = () => btn.isConnected && $('#modal').classList.contains('on');   // 卡片還開著（按了返回就停）
+    let on = false, then = null;
+    const fin = () => { const f = then; then = null; if (f) f(); };   // 只走一次
+    const next = f => requestAnimationFrame(() => setTimeout(f, 0));   // 先讓這一格畫出來
+    const step = () => { if (!open()) return; if (M || goWait || SC.mountainAhead(m, sceneOpt(), !!then)) { on = false; fin(); } else next(step); };
+    const start = () => { if (!on && open() && !M) { on = true; step(); } };
+    const pop = $('#modal').getAnimations({ subtree:true }).filter(a => a.effect && a.effect.getComputedTiming().endTime !== Infinity).map(a => a.finished.catch(() => 0));
+    Promise.all(pop).then(() => SX.art.prefetch('climb', artOpts('climb', undefined, m))).then(start);
+    // 按了「出發」：鈕先變成按下的樣子，剩下的一段一段蓋完就走（圖還沒解開好的話直接走，等圖的讀取畫面在 startClimb）
+    return go => { then = go; if (!on) next(() => { if (!open()) return; if (!M && SX.art.isReady('climb', artOpts('climb', undefined, m))) start(); else fin(); }); };
+  }
   // quotaOk：入園名額已經登記好了（quotaGate 登記完再叫回來）
   function startClimb(id, force, quotaOk, artOk){
     const m = SX.M[id]; if (!m) return;
@@ -1347,7 +1358,7 @@
     for (const k in NAV) if (u('nav_' + k)) css.push(`.dbtn i.${NAV[k]}{background-image:url("${u('nav_' + k)}")!important;filter:none!important}`);
     // 按鈕（主人 2026-12-22 選的 A 蜜色木頭）：木頭＝一般、綠＝重要、紅＝刪除取消，各有平常和按下去兩張圖。
     // 兩端是半圓：框寬 BTN_R 比半個按鈕高時，瀏覽器自己等比縮到剛好半個高，任何高度都不會變形；很高的按鈕就是 BTN_R 的圓角
-    const btnImg = (id, dn) => `border-image:url("${u(id + (dn ? '_dn' : ''))}") 49% 17.5% fill / ${BTN_R}px stretch!important`, DN = ':is(:active,.dn):not(:disabled,[aria-disabled="true"])';
+    const btnImg = (id, dn) => `border-image:url("${u(id + (dn ? '_dn' : ''))}") 49% 17.5% fill / ${BTN_R}px stretch!important`, DN = ':is(:active,.dn,.held):not(:disabled,[aria-disabled="true"])';
     if (['btn_wood', 'btn_go', 'btn_red'].every(id => u(id) && u(id + '_dn'))) css.push(`.cbtn{background:none!important;border-style:solid!important;border-color:transparent!important;border-width:12px 15px!important;box-shadow:0 3px 4px rgba(40,25,10,.28)!important;border-radius:${BTN_R}px!important;padding:0 5px!important;min-height:44px;${btnImg('btn_wood')}}
       .cbtn.sm{min-height:34px;padding:0!important;border-width:8px 10px!important}
       .cbtn.go{${btnImg('btn_go')}}.cbtn.red{${btnImg('btn_red')}}
@@ -1914,11 +1925,11 @@
       ${li(!low.length && !broken.length, '裝備', low.length ? `${low.map(it => it.name).join('、')}快要修理了，這趟還撐得住` : broken.length ? `${broken.join('、')}待修理，這趟先用舊的` : '都沒問題')}
       ${gearTeamHtml()}
       <div class="mBtns" style="margin-top:12px"><button class="cbtn" id="gcGear">看裝備</button><button class="cbtn go" id="gcGo">出發</button></div>`);
-    sceneAhead(m);
+    const ahead = sceneAhead(m);
     $('#gcX').onclick = () => { A.pop(); closeModal(); };
     $('#gcGear').onclick = () => { A.pop(); gearFrom = () => gearCheck(id); openGear(); };   // 看完裝備「← 返回」回到這張檢查卡
     gearTeamBind(() => gearCheck(id));
-    $('#gcGo').onclick = () => { A.pop(); if (goWait) return; gearChecked = id; if (!startClimb(id)) closeModal(); };   // 檢查卡留到登山畫面切好才收（startClimb），不會先露出底下的路線卡；不能出發才在這裡收
+    $('#gcGo').onclick = () => { A.pop(); const b = $('#gcGo'); if (goWait || b.classList.contains('held')) return; b.classList.add('held'); ahead(() => { gearChecked = id; const ok = startClimb(id); b.classList.remove('held'); if (!ok) closeModal(); }); };   // 檢查卡留到登山畫面切好才收（startClimb），不會先露出底下的路線卡；不能出發才在這裡收
   }
 
   // ───────── 寶物放大卡（背包裡點寶物）─────────
