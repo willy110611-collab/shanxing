@@ -2853,12 +2853,13 @@ function petRestAt(s, gy){
 function p3Place(s, lvl){
   const R = P3R, P = R.sit, at = lvl > 1 ? null : p3SitX(s), [x0, z0, a0] = at ? [at.x, at.z, P.a * REST.side] : R.sleep; let step = false;
   for (let x = R.far[0]; x <= R.far[1]; x += SEG / 4) step = step || p3G.stair(s.dist + x); const near = step || Math.abs(p3G.lin(s.dist + 1) - p3G.lin(s.dist - 1)) / 2 > R.stair[2];
-  if (at && !at.fit) return null; if (!near) return { x:x0, s:s.dist + z0, a:a0, gd:null };
-  const b = SX.pet3d.box(lvl), L = b[3] - b[1], B = b[2] - b[0], mz = (b[1] + b[3]) / 2, mx = (b[0] + b[2]) / 2, q = s.dist / SEG, i = Math.floor(q), rw = rwF(i, q - i), sg = Math.sign(a0), turn = a => [mz * Math.sin(a) + mx * Math.cos(a), mz * Math.cos(a) - mx * Math.sin(a)], t0 = turn(a0), side = !at && step;   // side：睡在登山客同一階、背包外側（往下一階會太低，被下面的字蓋住）
+  if (!near) return at && !at.fit ? null : { x:x0, s:s.dist + z0, a:a0, gd:null };
+  const b = SX.pet3d.box(lvl), L = b[3] - b[1], B = b[2] - b[0], mz = (b[1] + b[3]) / 2, mx = (b[0] + b[2]) / 2, q = s.dist / SEG, i = Math.floor(q), rw = rwF(i, q - i), sg = Math.sign(a0), turn = a => [mz * Math.sin(a) + mx * Math.cos(a), mz * Math.cos(a) - mx * Math.sin(a)], t0 = turn(a0), side = !at && step;   // side：睡在登山客同一階、背包外側（往下一階會太低，被下面的字蓋住）；路窄放不下就睡上一階、靠路邊
   for (let d = side ? s.dist : s.dist + z0 + t0[1], n = 0; n < 9; n++) {
     const e = p3G.edge(d); let k = Math.abs(a0), deep; while ((deep = L * Math.cos(k) + B * Math.sin(k) + 2 * R.stair[0]) > e[1] - e[0] && k < Math.PI / 2) k = Math.min(Math.PI / 2, k + 0.05);
     if (deep > e[1] - e[0]) return null;
-    const a = k * sg, t = turn(a), c = clamp(d, e[0] + deep / 2, e[1] - deep / 2), half = (L * Math.sin(k) + B * Math.cos(k)) / 2, lo = side ? R.stair[4] + half : half - rw - P.edge, hi = at ? rw - REST.in - P.bag - half : rw + P.edge - half; if (lo > hi) return null;
+    const a = k * sg, t = turn(a), c = clamp(d, e[0] + deep / 2, e[1] - deep / 2), half = (L * Math.sin(k) + B * Math.cos(k)) / 2, hi = at ? rw - REST.in - P.bag - half : rw + P.edge - half, lo = !side ? half - rw - P.edge : n ? hi : R.stair[4] + half;
+    if (lo > hi) { if (!side) return null; d = Math.min(e[1] + 0.05, s.dist + R.stair[3] / 2); continue; }
     if (at && c < s.dist + R.stair[3] && (CAMH + p3G.lin(s.dist) - p3G.lvl(c)) * F / (HZ + c - s.dist) > P.low * H) { d = e[1] < 1e8 ? e[1] + 0.05 : d + 0.2; continue; }
     const m = (at ? REST.side : 1), x = m * clamp(m * (x0 + t0[0]), lo, hi) - t[0], hs = c - t[1], on = p3G.stair(c), lv = p3G.lvl(c), w = SX.pet3d.state.W, g = on ? () => lv : v => p3G.lin(w.s + (v - w.s) * Math.cos(P3D.psi));
     return { x, s:hs, a, mid:c, hind:sp => Math.min(c - sp / 2, Math.max(e[0] + R.stair[0], e[1] - b[3])), gd:{ lin:g, lvl:g, stair:() => on, edge:() => [-1e9, 1e9] } };
