@@ -168,6 +168,7 @@ S.quality = function(l){ if (l != null) { qualSet(l, performance.now() / 1000); 
 // 自己這個登山客走路的樣子（隊友、廣場的山友照舊）：門檻和頻率只寫在這張表。秒數都是「真的在走路」的時間（停下來、長按快走不算）
 const GAIT = {
   tired:50, veryTired:20,               // 體力低於幾 % 換累的走路圖；再低更慢
+  stopW:6,                              // 停下、起步時速度每秒收多快
   pace:[1, 0.8, 0.66],                  // 前進速度倍率：正常／累／很累（步伐頻率跟著慢，腳不會在地上滑）
   stride:[1, 0.92, 0.86],               // 步幅倍率：累的時候步子小一點、拖著走
   breath:[null, [70, 120], [35, 60]],   // 累的時候隔多久停下來喘口氣（秒，最短～最長）
@@ -200,7 +201,7 @@ const GAIT = {
 // 一般走路：hiker_step8（右腳一步 8 格＋鏡射成左腳一步，art.js 的 STEP8），換腳有兩腳並排那一格
 const WALK_DRY = 'hiker_step8', WALK_RAIN = 'hiker_rain_step8';
 const GAIT_H = { hiker_tired_step8:1, hiker_rain_tired_step8:1, hiker_walk:1, hiker_rain_walk:1, hiker_step8:1, hiker_rain_step8:1, hiker_walk16:1, hiker_rain_walk16:1, hiker_stairs16:1, hiker_rain_stairs16:1, hiker_walk8:1, hiker_rain_walk8:1, hiker_stairs8:1, hiker_rain_stairs8:0.995, hiker_tired_walk8:1, hiker_rain_tired_walk8:1.013, hiker_turn_walk8:1.005, hiker_turn16:1, hiker_rain_turn16:1 };
-const gait = { act:null, at:0, dur:0, aflip:false, sid:'', sf:false, tB:90, tH:90, tI:140, lookM:-1, lvl:0, pace:1, mode:'walk', modeT:9, modeF:false, bendT:0, tired:false, cur:'', curF:false, prev:'', prevF:false, k:1 };
+const gait = { act:null, at:0, dur:0, aflip:false, sid:'', sf:false, tB:90, tH:90, tI:140, lookM:-1, lvl:0, pace:1, mode:'walk', modeT:9, modeF:false, bendT:0, tired:false, pd:0, hx:null, hw:6, vf:1, ask:false, hold:false, cur:'', curF:false, prev:'', prevF:false, k:1 };
 const parts = [], flyers = []; let pIdx = 0;
 let curS = null, curT = 0, heroDone = false;
 // 擋到登山客的東西變透明：這一輪畫世界時登山客已經畫了（heroFront），之後畫的東西都在他前面；蓋住他身體多少，就淡掉多少（最多淡掉 HIDE_A）。
@@ -2347,12 +2348,14 @@ let calmT = 0;
 S.calm = function(on){ if (on) calmT = Math.max(calmT, GAIT.gap); return calmT; };
 S.CALM = GAIT.gap;
 function updGait(s, dt, dist){
+  const v = dt > 0 ? (dist - gait.pd) / dt : 0; gait.pd = dist;   // v：這一格一秒走幾公尺
   if (calmT > 0) calmT -= dt;
   const G = GAIT, stam = s.stam == null ? 100 : s.stam, lvl = stam < G.veryTired ? 2 : stam < G.tired ? 1 : 0;
   if (lvl !== gait.lvl) { gait.tB = lvl ? Math.min(gait.tB, rnd(G.breath[lvl])) : rnd(G.breath[1]); gait.lvl = lvl; }
   // 長按快走、休息、睡覺、快到山頂、東峰岩溝（戴頭盔那段）都不停下來做動作
   const free = !s.boost && !s.rest && !s.sleep && (s.frac == null || s.frac < 0.985) && !(helmetFrom != null && dist >= helmetFrom) && dist > 15;
-  if (gait.act) { gait.at += dt; if (!free || gait.at >= gait.dur) { gait.act = null; S.calm(true); } }
+  gait.hold = gait.hx != null && (gait.hx - dist) * gait.hw > v * 1.02;   // 還沒開始減速（正走向停點）：動作的時間先不算
+  if (gait.act) { if (!gait.hold) gait.at += dt; if (!free || gait.at >= gait.dur) { gait.act = null; S.calm(true); } }
   else if (free && hero.mv > 0.6) {
     gait.tB -= dt; gait.tH -= dt; gait.tI -= dt;
     const hot = !isNight && !isRain && !isSnow && !isFog && sunVis > 0.6, side = lookAhead(dist);
@@ -2364,8 +2367,11 @@ function updGait(s, dt, dist){
   // 前進速度：做動作時停下來，累了慢慢走；長按快走照原本的速度。慢慢變，不會一下子停住
   const cad = hero.stepL ? stairK(hero.stepL) : 1;   // 階梯：每秒踩 stairHz 階（每座山一樣），一步踩一階
   const up = 1 - (1 - G.upPace) * hero.up;   // 上坡越陡走越慢
-  const tg = gait.act ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up;
-  gait.pace += (tg - gait.pace) * Math.min(1, dt * 6);
+  // 停下來做動作：剛開始那一格問 3D 登山客停在哪裡兩腳剛好靠在一起（hx，沿路公尺；沒有就照原本的減速），先照常走，到了再用一樣的快慢減速，剛好停在那裡
+  if (!gait.act) { gait.hx = null; gait.ask = false; } else if (!gait.ask) { gait.ask = true; const F = SX.full3d, x = F && F.haltAt && v > 0.05 && v < 6 ? F.haltAt(dist, v, G.stopW) : null; gait.hx = x; if (x != null) gait.hw = Math.max(G.stopW, v / (x - dist)); }
+  const tg = gait.act && gait.hx == null ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up, p0 = gait.pace;
+  gait.pace += (tg - gait.pace) * Math.min(1, dt * G.stopW);
+  if (gait.hx != null) { if (v > 0.02 && p0 > 0.02) gait.vf = v / p0; gait.pace = Math.min(gait.pace, Math.max(0, gait.hx - dist) * gait.hw / gait.vf); }   // vf：pace 是 1 的時候一秒走幾公尺
   // 長按：平路一部分靠步子變大（far1，flatCycle 也乘它），一部分靠踩快一點（gait.fast）；階梯只靠踩快一點（最多每秒 stairMax 階）。前進速度乘同樣這兩個數字，一起慢慢變
   hero.far1 += ((s.boost && !gait.act && !hero.stepL ? GAIT.farK : 1) - hero.far1) * Math.min(1, dt * 6);
   gait.fast += ((!s.boost ? 1 : !hero.stepL ? (gait.act ? 1 : fastFlat()) : vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
