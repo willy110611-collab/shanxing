@@ -206,6 +206,12 @@ Walker.prototype = {
     return { e, a, n, K:K == null ? e - Z.front : K, L:L == null ? e + Z.back : L, lo:gd.lvl(e - 0.002), hi:gd.lvl(e + 0.002) };
   },
   hipAt(){ const h = this.D.hip - this.py; return [this.s - h * Math.sin(this.th) + this.sh, this.hB + this.py + h * Math.cos(this.th), this.th]; },
+  // 現在能不能不接著跳、留在這一階走別的方向：腳都在地上（還沒起跳）才行，回 true；身體從現在的樣子慢慢放平
+  land(){
+    if (this.leap || this.legs.some(L => L.hop)) return false; const D = this.D, J = this.J; if (!J || J.g < 0.05) { this.J = null; return true; }
+    if (J.g < 1 || J.t > 0.08) return false; const C = D.clips[this.k], n = C.paw[0].x.length, i = Math.min(Math.floor(this.c), n - 1), h = this.hipAt(); this.hold = [h[0] - this.s, h[1], h[2]]; this.ex = 1; this.J = null;
+    this.legs.forEach((L, q) => { const x = this.s + C.paw[q].x[i]; L.x = x; L.on = 1; L.lv = L.nx = L.y0 = L.r0 = J.y0; L.tx = J.feet[q].xk; L.dx = L.d0 = L.d1 = L.tx - x; L.st = true; L.u = L.el = L.up = L.held = 0; L.at = null; L.off = 0; L.hop = C.paw[q].on[i] && Math.abs(L.dx) > PET3D.leap.near ? { flat:1, dx:L.dx, x1:0, lv:J.y0 + PET3D.leap.step, up:0, t:0 } : null; }); return true;
+  },
   // 走到階邊：收攏腳、跳、落地。腳由這裡管的時候回傳 true
   jump(gd, dc){
     const D = this.D, Z = PET3D.leap, grip = (x, a, b) => clamp(x, a + Z.grip[0], Math.max(a + Z.grip[0], b - Z.grip[1])), dt = this.dt || 0; let J = this.J;

@@ -1467,6 +1467,29 @@ const RULES = [
     try { execFileSync(process.execPath, ['--no-warnings', path.join(ROOT, 'server/test/security.test.mjs')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return []; }
     catch (e) { return String((e.stdout || '') + (e.stderr || '') || e.message).split(/\r?\n/).filter(l => l.trim()).slice(0, 12); }
   }],
+  ['停下來做動作（喘氣、喝水、擦汗、看風景）一定會再走', () => {   // 真的把登山畫面的程式跑起來、快轉幾百次，看他停了以後有沒有再走（2027-01 阿里山下坡喝水停住就不走了）
+    let R = 7; const rnd = () => (R = (R * 16807) % 2147483647) / 2147483647, px = new Uint8ClampedArray(64), out = [];
+    const any = new Proxy(function(){}, { get:(t, k) => k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : k === Symbol.iterator ? function*(){} : k === 'length' ? 0 : k === 'width' || k === 'height' ? 1 : k === 'data' ? px : any, set:() => true, apply:() => any, construct:() => any });   // 假的畫布、網頁：叫它做什麼都可以，什麼都不畫
+    const sb = { console:{ log(){}, warn(){}, error(){} }, performance, URL, setTimeout:() => 0, clearTimeout(){}, setInterval:() => 0, requestAnimationFrame:() => 0, getComputedStyle:() => ({ getPropertyValue:() => '' }), document:any, navigator:{ userAgent:'' }, location:{ search:'?g3d=full', hash:'', href:'' }, matchMedia:() => ({ matches:false, addEventListener(){} }), Image:any, OffscreenCanvas:any, Path2D:any, localStorage:{ getItem:() => null, setItem(){} }, addEventListener(){}, innerWidth:375, innerHeight:812, devicePixelRatio:1, fetch:() => new Promise(() => {}) };
+    sb.window = sb.self = sb; vm.createContext(sb); vm.runInContext('Math', sb).random = rnd; let art = false;
+    for (const f of ['js/data.js', 'js/look.js']) vm.runInContext(read(f), sb, { filename:f });
+    const X = sb.SX; X.art = new Proxy({}, { get:(t, k) => k === 'get' ? () => art ? {} : null : () => null });
+    X.full3d = { draw:() => true, haltAt:(d, v) => d + v / 9 + rnd() * 1.1 };   // 3D 登山客：不畫；停點隨便給一個煞得住的
+    vm.runInContext(read('js/trail.js'), sb, { filename:'js/trail.js' }); const C = X.scene; C.init({ getContext:() => any, style:{}, getBoundingClientRect:() => ({ width:375, height:812, left:0, top:0 }) });
+    for (const id of ['xiangshan', 'yushan', 'alishan']) {
+      const m = X.MOUNTAINS.find(x => x.id === id), bad = []; let n = 0; art = false; C.setMountain(m, {}); art = true;
+      for (let q = 0; q < 400; q++) {
+        let dist = 20 + rnd() * (m.dist * 0.95 - 80), t = 0, sp = 0, still = 0, was = false; const g = C.gait().g, fps = [0.033, 0.083, 0][q % 3], pull = q % 8 === 7;   // 30 格、12 格、偶爾卡 0.3 秒；pull：走向停點時位置被往回拉
+        const step = () => { const dt = Math.min(0.05, fps || (rnd() < 0.05 ? 0.3 : 0.033)), v = X.speedAt(m, dist) * C.pace(); t += dt; dist += v * dt; sp = v; C.render({ dist, total:m.dist, t, dt, speed:v, vBase:X.speedAt(m, dist), frac:dist / m.dist, stam:30 }); return dt; };
+        g.lookM = 1e9; g.act = null; for (let i = 0; i < 60; i++) { g.tB = 50; step(); } g.tB = -1; step(); const from = dist, lim = g.dur + 6; if (pull) { dist -= 12; } g.tB = 50;   // 累了（體力 30）、該喘氣了
+        for (t = 0; t < lim; ) { step(); g.tB = 50; if (sp < 0.02) was = true; else if (was && sp > 0.2) break; }
+        if (was) n++; if (t >= lim) bad.push(Math.round(from));
+      }
+      if (n < 300) out.push(`${id}：快轉 400 次只停了 ${n} 次，量不到「停下來會不會再走」`);
+      if (bad.length) out.push(`${id}：停下來做動作後沒有在時間內再走，${bad.length} 次（從 ${bad.slice(0, 5).join('、')} 公尺）`);
+    }
+    return out;
+  }],
 ];
 
 const HOOK = process.argv.includes('--hook'), ALL = process.argv.includes('--all'), DEPLOY = process.argv.includes('--deploy');

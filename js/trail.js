@@ -168,6 +168,7 @@ S.quality = function(l){ if (l != null) { qualSet(l, performance.now() / 1000); 
 // 自己這個登山客走路的樣子（隊友、廣場的山友照舊）：門檻和頻率只寫在這張表。秒數都是「真的在走路」的時間（停下來、長按快走不算）
 const GAIT = {
   tired:50, veryTired:20,               // 體力低於幾 % 換累的走路圖；再低更慢
+  stopAt:0.001,                         // 離停點不到幾公尺就算到了（直接停住）
   stopW:6,                              // 停下、起步時速度每秒收多快
   pace:[1, 0.8, 0.66],                  // 前進速度倍率：正常／累／很累（步伐頻率跟著慢，腳不會在地上滑）
   stride:[1, 0.92, 0.86],               // 步幅倍率：累的時候步子小一點、拖著走
@@ -2351,7 +2352,7 @@ function gaitReset(){ gait.fast = hero.far1 = 1; gait.boost = false; gait.act = 
 // 單張動作（看風景、喘氣、擦汗、喝水、開心跳、休息、睡覺、登頂、戴頭盔）的雨衣版：名字一律是 hiker_rain_＋原本的後半段，有圖就用
 // 下雨天沒有雨衣版的路上小動作先不做（不會走一走突然換回沒穿雨衣的樣子）
 const rainAct = id => isRain ? id.replace(/^hiker_/, 'hiker_rain_') : id;
-function gaitStart(id, dur, flip){ id = rainAct(id); if (!ART.get(id)) return; gait.act = id; gait.at = 0; gait.dur = dur; gait.aflip = !!flip; }
+function gaitStart(id, dur, flip){ id = rainAct(id); if (!ART.get(id)) return; gait.act = id; gait.at = 0; gait.hx = null; gait.ask = gait.hold = false; gait.dur = dur; gait.aflip = !!flip; }
 // 前面幾公尺內有沒有觀景台或路線地標（登山口、終點不算）；每個只看一次
 function lookAhead(dist){
   for (let i = 0; i < AP.length; i++) { const o = AP[i]; if (o.m > dist + GAIT.look) break; if (o.type === 'view' && o.m > dist && o.m > gait.lookM) { gait.lookM = o.m; return o.side; } }
@@ -2368,7 +2369,6 @@ function drinkOk(dist){
 let calmT = 0;
 S.calm = function(on){ if (on) calmT = Math.max(calmT, GAIT.gap); return calmT; };
 S.CALM = GAIT.gap;
-const haltFar = (v, dist) => gait.hx != null && (gait.hx - dist) * gait.hw > v * 1.02;   // 決定停下來做動作了，但還在走向停點、沒開始減速
 function updGait(s, dt, dist){
   const v = dt > 0 ? (dist - gait.pd) / dt : 0; gait.pd = dist;   // v：這一格一秒走幾公尺
   if (calmT > 0) calmT -= dt;
@@ -2376,7 +2376,6 @@ function updGait(s, dt, dist){
   if (lvl !== gait.lvl) { gait.tB = lvl ? Math.min(gait.tB, rnd(G.breath[lvl])) : rnd(G.breath[1]); gait.lvl = lvl; }
   // 長按快走、休息、睡覺、快到山頂、東峰岩溝（戴頭盔那段）都不停下來做動作
   const free = !s.boost && !s.rest && !s.sleep && (s.frac == null || s.frac < 0.985) && !(helmetFrom != null && dist >= helmetFrom) && dist > 15;
-  gait.hold = haltFar(v, dist);   // 還沒開始減速（正走向停點）：動作的時間先不算
   if (gait.act) { if (!gait.hold) gait.at += dt; if (!free || gait.at >= gait.dur) { gait.act = null; S.calm(true); } }
   else if (free && hero.mv > 0.6) {
     gait.tB -= dt; gait.tH -= dt; gait.tI -= dt;
@@ -2390,10 +2389,11 @@ function updGait(s, dt, dist){
   const cad = hero.stepL ? stairK(hero.stepL) : 1;   // 階梯：每秒踩 stairHz 階（每座山一樣），一步踩一階
   const up = 1 - (1 - G.upPace) * hero.up;   // 上坡越陡走越慢
   // 停下來做動作：剛開始那一格問 3D 登山客停在哪裡兩腳剛好靠在一起（hx，沿路公尺；沒有就照原本的減速），先照常走，到了再用一樣的快慢減速，剛好停在那裡
-  if (!gait.act) { gait.hx = null; gait.ask = false; } else if (!gait.ask) { gait.ask = true; const F = SX.full3d, x = F && F.haltAt && v > 0.05 && v < 6 ? F.haltAt(dist, v, G.stopW) : null; gait.hx = x; if (x != null) gait.hw = Math.max(G.stopW, v / (x - dist)); }
+  if (!gait.act) { gait.hx = null; gait.ask = gait.hold = false; } else if (!gait.ask) { gait.ask = true; const F = SX.full3d, x = F && F.haltAt && v > 0.05 && v < 6 ? F.haltAt(dist, v, G.stopW) : null; gait.hx = x; gait.hold = x != null; if (x != null) gait.hw = Math.max(G.stopW, v / (x - dist)); }   // hold：還在走向停點、沒開始減速，動作的時間先不算；一開始減速就放掉，之後不再回頭（不拿「走多快」去猜到了沒：停住以後會永遠猜成還沒到）
+  if (v < 0) { gait.hx = null; gait.hold = false; }   // 位置被往回拉：原本的停點不算了，直接就地停下
   const tg = gait.act && gait.hx == null ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up, p0 = gait.pace;
   gait.pace += (tg - gait.pace) * Math.min(1, dt * G.stopW);
-  if (gait.hx != null) { if (v > 0.02 && p0 > 0.02) gait.vf = v / p0; gait.pace = Math.min(gait.pace, Math.max(0, gait.hx - dist) * gait.hw / gait.vf); }   // vf：pace 是 1 的時候一秒走幾公尺
+  if (gait.hx != null) { if (v > 0.02 && p0 > 0.02) gait.vf = v / p0; const left = gait.hx - dist, top = left > G.stopAt ? left * gait.hw / gait.vf : 0; if (top <= gait.pace) { gait.hold = false; gait.pace = top; } }   // vf：pace 是 1 的時候一秒走幾公尺
   // 長按：平路一部分靠步子變大（far1，flatCycle 也乘它），一部分靠踩快一點（gait.fast）；階梯只靠踩快一點（最多每秒 stairMax 階）。前進速度乘同樣這兩個數字，一起慢慢變
   hero.far1 += ((s.boost && !gait.act && !hero.stepL ? GAIT.farK : 1) - hero.far1) * Math.min(1, dt * 6);
   gait.fast += ((!s.boost ? 1 : !hero.stepL ? (gait.act ? 1 : fastFlat()) : vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
@@ -2840,11 +2840,12 @@ function girlPos(t, moving){
 // 位置照手繪：登山客右邊同一個地方、同一個大小；腳踩的地面跟畫面上的踏面同一套（stepsOf）。回 false 就照舊畫手繪的
 // on：上一格就是 3D。能用 3D 的那一格就直接換（剛出發、走到一半才載好、雨停了、換回這隻寵物都一樣）：站到登山客右邊，登山客在走就從走路接上，不等登山客停下來
 // free：休息、睡覺和起來跟上的這段，牠自己走（位置不跟著登山客）：x 離路中心幾公尺、psi 身體往右轉幾弧度；lay：姿勢由坐下、趴睡的動作擺；hand：上一格是手繪的坐著、睡著；at：在階梯旁邊坐下、睡覺時那個位置（p3Place），起來轉正以後才清掉；box：畫面上牠佔哪裡 [左, 右, 上]，對話框才不會蓋到牠
-const P3D = { on:false, free:false, x:0, psi:0, lay:false, hand:false, lvl:0, go:0, to:0, over:false, at:null, box:null };
+const P3D = { on:false, free:false, x:0, psi:0, lay:false, hand:false, lvl:0, go:0, to:0, over:false, at:null, box:null, cx:null, cv:0, cp:false, ct:false };   // cx：正在從登山客前面走到右邊，身體朝右轉幾弧度（null 還沒決定、0 不走或走完了）；cv：那時每秒幾公尺；cp：正在轉過去；ct：到右邊了，正在轉正
 // 休息、睡覺時牠待在登山客旁邊、靠鏡頭這一側，斜著身體朝登山客，看得到側臉。sit 看下面的 p3SitX；sleep：[離路中心幾公尺, 在登山客前面幾公尺（負的＝靠鏡頭）, 身體往右轉幾弧度]，後腳的位置。
 // go：登山客換成坐著（躺著）的同一格，牠換到離那裡幾公尺的地方走過去；halt：剩幾公尺開始停；clear：離路中心這麼遠就不擋登山客；lead：跑到登山客前面幾公尺才從前面換到右邊（整隻不會碰到他和登山杖）；v：自己走每秒幾公尺（跟著登山客的步速 SX.PACE）；
 // yaw、k：最多轉幾弧度、每走 1 公尺最多轉幾弧度（踩著的腳才幾乎不動）；up：起來快幾倍（登山客一起來就是全速，牠要跟得上）；spin：起來時一邊把身體轉正，每秒幾弧度；wake：登山客快醒前幾秒先起來；run：落後時最多比登山客快幾成；far：前後這麼遠以內有階梯就直接站到定點（不走過去）；stair：階梯上 [離階邊至少幾公尺, 斜著走最多轉幾弧度, 坡度超過多少也照階梯的站法, 坐下的地方最多在登山客前面幾公尺, 登山客睡覺時背包外緣離路中心幾公尺]
-const P3R = { sit:{ z:[1, 1.5], low:0.355, a:0.785, bag:0.7, gap:0.62, half:0.3, edge:0.15 }, sleep:[0.85, -0.6, -0.9], go:0.75, halt:0.28, clear:0.45, lead:1, v:0.4 * SX.PACE, yaw:0.9, k:0.35, up:3.8, spin:2.8, wake:3, run:0.5, far:[-2.5, 2.5], stair:[0.02, 0.4, 0.06, 2, 0.6] };
+// cross：坐在左邊起來時，馬上從登山客前面走到右邊。v：每秒最少、最多幾公尺；near：登山客（連登山杖）離牠至少幾公尺；pass：過了路中心幾公尺才算讓開；stand：站起來（或轉過去）要幾秒；spin：轉身每秒幾弧度；run：跑到前面去時最多比登山客快幾倍；k：換好邊把身體轉正，每走 1 公尺轉幾弧度；rear：階梯上轉到剩幾弧度時，前身先抬起來準備跳上一階（不然頭會頂進去）
+const P3R = { sit:{ z:[1, 1.5], low:0.355, a:0.785, bag:0.7, gap:0.62, half:0.3, edge:0.15 }, sleep:[0.85, -0.6, -0.9], go:0.75, halt:0.28, clear:0.45, lead:1, v:0.4 * SX.PACE, yaw:0.9, k:0.35, up:3.8, spin:2.8, wake:3, run:0.5, far:[-2.5, 2.5], stair:[0.02, 0.4, 0.06, 2, 0.6], cross:{ v:[1.1, 2], near:0.55, pass:0.35, stand:0.35, spin:4, run:1, k:1.2, rear:1 } };
 const p3G = {
   lin(x){ const q = x / SEG, i = Math.floor(q); return lerp(eAt(i), eAt(i + 1), q - i); },
   step(x){ const q = x / SEG, i = Math.floor(q), r = sAt(i) === 1 ? eAt(i + 1) - eAt(i) : 0; return r > 0 ? { i, r, n:stepsOf(r), f:q - i } : null; },
@@ -2882,10 +2883,15 @@ function p3Place(s, lvl){
     const a = k * sg, t = turn(a), c = clamp(d, e[0] + deep / 2, e[1] - deep / 2), half = (L * Math.sin(k) + B * Math.cos(k)) / 2, hi = at ? rw - REST.in - P.bag - half : rw + P.edge - half, lo = !side ? half - rw - P.edge : n ? hi : R.stair[4] + half;
     if (lo > hi) { if (!side) return null; d = Math.min(e[1] + 0.05, s.dist + R.stair[3] / 2); continue; }
     if (at && c < s.dist + R.stair[3] && (CAMH + p3G.lin(s.dist) - p3G.lvl(c)) * F / (HZ + c - s.dist) > P.low * H) { d = e[1] < 1e8 ? e[1] + 0.05 : d + 0.2; continue; }
-    const m = (at ? REST.side : 1), x = m * clamp(m * (x0 + t0[0]), lo, hi) - t[0], hs = c - t[1], on = p3G.stair(c), lv = p3G.lvl(c), w = SX.pet3d.state.W, g = on ? () => lv : v => p3G.lin(w.s + (v - w.s) * Math.cos(P3D.psi));
-    return { x, s:hs, a, mid:c, hind:sp => Math.min(c - sp / 2, Math.max(e[0] + R.stair[0], e[1] - b[3])), gd:{ lin:g, lvl:g, stair:() => on, edge:() => [-1e9, 1e9] } };
+    const m = (at ? REST.side : 1), x = m * clamp(m * (x0 + t0[0]), lo, hi) - t[0], hs = c - t[1], on = p3G.stair(c);
+    return { x, s:hs, a, step, ...p3Tread(c, e, b[3], on) };
   }
   return null;
+}
+// 整隻待在中間 c 這一階（e 階邊、front 頭在後腳前面多遠）：gd 站著、坐著時腳下的地面，walk 橫著走時用的（同一階，當平地走）
+function p3Tread(c, e, front, on){
+  const lv = p3G.lvl(c), w = SX.pet3d.state.W, g = on ? () => lv : v => p3G.lin(w.s + (v - w.s) * Math.cos(P3D.psi)), edge = () => [-1e9, 1e9];
+  return { mid:c, hind:sp => Math.min(c - sp / 2, Math.max(e[0] + P3R.stair[0], e[1] - front)), gd:{ lin:g, lvl:g, stair:() => on, edge }, walk:{ lin:g, lvl:g, stair:() => false, edge } };
 }
 // 這一格的寵物可不可以用 3D（畫之前、轉視角、算牠擋住誰，三個地方都問這裡）：走路站著都可以；坐著、睡覺要 js/pet3d.js 說這隻有那個動作，而且那裡放得下（p3Place）；坐長椅還沒有
 function p3Can(s){
@@ -2916,19 +2922,52 @@ const p3Stand = (w, g) => { w.gd = g; w.top = null; w.feet(g, 0); w.body(g, 0); 
 function p3Spot(s, w, lvl, go){
   const R = P3R, P = p3Place(s, lvl), end = P.a, n = 30; let x = P.x, z = P.s - s.dist, a = end; if (P.gd) go = 0;
   for (let i = 0; i < n * (go > 0 ? 1 : 0); i++) { x -= Math.sin(a) * go / n; z -= Math.cos(a) * go / n; a -= Math.sign(end) * R.k * go / n; }
-  w.reset(s.dist + z); P3D.x = x; P3D.psi = a; P3D.to = end; P3D.go = go; P3D.at = P.gd ? P : null; if (go > 0) w.enter('walk', 0); else p3Stand(w, P.gd || p3G);
+  w.reset(s.dist + z); P3D.x = x; P3D.psi = a; P3D.to = end; P3D.go = go; P3D.at = P.gd ? P : null; P3D.cx = null; P3D.over = false; if (go > 0) w.enter('walk', 0); else p3Stand(w, P.gd || p3G);
 }
 // 休息、睡覺：走到要待的地方 → 停好 → 坐下（趴下）。起來：一邊起來一邊轉正 → 跟登山客同時往前走；在他左邊的話，先跑到前面再換到右邊 → 回到平常
 // 登山客在走：要停下來做動作時，他走到開始減速的地方，寵物才一起停；牠離自己的停點還超過 halt 就再走一點
-const p3Go = (s, w, home) => s.speed > 0.05 && (!gait.act || haltFar(s.speed, s.dist) || gait.hx != null && w.k !== 'idle' && gait.hx + home - s.dist - w.s > P3R.halt);
+const p3Go = (s, w, home) => s.speed > 0.05 && (!gait.act || gait.hold || gait.hx != null && w.k !== 'idle' && gait.hx + home - s.dist - w.s > P3R.halt);
 const p3Turn = (w, a) => { const c = SX.pet3d.state.D.span / 2, p = P3D.psi; P3D.x += c * (Math.sin(p) - Math.sin(a)); w.s += c * (Math.cos(p) - Math.cos(a)); P3D.psi = a; };   // 繞著身體中間轉
+// 在左邊、登山客在走：能不能現在就從他前面走到右邊。回身體朝右轉幾弧度（階梯上橫著走，留在同一階；平路、斜坡斜著走，往前的速度跟登山客一樣），來不及就回 0（再往前跑一點）
+function p3Cross(s, w){
+  const C = P3R.cross, vh = s.speed || 0, c = SX.pet3d.state.D.span / 2, far = C.pass - P3D.x - c * Math.sin(P3D.psi) + c; if (P3D.x > -P3R.clear) return 0;
+  if (!P3D.at || !P3D.at.step) { const v = P3D.cv = clamp(vh * 1.6, C.v[0], C.v[1]), a = Math.acos(Math.min(vh / v, 0.8)); return vh * C.stand > w.s - s.dist - C.near ? 0 : a; }
+  P3D.cv = C.v[1]; return (far / C.v[1] + C.stand) * vh > w.s + c * Math.cos(P3D.psi) - s.dist - C.near ? 0 : Math.PI / 2;
+}
+// 跑到登山客前面、來得及了：平路斜著過去；階梯上等腳剛好都在地上，在這一階橫著過去
+function p3Hop(s, w){
+  const c = w.s + SX.pet3d.state.D.span / 2; if (!p3G.stair(c)) { for (let x = -0.5; x < 2; x += 0.25) if (p3G.stair(w.s + x)) return 0; return p3Cross(s, w); }   // 平路：附近沒有階梯才斜著走
+  const e = p3G.edge(c), b = SX.pet3d.box(1), h = (b[2] - b[0]) / 2 + P3R.stair[0]; if (e[1] - e[0] < 2 * h) return 0;
+  P3D.at = { step:true, ...p3Tread(clamp(c, e[0] + h, e[1] - h), e, b[3], true) }; const a = p3Cross(s, w); if (a && w.land()) return a; P3D.at = null; return 0;
+}
 function p3Free(s, w, home, lvl){
   const E = SX.pet3d, R = P3R, right = p3Home(), rel = w.s - s.dist, up = !lvl || s.wake != null && s.wake < R.wake;   // up：該起來了（登山客快醒了就先起來，走到他前面等）
-  const spin = up && (P3D.lay && !(P3D.at && E.low()) || !P3D.lay && w.k === 'idle' && Math.abs(P3D.psi) > 0.05); if (spin) p3Turn(w, P3D.psi - clamp(P3D.psi, -R.spin * s.dt, R.spin * s.dt));
-  const sp = E.state.D.span; if (up && P3D.at) { w.s += clamp(lerp(P3D.at.mid, P3D.at.hind(sp), Math.cos(P3D.psi)) - w.s, -0.6 * s.dt, 0.6 * s.dt); if (P3D.lay || Math.abs(P3D.psi) > 0.05) p3Stand(w, P3D.at.gd); else { w.reset(w.s); p3Stand(w, P3D.at.gd); P3D.at = null; } }   // 階梯上：先站起來，再在那一階轉正（頭才不會轉進上一階），然後開始走
+  if (!lvl && P3D.lay && P3D.cx == null) { P3D.cx = p3Cross(s, w); P3D.ct = P3D.cp = false; }
+  if (!lvl && !P3D.lay && !P3D.at && !P3D.cx && !P3D.over && P3D.x < -R.clear && (P3D.cx = p3Hop(s, w))) { P3D.cp = true; P3D.ct = false; }
+  const spin = up && (P3D.lay && !(P3D.at && E.low()) || !P3D.lay && (w.k === 'idle' || P3D.at) && (Math.abs(P3D.psi) > 0.05 || P3D.at)); if (spin && !(P3D.cx && !P3D.lay)) p3Turn(w, P3D.psi - clamp(P3D.psi - (P3D.cx || 0), -R.spin * s.dt, R.spin * s.dt));
+  const sp = E.state.D.span, pin = (v, gd) => { const a = P3D.at, s1 = w.s; w.step(s.dt, s1 + E.cfg.jump * 0.95, v, true, gd, false); const ds = Math.max(0, w.s - s1); w.s = s1 + clamp(lerp(a.mid, a.hind(sp), Math.cos(P3D.psi)) - s1, -0.6 * s.dt, 0.6 * s.dt); return ds; };   // pin：踏步，但前後留在這一階
+  if (up && P3D.at && !(P3D.cx && !P3D.lay)) {   // 階梯上：先站起來，再在那一階轉正，然後開始走
+    if (!P3D.lay && P3D.at.step && Math.abs(P3D.psi) < R.cross.rear) pin(R.v, p3G);
+    else { w.s += clamp(lerp(P3D.at.mid, P3D.at.hind(sp), Math.cos(P3D.psi)) - w.s, -0.6 * s.dt, 0.6 * s.dt); p3Stand(w, P3D.at.gd); }
+    if (!P3D.lay && Math.abs(P3D.psi) < 0.05) P3D.at = null;
+  }
   if (P3D.lay && (P3D.lay = E.rest(up ? s.dt * R.up : s.dt, up ? 0 : lvl))) return;
+  if (P3D.cx && P3D.at && !P3D.at.step) P3D.at = null;   // 沒有階梯的斜坡：跟平路一樣斜著走
+  if (P3D.cx) {   // 照 p3Cross 的方向直直走過去，腳下還是同一階；到了右邊，階梯上原地踏步轉正，再接著往上走
+    if (P3D.cp) { p3Turn(w, Math.min(P3D.cx, P3D.psi + R.cross.spin * s.dt)); if (P3D.psi > P3D.cx - 1e-6) P3D.cp = false; }   // 先轉過去
+    const c = P3D.psi, at = P3D.at, s1 = w.s, rem = right - P3D.x - sp / 2 * Math.sin(P3D.psi), turn = at && (P3D.ct = P3D.ct || rem < 0.03);
+    if (turn || rem > 0.1 || at) {
+      if (at) {
+        if (P3D.cp && w.ex > 0.5 && P3D.psi < R.cross.rear) w.ex = 1;   // 轉過去以前前身先不放下
+        const ds = pin(turn ? R.v : P3D.cv, turn && P3D.psi < R.cross.rear ? p3G : at.walk);
+        if (!turn) P3D.x += Math.sin(c) * ds; else { p3Turn(w, Math.max(0, P3D.psi - R.cross.spin * s.dt)); if (P3D.psi < 1e-6) { P3D.at = null; P3D.cx = 0; } }
+      } else { w.step(s.dt, s1 + E.cfg.jump * 0.95, P3D.cv, true, p3G, true); const ds = Math.max(0, w.s - s1); w.s = s1 + Math.cos(c) * ds; P3D.x += Math.sin(c) * ds; }
+      P3D.over = true; return;
+    }
+    P3D.cx = 0;
+  }
   if (P3D.at && !P3D.lay && up) return;
-  let tx = right, to = home, v = s.speed || 0, want, hurry = false; const go = p3Go(s, w, home);
+  let tx = right, to = home, v = s.speed || 0, want, hurry = false; const go = p3Go(s, w, home), near = !lvl && !P3D.over && P3D.x < -R.clear;   // near：還沒換邊，快跑到前面去
   if (lvl && !up) {
     want = P3D.go > R.halt; v = R.v; to = w.s + 0.3;
     if (!want && w.k === 'idle' && (P3D.lay = E.rest(s.dt, lvl))) return;
@@ -2936,13 +2975,13 @@ function p3Free(s, w, home, lvl){
     if (rel < -HZ - 0.3) { w.reset(s.dist - HZ - 0.3); w.enter('walk', 0); }   // 登山客走很快、牠已經在鏡頭後面看不到：從畫面下緣跟上來
     if (lvl) { tx = P3D.x; to = s.dist + R.lead; want = to - w.s > 0.3; }   // 登山客還沒醒：在原本那一側走到他前面等（他一醒就是全速，牠起步要一下子）
     else if (P3D.x >= R.clear) want = go || home - w.s > 0.5;
-    else { to = s.dist + R.lead + 0.35; if (rel < (P3D.over ? R.lead - 0.3 : R.lead)) tx = P3D.x; want = go || tx === right; }   // 在左邊：先走到登山客前面，再從前面換到右邊；被追近就先往前、不再靠過去。開始換邊就走完，登山客停下來也不停在他正前方
+    else { to = s.dist + R.lead + 0.35 + (near ? 1 : 0); if (near || rel < (P3D.over ? R.lead - 0.3 : R.lead)) tx = P3D.x; want = go || tx === right; }   // 在左邊：先走到登山客前面，再從前面換到右邊；被追近就先往前、不再靠過去。開始換邊就走完，登山客停下來也不停在他正前方
     P3D.over = tx === right;
-    if (want) { v = Math.max(v, R.v); const d = to - w.s; hurry = d > 0.6; v *= 1 + R.run * clamp((d - 0.3) / 0.6, 0, 1); }   // 落後就小跑跟上
+    if (want) { v = Math.max(v, R.v); const d = to - w.s; hurry = d > 0.6; v *= 1 + (near ? R.cross.run : R.run) * clamp((d - 0.3) / 0.6, 0, 1); }   // 落後就小跑跟上
     to = clamp(to, w.s - E.cfg.jump * 0.95, w.s + E.cfg.jump * 0.95);
   }
-  const s0 = w.s; w.step(s.dt, to, v, want, p3G, !!s.boost || hurry); const ds = Math.max(0, w.s - s0);
-  P3D.go -= ds; const c = E.state.D.span / 2, p0 = P3D.psi, dx = tx - P3D.x - c * Math.sin(p0), p1 = p0 + clamp((lvl && !up ? P3D.to : Math.sign(dx) * Math.min(w.w ? R.stair[1] : R.yaw, Math.sqrt(1.6 * R.k * Math.abs(dx)), 4 * Math.abs(dx))) - p0, -R.k * ds, R.k * ds);   // 彎一定的弧度慢慢轉，剛好到位時轉正；繞著身體中間轉，踩著的腳才幾乎不動
+  const turnK = P3D.cx === 0 && P3D.over ? R.cross.k : R.k, s0 = w.s; w.step(s.dt, to, v, want, p3G, !!s.boost || hurry); const ds = Math.max(0, w.s - s0);
+  P3D.go -= ds; const c = E.state.D.span / 2, p0 = P3D.psi, dx = tx - P3D.x - c * Math.sin(p0), p1 = p0 + clamp((lvl && !up ? P3D.to : Math.sign(dx) * Math.min(w.w ? R.stair[1] : R.yaw, Math.sqrt(1.6 * R.k * Math.abs(dx)), 4 * Math.abs(dx))) - p0, -turnK * ds, turnK * ds);   // 彎一定的弧度慢慢轉，剛好到位時轉正；繞著身體中間轉，踩著的腳才幾乎不動
   P3D.x += Math.sin(p1) * ds; p3Turn(w, p1);
   if (!w.w) w.s -= (1 - Math.cos(P3D.psi)) * ds;   // 斜著走：往前的路變少，腳才不會滑
   if (!lvl && Math.abs(P3D.x - right) < 0.005 && Math.abs(P3D.psi) < 0.01 && Math.abs(home - w.s) < 0.5) P3D.free = false;
