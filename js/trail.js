@@ -284,6 +284,8 @@ if (ART.onFree) ART.onFree(function(img){ if (glc) glc.drop(img); });   // 美�
 // 跟哪座山無關的貼圖（美術圖裁好、底部壓暗的版本、路面貼圖）只做一次，換山時重複用
 // 以前每換一座山就重做一百多張大畫布（約 50 MB），手機要等回收才放掉，越玩越吃記憶體、越卡
 const KEEP = {};
+// 蓋一座山要半秒：拆成一段一段（function* 每個 yield 停一下），可以一次做完（runAll），也可以趁玩家在看出發前檢查時慢慢做（S.mountainAhead）
+const runAll = g => { let r; do r = g.next(); while (!r.done); return r.value; };
 function keep(key, make){ let v = KEEP[key]; if (!v) { v = make(); if (v) KEEP[key] = v; } return v; }
 // 不再用的畫布馬上釋放（連同縮圖鏈）：iPhone 的畫布記憶體有上限，等自動回收太慢
 function free(c){ if (!c || !c.getContext) return; if (glc) glc.drop(c); if (c._mip) for (let i = 1; i < c._mip.length; i++) c._mip[i].width = c._mip[i].height = 0; c._mip = null; c.width = c.height = 0; }   // WebGL 的貼圖一起刪
@@ -457,11 +459,11 @@ const GRASS_TILE = 512;   // 大圖每一格幾像素（整張 1024，顯示卡�
 // 2026-11-23 玩家回報草地一塊一塊。原圖本身是同一小張 2×2 拼成的，裡面深綠葉叢和黃綠草地排成整齊的格子（每格約 0.7 公尺，亮暗差到 114～158，顏色也一深綠一黃綠），
 // 鋪在山坡上就是一格一格的方塊。先把這種「大塊的顏色明暗」紅綠藍各自往整張的平均拉平（只留草葉、小花這種細節），再做下面的 2×2 大圖
 const GRASS_FLAT = { cell:8, r:2, k:1 };   // 大塊顏色取樣每格幾像素、模糊半徑幾格（橫直各做兩次）、拉平幾成（1＝大塊的顏色差完全拉平）
-function grassFlat(c0, S){
+function* grassFlat(c0, S){
   const t = mk(S, S), g = t.getContext('2d'); g.drawImage(c0, 0, 0, S, S);
   const P = GRASS_FLAT, n = S / P.cell, im = g.getImageData(0, 0, S, S), d = im.data, tmp = new Float32Array(n * n), L = [], mean = [0, 0, 0];
   for (let c = 0; c < 3; c++) {
-    const l = L[c] = new Float32Array(n * n);
+    yield; const l = L[c] = new Float32Array(n * n);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) l[((y / P.cell) | 0) * n + ((x / P.cell) | 0)] += d[(y * S + x) * 4 + c];
     for (let k = 0; k < n * n; k++) { l[k] /= P.cell * P.cell; mean[c] += l[k] / (n * n); }
     for (let pass = 0; pass < 4; pass++) {   // 頭尾繞回來模糊，貼圖照樣無縫
@@ -469,6 +471,7 @@ function grassFlat(c0, S){
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let s = 0; for (let o = -P.r; o <= P.r; o++) s += hz ? src[j * n + (i + o + n) % n] : src[((j + o + n) % n) * n + i]; dst[j * n + i] = s / (P.r * 2 + 1); }
     }
   }
+  yield;
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {   // 每點周圍的大塊顏色（雙線性、頭尾繞回）跟平均差多少，就補回多少
     const fx = x / P.cell - 0.5, fy = y / P.cell - 0.5, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, a = (iy + n) % n * n, b = (iy + 1) % n * n, i0 = (ix + n) % n, i1 = (ix + 1) % n, p = (y * S + x) * 4;
     for (let c = 0; c < 3; c++) { const l = L[c]; d[p + c] += (mean[c] - lerp(lerp(l[a + i0], l[a + i1], tx), lerp(l[b + i0], l[b + i1], tx), ty)) * P.k; }
@@ -478,46 +481,50 @@ function grassFlat(c0, S){
 }
 function grassTex(){
   if (!ctx) return null;
-  const T = keep('texg:ground_grass' + seasonKey(), function(){
-    const cr = grassCrop(); if (!cr || !patOK()) return null;
-    const S = GRASS_TILE, W2 = S * 2, a = mk(W2, W2), b = mk(W2, W2), ga = a.getContext('2d'), gb = b.getContext('2d'), ox = S * 0.5, oy = S * 0.37, c0 = grassFlat(cr, S);
-    free(cr);
+  const T = keep(grassKey(), () => runAll(grassBake()));
+  return T ? { T:T, w:T.w, m:8, c:T.c, lv:T.lv } : null;
+}
+const grassKey = () => 'texg:ground_grass' + seasonKey();
+function* grassBake(){
+    const cr = grassCrop(); if (!cr || !patOK()) return null; yield;
+    const S = GRASS_TILE, W2 = S * 2, a = mk(W2, W2), b = mk(W2, W2), ga = a.getContext('2d'), gb = b.getContext('2d'), ox = S * 0.5, oy = S * 0.37, c0 = yield* grassFlat(cr, S);
+    free(cr); yield;
     for (let x = 0; x < 2; x++) for (let y = 0; y < 2; y++) ga.drawImage(c0, x * S, y * S, S, S);
     for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) gb.drawImage(c0, x * S + ox, y * S + oy, S, S);
     // 第三張：左右鏡射、再錯開另一個位置（2026-11-24 玩家意見：草地看得出斜斜排列的格子）。原圖的草叢排成斜的格子，錯開的那張還是同一個方向；
     // 鏡射那張的斜格子方向相反，用另一張雜訊一片一片混進來，斜線排列就被打散（鏡射的無縫圖還是無縫，整張照樣可以一直重複）
     const cM = mk(W2, W2), gm = cM.getContext('2d'), ox2 = S * 0.27, oy2 = S * 0.71;
     gm.scale(-1, 1); for (let x = -2; x < 2; x++) for (let y = -1; y < 2; y++) gm.drawImage(c0, x * S - ox2, y * S + oy2, S, S);
-    free(c0);
+    free(c0); yield;
     const A = ga.getImageData(0, 0, W2, W2), B = gb.getImageData(0, 0, W2, W2), CM = gm.getImageData(0, 0, W2, W2), d = A.data, e = B.data, fM = CM.data, r = mkrng(0x6a5d), L1 = 4, L2 = 8, n1 = [], n2 = [], n3 = [];
     for (let k = 0; k < L1 * L1; k++) n1.push(r()); for (let k = 0; k < L2 * L2; k++) n2.push(r()); for (let k = 0; k < L1 * L1; k++) n3.push(r());
     free(cM);
     const pn = (n, L, x, y) => { const fx = x / W2 * L, fy = y / W2 * L, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), i0 = ix % L, i1 = (ix + 1) % L, j0 = iy % L, j1 = (iy + 1) % L;
       return lerp(lerp(n[j0 * L + i0], n[j0 * L + i1], sx), lerp(n[j1 * L + i0], n[j1 * L + i1], sx), sy); };   // 會循環的雜訊（每 L 格繞回來）
-    for (let y = 0; y < W2; y++) for (let x = 0; x < W2; x++) {
+    const mix = (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < W2; x++) {
       const m = clamp((pn(n1, L1, x, y) - 0.35) / 0.3, 0, 1), k = 0.92 + 0.16 * pn(n2, L2, x, y), p = (y * W2 + x) * 4;
       const q = clamp((pn(n3, L1, x, y) - 0.38) / 0.28, 0, 1) * 0.9;   // 鏡射那張混進來多少
       for (let c = 0; c < 3; c++) { const v = d[p + c] + (e[p + c] - d[p + c]) * m; d[p + c] = (v + (fM[p + c] - v) * q) * k; }
-    }
-    grassDestreak(d, W2);
+    } };
+    for (let y = 0; y < W2; y += W2 / 8) { yield; mix(y, y + W2 / 8); }
+    yield* grassDestreak(d, W2); yield;
     ga.putImageData(A, 0, 0); free(b);
     return { w:W2, c:a, lv:{} };
-  });
-  return T ? { T:T, w:T.w, m:8, c:T.c, lv:T.lv } : null;
 }
 // 草地大圖裡「橫向很長、上下很窄」的明暗條紋拿掉（只做一次）：遠處山坡的貼圖上下壓扁十幾倍、左右只壓幾倍，原圖裡一排草叢、一條稍暗的橫帶
 // 壓扁以後就是畫面上一條細細的橫線（2026-11-24 掃描：合歡山 900、香山 400、七星山 1100…，每段貼圖接得起來以後一條線一路橫過整片坡）。
 // 做法：每一列先左右平均（GRASS_STREAK.w 像素，循環），再上下平均（h 像素），兩者的差就是橫條紋，每個顏色各自減掉；草葉、花這種上下長或一小點的細節不動
 const GRASS_STREAK = { w:128, h:64 };
-function grassDestreak(d, S){
+function* grassDestreak(d, S){
   const w = GRASS_STREAK.w, h = GRASS_STREAK.h, m = S - 1, R = new Float32Array(S * S), V = new Float32Array(S * S), acc = new Float32Array(S);   // S 是 2 的次方：循環用 & m
   for (let c = 0; c < 3; c++) {
-    for (let p = 0, q = c; p < S * S; p++, q += 4) V[p] = d[q];
+    yield; for (let p = 0, q = c; p < S * S; p++, q += 4) V[p] = d[q];
     for (let y = 0; y < S; y++) {   // 左右平均（循環）
       const o = y * S; let s = 0;
       for (let x = -w / 2; x < w / 2; x++) s += V[o + (x & m)];
       for (let x = 0; x < S; x++) { R[o + x] = s / w; s += V[o + ((x + w / 2) & m)] - V[o + ((x - w / 2) & m)]; }
     }
+    yield;
     acc.fill(0);   // 再上下平均（循環，一整列一起算），減掉兩者的差
     for (let y = -h / 2; y < h / 2; y++) { const o = (y & m) * S; for (let x = 0; x < S; x++) acc[x] += R[o + x]; }
     for (let y = 0; y < S; y++) {
@@ -884,18 +891,17 @@ function clumpSpr(s, hm){
   const o = { c:c };
   return { c:c, h:hazed(o), o:o, w:hm * c.width / c.height, hm:hm };
 }
-function buildTurf(){
+function* buildTurf(){
   const r = mkrng(seed ^ 0x2b1d), near = TH.near || '#86c06a', av = texAvg('ground_grass');
   const base = av ? mix(near, av, GRASS_A * TEX_A) : rgb(near);
-  TURF.forEach(a => a.forEach(b => b.forEach(s => free(s.c))));   // 上一座山的草帶（顏色不同）釋放
-  const cl = clumps();
-  TURF = [[0.9, 0.3, 240, 26], [2.4, 0.26, 90, 60]].map(function(d, far){
-    return [0, 1, 2].map(function(lv){
-      const v = [0, 1, 2, 3].map(function(){ return turfSpr(d[0], d[1], d[2], d[3], base, lv, r); });   // 每種明暗 4 種草叢，排起來才不會一直重複
-      if (cl && !far) for (let k = 0; k < CLUMP_N; k++) v.push(clumpStrip(cl, d[0], d[1], d[2], base, lv, r));   // 近景再加幾條美術圖草叢
-      return v;
-    });
-  });
+  TURF.forEach(a => a.forEach(b => b.forEach(s => free(s.c)))); TURF = [];   // 上一座山的草帶（顏色不同）釋放
+  const cl = clumps(), out = [], D = [[0.9, 0.3, 240, 26], [2.4, 0.26, 90, 60]];
+  for (let far = 0; far < 2; far++) { const d = D[far], a = out[far] = [];
+    for (let lv = 0; lv < 3; lv++) { const v = a[lv] = [];
+      for (let k = 0; k < 4; k++) { yield; v.push(turfSpr(d[0], d[1], d[2], d[3], base, lv, r)); }   // 每種明暗 4 種草叢，排起來才不會一直重複
+      if (cl && !far) for (let k = 0; k < CLUMP_N; k++) { yield; v.push(clumpStrip(cl, d[0], d[1], d[2], base, lv, r)); }   // 近景再加幾條美術圖草叢
+    } }
+  TURF = out;
 }
 // 美術圖草叢 grass_clumps：一排好幾叢，照透明的空隙切開（只做一次）
 const CLUMP_N = 2;
@@ -1169,7 +1175,7 @@ function artSignSpr(txt){
   const o = { c:c };
   return { c:c, h:hazed(o), o:o, w:SCALE.sign * c.width / c.height, hm:SCALE.sign, ax:0.5 };
 }
-function buildSprites(){
+function* buildSprites(){
   const r = mkrng(seed ^ 0x7f4a7c15), th = TH, a = [];
   // 上一座山專用的貼圖（寫了字的路標、三角點、程式畫的植物）用完就釋放；共用的美術圖留著
   const dropSpr = s => { if (s && s.c && !s.shared) { free(s.c); free(s.h); if (s.o) { free(s.o.h); free(s.o.snc); } } };
@@ -1177,43 +1183,45 @@ function buildSprites(){
   for (const k in SPR) if (Array.isArray(SPR[k])) SPR[k].forEach(dropSpr);
   SPR = {}; signSpr = {};
   const tL = VG.treeL, tS = VG.treeS;
-  SPR.conifer = artOr('tree_pine', SCALE.pine, [0, 1, 2].map(function(){ return sprite(SCALE.pine * 0.53, SCALE.pine, 44, function(g){ pConifer(g, r, tL, tS); }, SINK_DEF); }));
-  buildTex(); buildTurf();
-  if (th.snow) SPR.coniferS = artOr('tree_pine_snow', SCALE.pine, ART.get('tree_pine') ? null : [0, 1].map(function(){ return sprite(SCALE.pine * 0.53, SCALE.pine, 44, function(g){ pConifer(g, r, '#f4f8fb', mixs(tS, '#9fb4cc', 0.5)); }, SINK_DEF); }));
+  yield; SPR.conifer = artOr('tree_pine', SCALE.pine, [0, 1, 2].map(function(){ return sprite(SCALE.pine * 0.53, SCALE.pine, 44, function(g){ pConifer(g, r, tL, tS); }, SINK_DEF); }));
+  yield; texAvg('ground_grass'); yield; clumps();   // 草帶要用的平均色、切開的草叢
+  yield; const gk = grassKey(); if (ctx && !KEEP[gk]) { const T = yield* grassBake(); if (T) KEEP[gk] = T; }   // 草地大圖最花時間：先分段做好，buildTex 直接拿
+  yield; buildTex(); yield; yield* buildTurf();
+  yield; if (th.snow) SPR.coniferS = artOr('tree_pine_snow', SCALE.pine, ART.get('tree_pine') ? null : [0, 1].map(function(){ return sprite(SCALE.pine * 0.53, SCALE.pine, 44, function(g){ pConifer(g, r, '#f4f8fb', mixs(tS, '#9fb4cc', 0.5)); }, SINK_DEF); }));
   if (SPR.coniferS) SPR.coniferS.forEach(function(sp){ sp.noSnow = true; });   // 積雪的松樹圖本來就有雪
-  SPR.broad = artOr('tree_broad', SCALE.broad, [0, 1].map(function(){ return sprite(SCALE.broad * 0.875, SCALE.broad, 44, function(g){ pBroad(g, r); }, SINK_DEF); }));
-  if (th.bigtree) SPR.bigtree = artOr('tree_big', SCALE.bigtree, [sprite(SCALE.bigtree * 0.68, SCALE.bigtree, 26, function(g){ pBigTree(g, r); }, SINK_DEF)]);
-  if (th.sakura) SPR.sakura = artOr('tree_sakura', SCALE.sakura, [sprite(SCALE.sakura * 1.05, SCALE.sakura, 44, function(g){ pSakura(g, r); }, SINK_DEF)]);
-  SPR.rhodo = !rhodoOn ? null : artOr('bush_rhodo', SCALE.rhodo, ['#f08fb0', '#f7b4c8', '#e9769e'].map(function(col){ return sprite(SCALE.rhodo * 1.64, SCALE.rhodo, 80, function(g){ pRhodo(g, r, col); }); }));
-  SPR.edgeRock = artOr('rock_moss', SCALE.edgeStone, null);   // 石階邊上卡著的小石頭（只有美術圖）
-  SPR.rock = artOr('rock_moss', SCALE.rock, [0, 1, 2].map(function(){ return sprite(SCALE.rock * 2.1, SCALE.rock, 80, function(g){ pRock(g, r); }); }));
-  SPR.bamboo = artOr('bamboo_dwarf', SCALE.bamboo, [0, 1].map(function(){ return sprite(SCALE.bamboo * 1.25, SCALE.bamboo, 80, function(g){ pTuft(g, r, 13, 1.05, 2.0, 0.03, mixs(VG.grassL, '#e4dc7a', 0.3), VG.grassS); }); }));
-  SPR.fern = artOr('fern', SCALE.fern, [0, 1].map(function(){ return sprite(SCALE.fern * 1.9, SCALE.fern, 80, function(g){ pFern(g, r); }); }));
-  SPR.grass = artOr('grass_tuft', SCALE.grass, [0, 1].map(function(){ return sprite(SCALE.grass * 1.64, SCALE.grass, 80, function(g){ pTuft(g, r, 7, 0.45, 1.7, 0.024, VG.grassL, VG.grassS); }); }));
-  SPR.flower = artOr('flowers', SCALE.flower, ['#ffe07a', '#ffffff', '#b99ae6'].map(function(col){ return sprite(SCALE.flower * 1.6, SCALE.flower, 80, function(g){ pFlowers(g, r, col); }); }));
-  SPR.silver = artOr('grass_silver', SCALE.silver, [0, 1].map(function(){ return sprite(SCALE.silver, SCALE.silver, 80, function(g){ pSilver(g, r); }); }));
-  SPR.note = artOr('note_post', SCALE.note, [sprite(SCALE.note * 0.6, SCALE.note, 80, pNote)]);
-  SPR.btree = artOr('wish_tree', SCALE.wishtree, [sprite(SCALE.wishtree * 0.97, SCALE.wishtree, 60, function(g){ pBTree(g, r); }, SINK_DEF)]);
-  SPR.cairn = artOr('cairn', SCALE.cairn, [sprite(SCALE.cairn * 1.05, SCALE.cairn, 80, function(g){ pCairn(g, true); })]);
-  SPR.mycairn = artOr('cairn', SCALE.mycairn, [sprite(SCALE.mycairn * 1.33, SCALE.mycairn, 80, function(g){ pCairn(g, false); })]);
-  SPR.bench = artOr('bench_back', SCALE.benchBack, artOr('bench', SCALE.bench, [sprite(SCALE.bench * 2.1, SCALE.bench, 80, pBench)]));   // 空長椅：背對鏡頭（坐的人面向前方的風景）
+  yield; SPR.broad = artOr('tree_broad', SCALE.broad, [0, 1].map(function(){ return sprite(SCALE.broad * 0.875, SCALE.broad, 44, function(g){ pBroad(g, r); }, SINK_DEF); }));
+  yield; if (th.bigtree) SPR.bigtree = artOr('tree_big', SCALE.bigtree, [sprite(SCALE.bigtree * 0.68, SCALE.bigtree, 26, function(g){ pBigTree(g, r); }, SINK_DEF)]);
+  yield; if (th.sakura) SPR.sakura = artOr('tree_sakura', SCALE.sakura, [sprite(SCALE.sakura * 1.05, SCALE.sakura, 44, function(g){ pSakura(g, r); }, SINK_DEF)]);
+  yield; SPR.rhodo = !rhodoOn ? null : artOr('bush_rhodo', SCALE.rhodo, ['#f08fb0', '#f7b4c8', '#e9769e'].map(function(col){ return sprite(SCALE.rhodo * 1.64, SCALE.rhodo, 80, function(g){ pRhodo(g, r, col); }); }));
+  yield; SPR.edgeRock = artOr('rock_moss', SCALE.edgeStone, null);   // 石階邊上卡著的小石頭（只有美術圖）
+  yield; SPR.rock = artOr('rock_moss', SCALE.rock, [0, 1, 2].map(function(){ return sprite(SCALE.rock * 2.1, SCALE.rock, 80, function(g){ pRock(g, r); }); }));
+  yield; SPR.bamboo = artOr('bamboo_dwarf', SCALE.bamboo, [0, 1].map(function(){ return sprite(SCALE.bamboo * 1.25, SCALE.bamboo, 80, function(g){ pTuft(g, r, 13, 1.05, 2.0, 0.03, mixs(VG.grassL, '#e4dc7a', 0.3), VG.grassS); }); }));
+  yield; SPR.fern = artOr('fern', SCALE.fern, [0, 1].map(function(){ return sprite(SCALE.fern * 1.9, SCALE.fern, 80, function(g){ pFern(g, r); }); }));
+  yield; SPR.grass = artOr('grass_tuft', SCALE.grass, [0, 1].map(function(){ return sprite(SCALE.grass * 1.64, SCALE.grass, 80, function(g){ pTuft(g, r, 7, 0.45, 1.7, 0.024, VG.grassL, VG.grassS); }); }));
+  yield; SPR.flower = artOr('flowers', SCALE.flower, ['#ffe07a', '#ffffff', '#b99ae6'].map(function(col){ return sprite(SCALE.flower * 1.6, SCALE.flower, 80, function(g){ pFlowers(g, r, col); }); }));
+  yield; SPR.silver = artOr('grass_silver', SCALE.silver, [0, 1].map(function(){ return sprite(SCALE.silver, SCALE.silver, 80, function(g){ pSilver(g, r); }); }));
+  yield; SPR.note = artOr('note_post', SCALE.note, [sprite(SCALE.note * 0.6, SCALE.note, 80, pNote)]);
+  yield; SPR.btree = artOr('wish_tree', SCALE.wishtree, [sprite(SCALE.wishtree * 0.97, SCALE.wishtree, 60, function(g){ pBTree(g, r); }, SINK_DEF)]);
+  yield; SPR.cairn = artOr('cairn', SCALE.cairn, [sprite(SCALE.cairn * 1.05, SCALE.cairn, 80, function(g){ pCairn(g, true); })]);
+  yield; SPR.mycairn = artOr('cairn', SCALE.mycairn, [sprite(SCALE.mycairn * 1.33, SCALE.mycairn, 80, function(g){ pCairn(g, false); })]);
+  yield; SPR.bench = artOr('bench_back', SCALE.benchBack, artOr('bench', SCALE.bench, [sprite(SCALE.bench * 2.1, SCALE.bench, 80, pBench)]));   // 空長椅：背對鏡頭（坐的人面向前方的風景）
   const bl = artSprM('bench_back', SCALE.benchBack); SPR.benchL = bl ? [bl] : null;
-  SPR.view = artOr('deck_view', SCALE.view, [sprite(SCALE.view * 2.1, SCALE.view, 70, pView)]);
-  SPR.fall = artOr('waterfall', SCALE.fall, []);      // 只有美術圖：路旁小瀑布
-  SPR.chainPost = artOr('chain_post', SCALE.chainPost, null);   // 鐵鍊的鐵柱：有美術圖用圖，沒有就程式畫
-  SPR.railPost = artOr('rail_post', SCALE.railPost, null); SPR.railBar = artOr('rail_bar', SCALE.railBar, null);   // 兩張都有才用美術圖欄杆，不然照舊程式畫
-  SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null); SPR.axle = artOr('rail_axle', SCALE.axle, null); SPR.railend = artOr('rail_broken', SCALE.railend, null); SPR.ridgerock = artOr('ridge_rock', SCALE.ridgerock, null); SPR.boulderA = artOr('boulder_a', SCALE.boulderA, null); SPR.boulderB = artOr('boulder_b', SCALE.boulderB, null); SPR.boulderC = artOr('boulder_c', SCALE.boulderC, null); SPR.streamrock = artOr('stream_rocks', SCALE.streamrock, null); SPR.streamhead = artOr('stream_bridge', SCALE.streamhead, null); SPR.susptower = artOr('susp_tower', SCALE.susptower, null); SPR.logA = artOr('log_cross', SCALE.log, null); SPR.logB = artOr('log_cross2', SCALE.log, null);   // 路旁地標（只有美術圖）
-  SPR.hedgeFern = artOr('hedge_fern', SCALE.hedgeFern, null); SPR.bambooT = artOr('bamboo_tall', SCALE.bambooTall, null);   // 植物牆：森林的蕨類叢、高山的高箭竹（只有美術圖）
+  yield; SPR.view = artOr('deck_view', SCALE.view, [sprite(SCALE.view * 2.1, SCALE.view, 70, pView)]);
+  yield; SPR.fall = artOr('waterfall', SCALE.fall, []);      // 只有美術圖：路旁小瀑布
+  yield; SPR.chainPost = artOr('chain_post', SCALE.chainPost, null);   // 鐵鍊的鐵柱：有美術圖用圖，沒有就程式畫
+  yield; SPR.railPost = artOr('rail_post', SCALE.railPost, null); SPR.railBar = artOr('rail_bar', SCALE.railBar, null);   // 兩張都有才用美術圖欄杆，不然照舊程式畫
+  yield; SPR.hut = artOr('hut_paiyun', SCALE.hut, null); SPR.hut369 = artOr('hut_369', SCALE.hut369, null); SPR.hutjm = artOr('hut_jiaming', SCALE.hutjm, null); SPR.shrine = artOr('shrine_small', SCALE.shrine, null); SPR.station = artOr('weather_station', SCALE.station, null); SPR.rockwall = artOr('rock_wall', SCALE.rockwall, null); SPR.axle = artOr('rail_axle', SCALE.axle, null); SPR.railend = artOr('rail_broken', SCALE.railend, null); SPR.ridgerock = artOr('ridge_rock', SCALE.ridgerock, null); SPR.boulderA = artOr('boulder_a', SCALE.boulderA, null); SPR.boulderB = artOr('boulder_b', SCALE.boulderB, null); SPR.boulderC = artOr('boulder_c', SCALE.boulderC, null); SPR.streamrock = artOr('stream_rocks', SCALE.streamrock, null); SPR.streamhead = artOr('stream_bridge', SCALE.streamhead, null); SPR.susptower = artOr('susp_tower', SCALE.susptower, null); SPR.logA = artOr('log_cross', SCALE.log, null); SPR.logB = artOr('log_cross2', SCALE.log, null);   // 路旁地標（只有美術圖）
+  yield; SPR.hedgeFern = artOr('hedge_fern', SCALE.hedgeFern, null); SPR.bambooT = artOr('bamboo_tall', SCALE.bambooTall, null);   // 植物牆：森林的蕨類叢、高山的高箭竹（只有美術圖）
   const tk = TH.alpine ? null : trunkSpr(SCALE.trunk); SPR.trunk = tk ? [tk] : null;   // 森林步道貼近鏡頭的高樹幹
-  SPR.treasure = artOr('treasure_box', SCALE.treasure, [sprite(SCALE.treasure * 1.17, SCALE.treasure, 80, pTreasure)]);
-  SPR.twig = artOr('item_twig', SCALE.twig, [sprite(SCALE.twig * 2.4, SCALE.twig, 110, pTwig)]); SPR.ribbon = artOr('item_ribbon', SCALE.ribbon, [sprite(SCALE.ribbon * 0.6, SCALE.ribbon, 110, pRibbon)]);   // 路上的樹枝、長椅上的紅色小緞帶（S.extras）
-  SPR.fire = artOr('item_campfire', SCALE.fire, [sprite(SCALE.fire * 1.5, SCALE.fire, 100, pFire)]); SPR.girl = artOr('redgirl_back', SCALE.girl, [sprite(SCALE.girl * 0.6, SCALE.girl, 90, pGirl)]);   // 小營火、遠處的紅衣小女孩背影
-  SPR.summit = [artSummitSpr((M && M.name) || '山頂') || sprite(SCALE.summit * 0.76, SCALE.summit, 80, function(g){ pSummit(g, (M && M.name) || '山頂'); })];
+  yield; SPR.treasure = artOr('treasure_box', SCALE.treasure, [sprite(SCALE.treasure * 1.17, SCALE.treasure, 80, pTreasure)]);
+  yield; SPR.twig = artOr('item_twig', SCALE.twig, [sprite(SCALE.twig * 2.4, SCALE.twig, 110, pTwig)]); SPR.ribbon = artOr('item_ribbon', SCALE.ribbon, [sprite(SCALE.ribbon * 0.6, SCALE.ribbon, 110, pRibbon)]);   // 路上的樹枝、長椅上的紅色小緞帶（S.extras）
+  yield; SPR.fire = artOr('item_campfire', SCALE.fire, [sprite(SCALE.fire * 1.5, SCALE.fire, 100, pFire)]); SPR.girl = artOr('redgirl_back', SCALE.girl, [sprite(SCALE.girl * 0.6, SCALE.girl, 90, pGirl)]);   // 小營火、遠處的紅衣小女孩背影
+  yield; SPR.summit = [artSummitSpr((M && M.name) || '山頂') || sprite(SCALE.summit * 0.76, SCALE.summit, 80, function(g){ pSummit(g, (M && M.name) || '山頂'); })];
   // 依山的主題決定路旁植物比例
   const al = th.alpine;
   const smallL = [[SPR.rhodo, al ? 3 : 1.4], [SPR.rock, (al || th.rocks || th.trail === 'scree') ? 3 : 1], [SPR.bamboo, al ? 3 : 0.5], [SPR.fern, al ? 0.3 : 2.5], [SPR.grass, 3], [SPR.flower, 1.5], [SPR.silver, th.grass ? 3 : 0.3]].filter(e => e[0]);
   smallTab = mkTab(smallL);
-  const cl = clumps(); SPR.clump = cl ? cl.slice(0, CLUMP_V).map(function(c){ return clumpSpr(c, SCALE.clump); }) : null;   // 美術圖切開的小草叢（石階邊緣、欄杆柱腳），染上這座山的草色
+  yield; const cl = clumps(); SPR.clump = cl ? cl.slice(0, CLUMP_V).map(function(c){ return clumpSpr(c, SCALE.clump); }) : null;   // 美術圖切開的小草叢（石階邊緣、欄杆柱腳），染上這座山的草色
   stairTab = mkTab([[SPR.clump, 4], [SPR.grass, 2], [SPR.fern, al ? 0.5 : 2]].filter(e => e[0]));   // 從石階兩側長進石頭上的苔草、蕨類
   edgeTab = mkTab([[SPR.grass, 3], [SPR.fern, al ? 0.6 : 2], [SPR.flower, ES.fl]].filter(e => e[1] > 0));   // 蓋過路緣的矮草（不放灌木、石頭，才不會擋路）
   // 路旁植物牆：森林是蕨類＋灌木＋箭竹擠成一道綠牆；高山是玉山箭竹＋杜鵑貼著步道
@@ -2102,7 +2110,15 @@ function vegShade(c, v){ const V = VEG_VAR[v]; if (!V || !V.col) return c; const
 function seasonCol(col){ const s = seasonGround(); return s ? mixs(col, s[0], s[1]) : col; }
 function grassCrop(){ const c = ART.crop('ground_grass'), s = seasonGround(); return c && s ? seasonTint(c, s[0], s[1]) : c; }   // 草地美術圖：照季節染過的
 function edgeDens(i){ return ES.n * (1 - sfOf(i, 'dip')) * (TH.trail === 'scree' ? EDGE_SCREE : 1) * (chainOn(i) ? EDGE_CHAIN : 1); }   // 這一段路邊草叢多密：季節 × 橋上沒有 × 碎石坡、岩石段少
-S.setMountain = function(m, o){
+// mtJob：蓋到一半的山。S.mountainAhead 一次做一小段，蓋完回 true；出發時 S.setMountain 從那裡接著做完，不會重來
+let mtJob = null;
+const MT_SLICE_MS = 8, MT_RUSH_MS = 40, mtKey = (m, o) => [m.id, !!(o && o.rhodo), o && o.season, o && o.month].join();
+S.mountainAhead = function(m, o, rush){   // rush：玩家已經按出發在等，一次多做一點
+  const k = mtKey(m, o); if (!mtJob || mtJob.k !== k) mtJob = { k, g:setMt(m, o) };
+  const t0 = performance.now(); do { if (mtJob.g.next().done) { mtJob = null; return true; } } while (performance.now() - t0 < (rush ? MT_RUSH_MS : MT_SLICE_MS)); return false;
+};
+S.setMountain = function(m, o){ const j = mtJob && mtJob.k === mtKey(m, o) ? mtJob.g : setMt(m, o); mtJob = null; runAll(j); };
+function* setMt(m, o){
   const ro = !!(o && o.rhodo), sn = (o && EDGE_SEASON[o.season]) ? o.season : 'summer', mo = (o && o.month >= 1 && o.month <= 12) ? o.month | 0 : 7;
   hero.fitK = 1;   // 換山、重新開始：步子大小從平常的算起
   EXTRA = []; extraKey = '';   // 路上的小東西跟著山換（遊戲端下一次 S.extras 再放）
@@ -2113,11 +2129,11 @@ S.setMountain = function(m, o){
   const mid = TH.mid || '#5a8a5f', near = TH.near || '#86c06a';
   setHaze();
   VG = { treeL:mixs(mid, '#4f9060', 0.35), treeS:mixs(mid, '#243f4a', 0.55), bushL:mixs(near, '#4f9a58', 0.5), bushS:mixs(mid, '#28484a', 0.45), grassL:mixs(near, '#d8e07a', 0.25), grassS:mixs(near, '#3f6f50', 0.5) };
-  buildCurves(m); buildSlopes(); buildRidge(); buildSurf(); buildContour(); buildElev(m); if (XSR_P && REAL_IDS.includes(m.id) && !XSR[m.id] && SX.full3d && SX.full3d.loadReal) SX.full3d.loadReal(m.id); realXS(); cairns = []; buildProps(); buildPalettes(); buildSprites();
+  yield; buildCurves(m); buildSlopes(); buildRidge(); buildSurf(); buildContour(); yield; buildElev(m); if (XSR_P && REAL_IDS.includes(m.id) && !XSR[m.id] && SX.full3d && SX.full3d.loadReal) SX.full3d.loadReal(m.id); realXS(); cairns = []; yield; buildProps(); buildPalettes(); yield; yield* buildSprites(); yield;
   for (const k in tileSets) freeTiles(tileSets[k]);
   freePlx();
   tileSets = {}; lutKey = -1; hero.st = -1; hitN = 0; initFlyers(); gaitReset(); warmBuild(); farReset();
-};
+}
 // 實際地形（主人 2026-12-21：象山做進實際遊戲；2026-12-22：推到其他山）：路的上下坡照真實路線的高度（art/terrain/<id>.route.json，build-route.js 產生，© OpenStreetMap contributors），
 // 真實路線長度等比放大成遊戲的長度（坡的角度不變，例如象山 748 公尺）；有石階標記又夠陡的地方畫成階梯。彎照舊由 buildCurves 從 m.route 算（跟右上地圖同一條）。山頂前那一小段和山頂平台照舊。樹、花草、天空、光線全部照原本的畫法
 const XSR_P = !/[?&]terrain=old\b/.test(location.search), XSR = {};   // 測試網址 ?terrain=old 照舊用程式算的坡；XSR：讀好的山（id → 每公尺 [高度, 石階]）
@@ -2148,7 +2164,7 @@ function realXS(){
   for (let i = e + 2; i <= N + 1; i++) elev[i] += elev[e + 1] - d0;
 }
 // 美術圖晚一點才載完：已經在山上的話，把路旁貼圖換成美術圖
-ART.onLoad(function(){ FGRIM = {}; if (M && TH) { setHaze(); freePlx(); lutKey = -1; buildProps(); buildSprites(); warmBuild(); farReset(); } }, 'climb');   // 登山畫面的圖第一次解開好時（js/artgroups.js）
+ART.onLoad(function(){ FGRIM = {}; if (M && TH) { setHaze(); freePlx(); lutKey = -1; buildProps(); runAll(buildSprites()); warmBuild(); farReset(); } }, 'climb');   // 登山畫面的圖第一次解開好時（js/artgroups.js）
 // 空氣透視的霧色：取白天天空圖「地平線那一條」的平均色（暖金／淡青），遠處的樹、草、地面才會融進遠山和雲海
 // 沒有天空圖就用這座山的遠山色調淡
 // 霧色跟著時段（白天、夕陽、清晨、晚上）換：遠處的地面、樹淡進去的顏色要跟背後的遠山、雲海（PAL 的地平線色）一樣，
