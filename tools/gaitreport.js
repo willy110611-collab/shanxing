@@ -1,17 +1,18 @@
 // 停、起步、長按的固定量測：同一段路用假時鐘一格一格走，工作資料夾這一版跟線上版並列印成一張表（只是報表，不擋上線）
 // 人體檢查的場景沒有「在階梯上停下再走」，停法改壞了它量不到（2026-12-31 停下收腳會深蹲，它 339 項全一樣）。
-// 用法：node tools/gaitreport.js                          三座山、四種走法，這一版對 origin/main
+// 用法：node tools/gaitreport.js                          四座山、四種走法，這一版對 origin/main
 //       node tools/gaitreport.js --mt alishan --sc 停再走   只跑一座山、一種走法
 //       node tools/gaitreport.js --base fa630f6 --also d527841   換比的版本、多加幾版並列（逗號分開）
+//       node tools/gaitreport.js --at 0.4                 起點往前挪幾公尺（步伐對到的地方不一樣，換幾種起點各跑一次才不會漏）
 //       node tools/gaitreport.js --jobs 2 --out 資料夾       同時開幾個瀏覽器（預設 3）；把每一格的數字存下來
 // 只開 127.0.0.1 上的網頁伺服器和瀏覽器，不連外、不改檔案。舊版只換 js、css、index.html，圖和模型用工作資料夾的
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os'), { spawn, execFileSync } = require('child_process');
 const ROOT = path.join(__dirname, '..'), arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 // 每座山量哪一段（公尺）：有階梯、前後也有平路或坡。stop 停再走、fast 長按、fstop 長按停再走、walk 平常走
-const ROADS = { alishan:{ walk:[636, 668], stop:[638, 660], fast:[630, 668], fstop:[636, 668] }, xiangshan:{ walk:[203, 220], stop:[203, 220], fast:[85, 112], fstop:[85, 112] }, danda:{ walk:[4605, 4640], stop:[4605, 4640], fast:[4672, 4705], fstop:[4672, 4705] } };
+const ROADS = { alishan:{ walk:[636, 668], stop:[638, 660], fast:[630, 668], fstop:[636, 668] }, xiangshan:{ walk:[203, 220], stop:[203, 220], fast:[85, 112], fstop:[85, 112] }, danda:{ walk:[4605, 4640], stop:[4605, 4640], fast:[4672, 4705], fstop:[4672, 4705] }, yushan:{ walk:[1228, 1262], stop:[1228, 1262], fast:[1228, 1262], fstop:[1228, 1262] } };
 const SCENES = { 平常走:'walk', 停再走:'stop', 長按:'fast', 長按停:'fstop' }, TOL = 0.1, WAIT = { boot:90, climb:60, model:30, call:120 };   // TOL：比線上版差超過幾成就標 ▲；WAIT：各等幾秒
-const mts = arg('mt', Object.keys(ROADS).join(',')).split(','), scs = arg('sc', Object.keys(SCENES).join(',')).split(','), OUT = arg('out', null), JOBS = +arg('jobs', 3);
+const mts = arg('mt', Object.keys(ROADS).join(',')).split(','), scs = arg('sc', Object.keys(SCENES).join(',')).split(','), OUT = arg('out', null), JOBS = +arg('jobs', 3), AT = +arg('at', 0);
 const bad = mts.filter(m => !ROADS[m]).concat(scs.filter(s => !SCENES[s])); if (bad.length) { console.error('不認得：' + bad.join('、')); process.exit(2); }
 const CH = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => fs.existsSync(p));
 if (!CH) { console.error('找不到 Chrome'); process.exit(2); }
@@ -60,7 +61,7 @@ async function run(ver, mt, port){
     for (let i = 0; i < 6; i++) { if (!await J("(()=>{const m=document.querySelector('#modal.on');if(!m)return false;const b=[...m.querySelectorAll('button')].filter(x=>x.getClientRects().length);(b[b.length-1]||m).click();return true})()")) break; await sleep(400); }
     await J("SXG.wx('sunny','day');SXG.st.ms=1e9;SXG.st.encT=99999;1"); await until('(()=>{const h=SX.full3d.hk().H3;return !!(h&&h.ok&&h.gear&&h.gear.pole&&h.gear.pole.poles)})()', WAIT.model, '3D 登山客'); await sleep(500);
     await J('(' + page + ')(SX.BOOST||' + ver.boost + ')'); await until('__ready()', 10, '第一格畫面'); const out = {};
-    for (const sc of scs) { const key = SCENES[sc], [d0, d1] = ROADS[mt][key], fast = key[0] === 'f' ? 1 : 0, stop = /stop$/.test(key);
+    for (const sc of scs) { const key = SCENES[sc], [d0, d1] = ROADS[mt][key].map(d => d + AT), fast = key[0] === 'f' ? 1 : 0, stop = /stop$/.test(key);
       await J(`__go(${d0}-4);__run(1e4,0,0,'x',${d0});__R.length=0;1`);
       for (let i = 0; i < 400; i++) if (!await J(stop ? `__run(${(fast ? 50 : 70) + (i * 37) % 53},0,${fast},'走',${d1})&&(__run(${[180, 130, 240][i % 3]},1,0,'停',${d1}),true)` : `__run(300,0,${fast},'走',${d1})`)) break;
       const R = []; for (;;) { const q = JSON.parse(await J('JSON.stringify(__R.splice(0,1000))')); if (!q.length) break; R.push(...q); } if (R.length < 100) throw new Error(sc + '只記到 ' + R.length + ' 格'); out[sc] = R; }
