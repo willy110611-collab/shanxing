@@ -881,11 +881,12 @@ function fpTick(RG, hr, gr, yb, ph, Wf, Ws, Sf, Ss, wS){
   for (let i = 0; i < 2; i++) { const E = Q.leg[i], O = Q.leg[1 - i], B = RG[i], F = B.ft, hz = -B.thigh.p.z, fc = (((ph / TAU + ph0 + (i ? 0.5 : 0)) % 1) + 1) % 1, K = B.u0K || {}, u0 = w => K.w != null && K.s != null ? lerp(K.w, K.s, w) : K.s != null ? K.s : K.w != null ? K.w : 0, yO = O.act ? (O.on ? O.g : O.Y1) - yb : null;
     const plan = hn => { const lk = fpLook(gr, hr, sc, Ws, Ss), a = fpAhead(Q, lk, i, ph, Wf, Ws, SfM, Ss), sL = a.stL || { W:Ws, S:Ss }, sT = a.stT || { W:Ws, S:Ss }, from = hn != null ? hn - od : E.on ? E.h - od : E.P0 - od, uS = fpU0s(B, F, sL.W, sL.S), uF = fpU0f(B, F, Wf, SfM, Wf.fwd), uT = fpU0s(B, F, sT.W, sT.S),
       r = fpPlace(gr, F, hz, a.dL, a.dT, a.dL + lerp(uF, uS, a.wL), from, a.stL ? a.SL : Math.max(a.SL, (E.on ? E.sl1 : E.sl0) || 0), yO, lerp(uF - SfM * Wf.duty, uT - sT.S * sT.W.duty, a.wT), false, a.stL && a.stL.tread ? a.dL - (0.5 - FPR.lock - 2 * a.stL.W.ph0) * a.stL.S / 2 : null, fpAhead(Q, lk, i, ph, Wf, Ws, SfM, Ss, true).dT); r.SL = a.stL ? a.SL : 0; r.h += od; r.pre = !!(lk(0) || lk(a.dL) || lk(a.dL + FPR.pre)); r.dLa = od + a.dL; r.dT = od + a.dT; if (r.nat) { const S = fpScan(gr, a.dT, a.dL + SfM + hz + FPR.fwd); r.far = S.R[S.n - 1] === 0; } return r; };
+    const offAt = j => od + fpAhead(Q, fpLook(gr, hr, sc, Ws, Ss), j, ph, Wf, Ws, SfM, Ss, true).dT;   // 踩著的腳 j，人走到哪會離地（記在 off，骨盆高度照它留餘地）：另一隻腳離地時推一次；自己落地時也推一次（長按時兩隻腳會同時在空中）
     let just = false; const lift = (r, first) => { if (r.nat && !r.pre && !Q.tg && mix && (Q.nOut || 0) < FPR.outN) Q.nOut = (Q.nOut || 0) + 1;   // 平台上的前 outN 步還是腳印負責，下一步才交回
       else if (r.nat && !r.pre && (!mix || !Q.tg)) { for (const X of [E, O]) if (X.act && (X === E || X.on)) { X.act = false; X.sl1 = 0; X.out = true; X.pin = X.h; X.pinOd = od; X.pinN = (X.pinN || 0) + 1; } return; }   // 出階梯：兩隻腳都踩在平地上、這一步前後都是平的 → 兩隻腳在這一格一起交回平地走法（腳印和原本路線的差，walkPose 那邊踩著時整段留著、擺動時收掉）
       E.sl0 = E.sl1; E.sl1 = r.SL;   // 這一步從多長的階梯步跨出去（sl0）、落在多長的階梯步上（sl1，階梯外 0）：從階梯跨到外面那一步，「一步最多跨多遠」照出發的階梯步長算，不照外面的小步（以前落點被拉回身體後面）
       E.W = Ws; E.rk0 = Q.rk; E.dLa = r.dLa; E.dTa = r.dT; fpSeg(E, gr, yb, od, F, r.h, 0, false, r.nat, false, first); E.pr = dd / Math.max(0.05, E.dLa - od); just = true;
-      E.off = null; if (O.act && O.on) O.off = od + fpAhead(Q, fpLook(gr, hr, sc, Ws, Ss), 1 - i, ph, Wf, Ws, SfM, Ss, true).dT; };   // off：另一隻踩著的腳人走到哪會離地（骨盆高度照它留餘地）
+      E.off = null; if (O.act && O.on) O.off = offAt(1 - i); };
     if (!E.act) { const N = B.hnK || {}; B.hnK = {};   // 用完就清：只認上一格的落點（以前上一段階梯留下的舊落點沒清，走到下一段階梯時混進來，踩著的腳一格往後跳；離上一段越遠跳越多）
       const half = wS < 1 && N.w == null && B.hnD != null, hn9 = (wS < 0.5 ? N.w : N.s) == null ? null : N.w != null && N.s != null ? lerp(N.w, N.s, wS) : half ? B.hnD : N.s != null ? N.s : N.w, hn = hn9 == null ? null : hn9 - (H3.s0o ? H3.s0o[i] : 0);   // s0o：剛再起步，這隻腳還踩在停下時的地方（比原本走法偏多少），接手時一起帶著，不然腳一格往前跳 7 公分
         // half＝兩份姿勢混著、階梯那份踩著、平地那份還在擺：真正的腳跟在兩份中間，照上一格畫出來的位置（hnD，腳跟已經碰地才有）接手，而且從剛落地開始放平（以前腳會一格跳過去）。還沒接手：照原本的走法；這隻腳離地那一刻看這一步會不會碰到階梯，會就接手（從它現在踩的地方開始）
@@ -906,7 +907,7 @@ function fpTick(RG, hr, gr, yb, ph, Wf, Ws, Sf, Ss, wS){
         if (wrap && E.p < 1) E.fin = true;   // 相位比預估早到：剩下的在 fin 秒內走完（不一格跳到落點）
         if (E.tm || !mv) E.p = Math.min(1, E.p + dt / FPR.land);
         else E.p = Math.min(E.p + FPR.pv * Math.max(E.pr || 0, dd / Math.max(0.05, E.dLa - E.od0)) , clamp(Math.max(E.p, (od - E.od0) / Math.max(0.05, E.dLa - E.od0)) + (E.fin ? dt / FPR.fin : 0), 0, 1));
-        if (E.p >= 1) { E.on = true; E.h = E.P1; E.g = E.Y1; E.slN = E.slF; E.s = 0; E.tk = null; E.fc = fc; E.pst = fc < Dc; continue; }
+        if (E.p >= 1) { E.on = true; E.h = E.P1; E.g = E.Y1; E.slN = E.slF; E.s = 0; E.tk = null; E.off = offAt(i); E.fc = fc; E.pst = fc < Dc; continue; }
       }
       const v = E.p; E.q = E.q0 + (1 - E.q0) * v; E.h = fpX(E, v); E.hD = fpXl(E, v); E.g = fpH(E, v);   // hD：畫出來的腳跟在哪（比 h 早一點到）。擺到一半重定落點要從這裡出發，不然腳一格退回去
     }
