@@ -1227,7 +1227,7 @@ function poseFrame(hr, y, gm, dt){
 // 記憶全清（試衣間每次擺新的一格、遊戲換山讀檔）：杖的擺動和插地點、腳釘的地方、起步停下
 function memReset(keepMv){
   H3.mg = (H3.mg || 0) + 1;   // 走路記憶（memOpen）整批換新
-  const RG = H3.rig; if (RG) for (let i = 0; i < 2; i++) if (RG[i]) { RG[i].pst = RG[i].uf = RG[i].pin = RG[i].last = RG[i].tp = RG[i].hq9 = null; RG[i].fA = null; RG[i].hs = RG[i].hs1 = RG[i].sp = null; RG[i].sl = 0; RG[i].gCk = null; RG[i].u0 = null; RG[i].of9 = RG[i].kf = RG[i].rs = RG[i].rl = RG[i].lk = null; }
+  const RG = H3.rig; if (RG) for (let i = 0; i < 2; i++) if (RG[i]) { RG[i].pst = RG[i].uf = RG[i].pin = RG[i].last = RG[i].tp = RG[i].hq9 = null; RG[i].fD = RG[i].fP = null; RG[i].fA = null; RG[i].hs = RG[i].hs1 = RG[i].sp = null; RG[i].sl = 0; RG[i].gCk = null; RG[i].u0 = null; RG[i].of9 = RG[i].kf = RG[i].rs = RG[i].rl = RG[i].lk = null; }
   if (RG) { RG.fp = null; RG.fpOn = false; } H3.rsG = null;
   H3.zL = H3.fpC = null;   // 骨盆的絕對高度、平地走路的骨盆高（fpPel）：位置跳開後的地面高度不一樣，不能接著用
   H3.anc = null; H3.anP = null; H3.odP = null; H3.wy = H3.wp = null; H3.s0k = H3.s0z = H3.s0w = H3.s0o = null; H3.s0 = false; if (!keepMv) { H3.mvR = null; H3.mvTp = null; H3.ph0 = null; }
@@ -1286,8 +1286,8 @@ function poseBody(hr, y, gm){
     const gW = hr.gdW == null ? hr.gd || 0 : hr.gdW, Wf = walkSlope(gW, flatMix(hr.mv == null || H3.tog ? 1 : hr.mv, H3.lead || 0, gW), H3.S / sc), sL = (hr.stepL || H3.stA || 0.4) * (H3.kw || 1), Wst = stairParams(sL, hr.rise == null ? 0.17 : hr.rise);
     RG.fpOn = !!fpTick(RG, hr, gr, y / sc, ph, Wf, Wst, H3.S / sc, 2 * sL / sc, wS); const fa = RG.fpOn && (RG.fp.leg[0].act || RG.fp.leg[1].act);
     if (wS > 0 && (H3.fpC == null || H3.fpB)) { const Q = RG.fp, on = RG.fpOn, l9 = [RG[0].ld9, RG[1].ld9]; RG.fp = null; RG.fpOn = false; H3.fpC = walkPose(RG, ph, (H3.fpC == null ? H3.S : H3.far9 || H3.S) / sc, () => 0, H3.fpB ? WALK_N : WALK).y; RG.fp = Q; RG.fpOn = on; [RG[0].ld9, RG[1].ld9] = l9; H3.fpB = false; H3.wy = H3.wp = null; }   // 一開始就站在階梯上（接續進度）：還沒走過平地，先算一次平地走路的骨盆高給 fpPel 用。長按大步進階梯（fpB）：大步那份的骨盆本來就低，拿來走階梯會整段蹲著，照平常的步子另外算（WALK_N：記憶分開，不動到正在走的那份）
-    let o = wS < 1 ? walkPose(RG, ph, H3.S / sc, gr, Wf) : null;
-    if (wS > 0) { const qw = o && RG.all.map(r => r.b.quaternion.clone()), o2 = walkPose(RG, ph, 2 * sL / sc, gr, Wst);   // 一階的長度換成 3D 步道上實際走多遠
+    RG.ftP = ph; let o = wS < 1 ? walkPose(RG, ph, H3.S / sc, gr, Wf) : null;
+    if (wS > 0) { const qw = o && RG.all.map(r => r.b.quaternion.clone()), fq = o && RG.ftQ.slice(), o2 = walkPose(RG, ph, 2 * sL / sc, gr, Wst); if (fq && wS < 0.5) RG.ftQ = fq;   // 落腳聲照看得到的那份走法算：平地、階梯兩份的落腳差 0.235 圈，剛下階梯時平地那份才是看到的   // 一階的長度換成 3D 步道上實際走多遠
       if (o) { RG.all.forEach((r, k) => r.b.quaternion.copy(qw[k].slerp(r.b.quaternion, wS))); const yM = lerp(o.y, o2.y, wS), y9 = fpPel(RG, y / sc, yM, o.y, wS, gr), lt9 = o.lt.map((t, k) => ({ B:t.B, a:t.a && o2.lt[k].a ? (v => { v.y += yM - y9; return v; })(t.a.clone().lerp(o2.lt[k].a, wS)) : null, th:lerp(t.th, o2.lt[k].th, wS), tt:lerp(t.tt, o2.lt[k].tt, wS), dy:lerp(t.dy, o2.lt[k].dy, wS) })); fpSolve(lt9, wS < 0.5 ? o.W : o2.W, y / sc + y9); o = { lt:lt9, x:lerp(o.x, o2.x, wS), y:y9, back:wS < 0.5 ? o.back : o2.back, on:wS < 0.5 ? o.on : o2.on, ua:wS < 0.5 ? o.ua : o2.ua, hy:wS < 0.5 ? o.hy : o2.hy, W:wS < 0.5 ? o.W : o2.W }; } else { o = o2; fpPelOne(RG, o, y / sc, null, 1, gr); } } else if (o) fpPelOne(RG, o, y / sc, o.y, 0, gr); fpHeel(RG, o && o.lt);
     if (o) o.lt.forEach((t, k) => { const F = t.B.ft, e9 = RG.fpOn ? RG.fp.leg[k] : null; t.B.th9 = { E:!!(e9 && e9.act), on:e9 && e9.act ? e9.on : o.on[k], th:t.th }; t.B.hnD = null; if (!F || !t.a) return; if (e9 && !e9.act) { H3.g.updateMatrixWorld(true); fpSa(e9, o.on[k], H3.g.worldToLocal(t.B.foot.b.getWorldPosition(new T.Vector3())), RG.fp.od, y / sc + o.y, t); }   // 還沒交給腳印的腳也記：交過去的那一步常常就從離地開始
       const x = -t.a.z - F.au * Math.cos(t.th) + F.ay * Math.sin(t.th), lo = o.y + t.a.y - F.y0 - F.au * Math.sin(t.th) - F.ay * Math.cos(t.th) - gr(x); if (lo < FPR.hnG) t.B.hnD = (H3.odo || 0) + x; });   // 這一格畫出來的腳跟踩在沿路哪裡（fpTick 接手用）；離地超過 hnG 還在空中，不算踩著
@@ -2691,6 +2691,8 @@ function preWalk(dist, hr){
   for (let k = PREWALK.cyc * PREWALK.n; k > 0; k--) { const b = k / PREWALK.n; if (dist < b * L) continue; hr.ph = ph - b * TAU; H3.tn = performance.now() - PREWALK.dt * 1000; poseHiker(dist - b * L, false, true); }
   hr.ph = ph; hr.mv = mv;
 }
+// 同一隻腳踩下去以後至少再走幾圈才會再踩下去（一圈＝左右各一步）：從階梯走法換成平地走法時相位會差 0.235 圈，同一次落腳不要響兩聲。正在停下就不擋、重新算：腳收到旁邊會真的放下一次，再走時也會真的再踩一次
+const STEPGAP = 0.7;
 // 回傳 { cv, sw, sh, x, y, w, h, near }：畫布左上角 sw × sh 像素那塊，貼在畫面 (x, y)、寬 w、高 h；回 null＝這一格照舊畫手繪的人
 F3.hero = function(s){
   if (!HERO || ST.off || s.sleep) return null; if (!GLB) { if (SX.art && SX.art.ready()) libLoad(); return null; }
@@ -2719,7 +2721,7 @@ F3.hero = function(s){
   const nt = G.night ? 0.4 : 1; hemi.color.setHex(0xffe9c4); hemi.groundColor.setHex(0x8a7a48); hemi.intensity = 0.85 * nt; sun.color.setHex(0xffc878); sun.intensity = 0.75 * nt; sun.position.set(3, 8, -4);   // 暖色、從前上方來的光（照原本畫面的下午陽光）
   sun.target.position.set(0, 0, 0);
   R.render(scene, cam); ST.ms = performance.now() - t0; ST.tris = R.info.render.triangles; ST.calls = R.info.render.calls;
-  let step = null; for (let i = 0; i < 2; i++) { const B = H3.rig[i], q = H3.rig.ftQ && H3.rig.ftQ[i], f = q ? q.f : null; if (f != null && B.fD != null && B.fD > 0.5 && f < 0.5) { const v = B.toe.b.getWorldPosition(new T.Vector3()).project(cam); step = { x:(x0 + (v.x + 1) / 2 * w) / p, y:(yT + (1 - v.y) / 2 * h) / p }; } B.fD = f; }   // 這一格剛落地的腳踩在畫面哪裡（trail.js 在那裡揚塵土）
+  let step = null; for (let i = 0; i < 2; i++) { const B = H3.rig[i], q = H3.rig.ftQ && H3.rig.ftQ[i], f = q ? q.f : null; if (!(G.hero.mv > 0.5)) B.fP = null; const pq = H3.rig.ftP || 0, gp = B.fP == null ? 1 : (pq - B.fP) / TAU; if (f != null && B.fD != null && B.fD > 0.5 && f < 0.5 && !(gp >= 0 && gp < STEPGAP)) { B.fP = pq; const v = B.toe.b.getWorldPosition(new T.Vector3()).project(cam); step = { x:(x0 + (v.x + 1) / 2 * w) / p, y:(yT + (1 - v.y) / 2 * h) / p }; } B.fD = f; }   // 這一格剛落地的腳踩在畫面哪裡（trail.js 在那裡揚塵土）
   return { step, cv:cv3, sw:w, sh:h, x:x0 / p, y:yT / p, w:w / p, h:h / p, near:HBOX.near };
 };
 // 拍照（trail.js S.snapshot）會在別的位置多擺一格：拍以前把登山客整個記住，拍完整個還原，路上的下一格就跟沒拍過一樣。
