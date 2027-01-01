@@ -227,6 +227,7 @@ A.iconV = id => items[id] ? iconV(id) : null;
 const thumbOk = id => !!(items[id] && thumbs[id] && thumbs[id] === iconV(id));
 const thumbUrl = id => 'art/t/' + id + '.webp?v=' + iconV(id);
 const OUT = (() => { try { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp') ? 'image/webp' : 'image/png'; } catch (e) { return 'image/png'; } })();
+A.fileUrl = id => lib[id] && lib[id].live ? null : urls[id] || null;   // 還沒解開的圖的網址（js/hero3d.js 提早下載用）
 A.url = function(id){
   const e = lib[id]; if (!urls[id]) return null;
   if (e && e.lazy) return urls[id];

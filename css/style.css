@@ -135,6 +135,7 @@ body:has(#scrClimb .dock [data-badge]:not([data-badge=""])) #locBtn .mnGlow{opac
 /* ───── 登山 ───── */
 #scrClimb{background:#bfe0ee}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.poseFade{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none}   /* 坐下、起來時淡掉的上一格（game.js poseFade） */
 .hud{position:absolute;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top)) 8px 0;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none;z-index:3}
 .hudP{padding:8px 10px 9px;width:min(58%,226px);pointer-events:auto;display:flex;gap:8px;align-items:flex-start}
 .hudFace{flex:none;width:46px;height:46px;border-radius:50%;border:2.5px solid var(--ink);background:#fbefd0;box-shadow:inset -3px -3px 0 rgba(150,100,50,.25),0 2px 0 var(--ink);overflow:hidden}
