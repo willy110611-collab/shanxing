@@ -146,6 +146,7 @@
     if (name === 'map') return { pets, rain: wx.kind === 'rain' };
     if (name !== 'climb') return {};
     if (p && SX.pet3d && SC.gl().ok) SX.pet3d.want(p);   // 3D 寵物跟登山畫面的圖一起先載（載過就不再載；還沒好不用等，先畫手繪的）
+    heroLoad();   // 3D 登山客也一起先載
     const f = st && M === mm ? st.dist / mm.dist : 0, now = M === mm ? wx : wxOverride || (mm ? calcWx(mm.id, 0, f) : wx);   // 登山畫面畫的就是 wx
     const soon = !wxOverride && mm ? [calcWx(mm.id, 0, f), calcWx(mm.id, Date.now() + RAIN_AHEAD_MS, f)] : [];
     return { pets, rain: now.kind === 'rain' || soon.some(w => w.kind === 'rain'), mt: mm };
@@ -153,6 +154,38 @@
   // 天氣、寵物換了：現在這個畫面要的圖重新算（下雨了／快下雨了先解開雨衣版，雨停一分鐘後放掉）
   const artRefresh = () => { if (!goWait && (screen === 'climb' || screen === 'map')) SX.art.want(screen, artOpts(screen)); };
   let goWait = null;
+  // ───── 3D 登山客：第一次進登山畫面以前先載好、接好，不會先看到手繪的人再換 ─────
+  const HERO_WAIT_MS = 4000;   // 最多等這麼久（手機慢、載不到）：到了就照舊先畫手繪的，不再等（主人 2027-01-01）
+  let heroT = 0, heroGive = false;   // heroGive：等過一次還沒好，這次開遊戲不再等
+  const hero3 = () => { const F3 = SX.full3d; return F3 && F3.hk ? F3.hk() : null; };   // js/full3d.js 下載好以後才有
+  const heroNone = () => { const F3 = SX.full3d; return !F3 || F3.on === false || (F3.stats && F3.stats().off) || !SC.gl().ok || /[?&](hero2d|g3d=full)\b/.test(location.search); };   // 這支手機不用 3D 的人
+  const heroIn = () => { const h = hero3(); return heroGive || heroNone() || !!(h && h.H3 && h.H3.ok); };
+  const petIn = () => { const E = SX.pet3d, p = SV.pet; return !p || !E || !E.cfg.on || !E.cfg.ids.includes(p) || wx.kind === 'rain' || E.has(p); };   // 3D 寵物（下雨本來就畫手繪的）
+  function heroLoad(){ if (heroT) return; const f = () => { const h = hero3(); heroT = 0; if (heroNone() || (h && h.GLB)) return; SX.full3d.hero({}); heroT = setTimeout(f, 200); }; f(); }   // 先下載畫人的程式，再下載模型
+  const until = (ok, fn) => { if (ok()) fn(); else setTimeout(() => until(ok, fn), 30); };
+  // 圖都好了、只差 3D 的人：先用雲（或讀取畫面）蓋住，在底下切到登山畫面畫起來，人和寵物都接上了才掀開。掀開以前不走路、不跳通知
+  let hold = null, swNow = null, drawNow = false;   // hold：登山畫面還蓋著；swNow：正在切去哪個畫面；drawNow：下一格一定要畫
+  const coverOn = () => $('#cover').classList.contains('on');
+  function heroStage(my, sw, loader){
+    const late = () => { if (performance.now() - my.t0 < HERO_WAIT_MS) return false; if (!heroIn()) heroGive = true; return true; };
+    // 切過去，等人和寵物都接上；open：可以掀開了
+    const stage = () => { goWait = null; hold = my; sw(); until(() => hold !== my || (heroIn() && petIn()) || late(), () => { if (hold !== my) return; if (my.ld) my.ld.done(open); else { if (my.pre) my.pre.cancel(); open(); } }); };
+    const open = () => { if (hold !== my) return; hold = null; poseS = null; frame(1 / FPS.walk); pumpNotice(); arrivedIn(); };
+    clearTimeout(my.t);
+    if (my.ld) my.ld.shown.then(() => { if (goWait === my) stage(); });
+    else if (coverOn()) stage();
+    else if (MO.calm) Promise.resolve(my.pre && my.pre.p).then(() => goWait === my && (my.ld = loader()).shown).then(() => { if (goWait === my) stage(); });   // 手機設定減少動態：沒有雲，用小山讀取畫面蓋著
+    else cloudCover(() => { if (goWait === my) stage(); });
+  }
+  // 封面的那四團雲再用一次（不含封面圖）：飄進來蓋滿、在底下換畫面，好了再散開
+  function cloudCover(enter){
+    const c = $('#cover'); c.classList.add('on', 'veil');
+    MO.mist(c, () => { enter(); return whenIn(); }).then(coverOff);
+  }
+  function coverOff(){ const c = $('#cover'); c.classList.remove('on', 'veil'); c.getAnimations({ subtree:true }).forEach(a => a.cancel()); pumpNotice(); }
+  // 封面的雲要等「要去的畫面真的切好」才散開
+  const inQ = []; function arrivedIn(){ if (!goWait && !hold) inQ.splice(0).forEach(f => f()); }
+  const whenIn = () => new Promise(r => { inQ.push(r); arrivedIn(); });
   function go(name, then){
     if (name === screen && !goWait) { if (then) then(); return; }
     artWait(name, null, () => { goNow(name); if (then) then(); if (name === 'map') setTimeout(() => { annCheck(); photoCheck(); showWeekMemo(); }, 900); });   // 新山開放通知先跳；回憶錄每週小卡等開著的視窗關掉（closeModal → pumpNotice）再跳
@@ -239,15 +272,18 @@
   }
   // 等這個畫面的圖解開好再做 run（好了就馬上做）；m：要去爬的山（還沒出發時）
   function artWait(name, m, run){
+    if (swNow === name) { SX.art.want(name, artOpts(name, undefined, m)); run(); return; }   // startClimb 切過去時再叫 go：該等的都等過了
+    if (hold) { if (hold.ld) hold.ld.cancel(); hold = null; }
     if (goWait) { clearTimeout(goWait.t); if (goWait.ld) goWait.ld.cancel(); else if (goWait.pre) goWait.pre.cancel(); }   // 還在等上一個畫面：改去這裡
     goWait = null;
-    const o = artOpts(name, undefined, m), sw = () => { SX.art.want(name, o); run(); };
+    const o = artOpts(name, undefined, m), sw = () => { SX.art.want(name, o); swNow = name; try { run(); } finally { swNow = null; } };
+    const solid = name === 'climb' && SX.art.ready() && !heroIn();   // 還要等 3D 的人
     const altP = name === 'climb' && (m || M) && !SX.altReady(m || M) ? SX.altLoad(m || M) : null;   // 有地形檔的山：地形檔也讀好才出發，海拔牌不會先顯示直線算的數字再跳
-    if (!SX.art.ready() || SX.art.isReady(name, o)) { if (!altP) { sw(); return; } }   // 開場的圖還沒載完（玩家按了「先進去看看」）：照以前直接進去，圖到了各畫面自己換上
-    const my = goWait = { name };
+    if (!SX.art.ready() || SX.art.isReady(name, o)) { if (!altP && !solid) { sw(); arrivedIn(); return; } }   // 開場的圖還沒載完（玩家按了「先進去看看」）：照以前直接進去，圖到了各畫面自己換上
+    const my = goWait = { name, t0:performance.now() };
     const mm = m || M, pre = name === 'climb' && mm && SX.mtload ? SX.mtload.prep() : null; my.pre = pre;   // 讀取圖現在就開始下載
-    my.t = setTimeout(() => { if (goWait === my) my.ld = artLoader(name, m, pre); }, ART_WAIT_MS);
-    Promise.all([SX.art.prefetch(name, o, true), altP]).then(() => { if (goWait !== my) return; goWait = null; clearTimeout(my.t); if (my.ld) my.ld.done(sw); else { if (pre) pre.cancel(); sw(); } });
+    my.t = setTimeout(() => { if (goWait === my && !coverOn()) my.ld = artLoader(name, m, pre); }, ART_WAIT_MS);   // 封面的雲還蓋著：雲就是讀取畫面
+    Promise.all([SX.art.prefetch(name, o, true), altP]).then(() => { if (goWait !== my) return; if (solid) { heroStage(my, sw, () => artLoader(name, m, pre)); return; } goWait = null; clearTimeout(my.t); if (my.ld) my.ld.done(() => { sw(); arrivedIn(); }); else { if (pre) pre.cancel(); sw(); arrivedIn(); } });
   }
   // 切畫面要等美術圖時蓋上的讀取畫面：登山畫面用那座山的小山（js/mtload.js），其他用開場的讀取畫面
   function artLoader(name, m, pre){
@@ -257,8 +293,21 @@
     set(); L.classList.remove('done'); const iv = setInterval(set, 100);
     return { done(fn){ clearInterval(iv); set(); L.classList.add('done'); fn(); }, cancel(){ clearInterval(iv); L.classList.add('done'); } };
   }
+  // 離開一個畫面：只屬於它的東西都在這裡收（對話、路邊小木牌、圖鑑小卡、休息木牌、好友視窗、飄著的落葉、只跟那座山有關的提示、登頂歡呼），每個按鈕不用各自收
+  // 新加會浮在畫面上、或過一陣子才跳出來的東西，也收在這裡。回傳：登頂歡呼到一半就離開時，還沒給玩家看的登頂卡片
+  function leave(){
+    const late = cheerEnd ? cheerEnd() : null;
+    hush(); if (zkCur) zkHide(false); tagOff();
+    $('#restSheet').classList.remove('on');   // 還在休息的話，回來時 hudTick 會再打開
+    if (SX.social && SX.social.frClose) SX.social.frClose();
+    MO.clear();
+    if (bgNote && bgNote[2]) { bgNote = null; MO.toastOff(); }
+    if (screen === 'map') hideRoute();
+    return late;
+  }
   function goNow(name){
     if (name === screen) return;
+    const late = leave();
     if ((name === 'album' || name === 'settings' || name === 'lobby') && screen !== 'album' && screen !== 'settings' && screen !== 'lobby') prevScreen = screen;   // 從哪裡來回哪裡去：大廳、相簿、設定的「← 返回」回到登山畫面或地圖
     if (screen === 'map') { try { WM.stop(); } catch(e){} }
     if (screen === 'lobby' && SX.social) SX.social.close();
@@ -267,11 +316,12 @@
     $('#scr' + name[0].toUpperCase() + name.slice(1)).classList.add('on');
     screen = name;
     if (name === 'map') { renderMap(); featCheck(); }   // 本週山景：開遊戲直接到地圖也要拿
-    if (name === 'climb') { SC.resize(); catchUp(); }
+    if (name === 'climb') { SC.resize(); catchUp(); drawNow = true; }   // drawNow：切過來第一眼就是現在的樣子，不會先看到上次離開時的畫面
     if (name === 'album') renderAlbum();
     if (name === 'settings') renderSettings();
     if (name === 'lobby' && SX.social) SX.social.open();
     moodNow();
+    if (late) late();
   }
   document.addEventListener('click', e => {
     const g = e.target.closest('[data-go]'); if (g) { A.unlock(); A.pop(); if (g.dataset.go === 'bag') openBag(); else if (g.dataset.go === 'daily') openDaily(); else if (g.dataset.go === 'help') openHelp(); else if (g.dataset.go === 'guide') guideReplay(); else if (g.dataset.go === 'find') findMt(); else go(g.dataset.go); }
@@ -307,6 +357,7 @@
     if ($('#flyOv')) return;   // 傳說卡、每週的山的飛行播放中：通知等它播完
     if (showWeekMemo()) return;   // 回憶錄：每週一跳上週的照片
     const L = $('#loading');
+    if (hold) return;   // 登山畫面還蓋著
     const diary = screen === 'climb' && st && st.away;   // 「你不在的時候」日記等一下就會打開：等它看完
     while (noticeQ.length && noticeQ[0][2] && !(screen === 'climb' && M && M.id === noticeQ[0][2])) noticeQ.shift();
     if (badgeWait && !(L && !L.classList.contains('done')) && !$('#cover').classList.contains('on') && !diary && !$('#modal').classList.contains('on') && !$('#badgePop')) { const g = badgeWait; badgeWait = null; badgePop(g); return; }
@@ -379,6 +430,7 @@
     toast('天氣改成：' + (wxText(wx) || '晴'));
   }
   function moodNow(){
+    hudT = 0;   // 天氣圓牌跟天色同一格換
     const sc = screen === 'album' || screen === 'settings' ? prevScreen : screen;
     A.mood({ screen: sc, wx, water: M && (M.theme.lake || M.id === 'taiping') });
   }
@@ -581,7 +633,7 @@
     if (!SX.social || !SX.social.quotaClaim || onTrail() === id) { go(); return; }
     SX.social.quotaClaim(id).then(r => {
       if (r.ok) go();
-      else if (r.full) { toast(QUOTA_FULL, 3200); if (screen === 'map') showRoute(id); }
+      else if (r.full) { if ($('#modal').classList.contains('on')) closeModal(); toast(QUOTA_FULL, 3200); if (screen === 'map') showRoute(id); }
       else if (r.needAcct) askNickname(id, go);
     });
   }
@@ -690,8 +742,8 @@
       const gb = SX.gearNeed(id, testDate || new Date(), SX.gearSave()); if (gb) { toast(`${gb.reason}（背包裡的「裝備」可以買）`, 3600); return; }
       if (gearChecked !== id) { gearCheck(id); return; }
     }
-    if (!force && !quotaOk && tr !== id) { quotaGate(id, () => startClimb(id, false, true)); return; }   // 熱門山：先登記今天的入園名額
-    if (!artOk) { artWait('climb', m, () => startClimb(id, force, quotaOk, true)); return; }   // 登山畫面的圖先解開好（要等的話蓋上這座山的小山讀取畫面）
+    if (!force && !quotaOk && tr !== id) { quotaGate(id, () => startClimb(id, false, true)); return true; }   // 熱門山：先登記今天的入園名額
+    if (!artOk) { artWait('climb', m, () => startClimb(id, force, quotaOk, true)); return true; }   // 登山畫面的圖先解開好（要等的話蓋上這座山的小山讀取畫面）
     if (switchTo) { const f = switchTo.from; switchTo = null; if (f !== id && onTrail() === f) goDown(f); }   // 換山：檢查都過了，這時才把另一座歸零
     const cont = onTrail() === id;   // 只有「正在爬的那座」接著走、補算離開的時間；其他一律從登山口重新出發（不會帶到舊進度、舊日記）
     M = m; SV.cur = id; st = P(id); etaV = 0; etaT = 0; gearChecked = null;   // 換山：預計時間的平均速度重算
@@ -707,8 +759,10 @@
     const sc = $('#scrClimb'), ar = $('#app').getBoundingClientRect(); sc.style.setProperty('--rx', (lastTap.x - ar.left) + 'px'); sc.style.setProperty('--ry', (lastTap.y - ar.top) + 'px'); sc.classList.remove('reveal'); void sc.offsetWidth; sc.classList.add('reveal');
     $('#tapHint').classList.toggle('off', !!st.fast);
     hudTick();
+    drawNow = true; poseS = null;
     if (!SV.intro) firstClimbIntro();
     save();
+    return true;   // 出發了（或正在等名額、等圖）；不能出發的都在上面就回去了
   }
   // 第一次出發：一張小卡說明怎麼玩（只出現一次，記在存檔 SV.intro；已經走過路的舊存檔直接當看過）
   function firstClimbIntro(){
@@ -953,7 +1007,7 @@
     }
     if (!g) return;
     st.seg = { m:g.m, name:g.name };
-    notice(`這次的小目標：${g.name}（約 ${segMin()} 分鐘）`, 3200);
+    notice(`這次的小目標：${g.name}（約 ${segMin()} 分鐘）`, 3200, M.id);
   }
   const segRoll = mid => Math.random() < SEG_LUCK ? rollTreasure(mid, x => x.rarity === '普通' && !AUTO_GIVEN.has(x.id)) : null;   // 不給登頂紀念章這種本來就會拿到的
   function reachSeg(){
@@ -1109,12 +1163,13 @@
     labBirdT -= dt; if (labBirdT <= 0) { labBirdT = LAB_BIRD[0] + Math.random() * (LAB_BIRD[1] - LAB_BIRD[0]); if (!quiet) A.labBird(); }
   }
   const tag = $('#propTag'); let tagO = null;
+  function tagOff(){ if (tagO) { tagO = null; tag.style.display = 'none'; } }
   function updTag(){
     let n = null;
     if (!paused && !arrived && !st.rest && !st.sleep && st.stopAt == null) n = SC.nearby();
     if (n && n.type === 'treasure' && gotT(Math.round(n.m))) n = null;
     if (LAB && n && n.type === 'view' && labView !== n.m) { labView = n.m; labAuto = true; goRest(n); n = null; }
-    if (!n) { if (tagO) { tagO = null; tag.style.display = 'none'; } return; }
+    if (!n) { tagOff(); return; }
     if (!tagO || tagO.m !== n.m) { tag.textContent = n.type === 'bench' ? '坐一下' : n.type === 'view' ? '看風景' : n.type === 'twig' ? '撿樹枝' : '有東西！'; tag.style.display = 'block'; }
     const x = Math.round(n.x), y = Math.round(n.y - 6);   // 位置沒變就不寫（每格寫樣式會讓瀏覽器重排版面）
     if (!tagO || tag._x !== x || tag._y !== y) { tag._x = x; tag._y = y; tag.style.left = x + 'px'; tag.style.top = y + 'px'; }
@@ -1220,8 +1275,9 @@
 
   // 台詞
   const BUB_X = 30, BUB_Y = 18;   // 對話框離頭的中心往旁邊幾像素、從頭頂往下幾像素（框的下緣）
+  function hush(){ const b = $('#bubble'); clearTimeout(b._h); b.classList.remove('on'); }
   function say(txt, ms = 2600){
-    const b = $('#bubble');
+    const b = $('#bubble'); lineT = Math.max(lineT, ms / 1000);   // 這句說完以前，不換成走路時的閒話
     b.textContent = txt; b._w = b.offsetWidth; placeBubble();
     b.classList.add('on'); clearTimeout(b._h); b._h = setTimeout(() => b.classList.remove('on'), ms);
   }
@@ -1240,6 +1296,7 @@
   const BTN_R = 30;   // 按鈕圓角最大多少像素
   const NAV = { map:'i-map', daily:'i-daily', bag:'i-bag', album:'i-photo', friend:'i-friend', settings:'i-gear' };
   // 介面美術圖：圖到了就用樣式表蓋過程式畫的圖示（之後才開的視窗也會套用）
+  const DN_IMG = [];
   SX.art.onLoad(() => {
     const u = id => SX.art.url(id), css = [];
     const icons = { icon_map:'.i-map', icon_bag:'.i-bag', icon_album:'.i-photo', icon_settings:'.i-gear', icon_rest:'.i-tent', icon_friend:'.i-friend', icon_daily:'.i-daily' };
@@ -1284,6 +1341,8 @@
       .cbtn.go{${btnImg('btn_go')}}.cbtn.red{${btnImg('btn_red')}}
       .cbtn${DN}{${btnImg('btn_wood', 1)};box-shadow:none!important}.cbtn.go${DN}{${btnImg('btn_go', 1)}}.cbtn.red${DN}{${btnImg('btn_red', 1)}}
       .cbtn[data-badge]::after{top:-22px!important;right:-25px!important}.cbtn.sm[data-badge]::after{top:-17px!important;right:-19px!important}`);   // 紅點的位置從木框內緣算，往外推回按鈕右上角
+    // 按下去的圖先解開留著：不然第一次按時底圖還沒解開，按鈕會空白一下
+    DN_IMG.push(...['btn_wood', 'btn_go', 'btn_red', 'btn_round'].map(id => u(id + '_dn')).filter(Boolean).map(src => { const im = new Image(); im.src = src; if (im.decode) im.decode().catch(() => {}); return im; }));
     // 登頂俯瞰的圓形拍照鈕
     if (u('btn_round') && u('btn_round_dn')) css.push(`#tvShot{background:url("${u('btn_round')}") center/100% 100% no-repeat!important;border:0!important;box-shadow:0 5px 12px rgba(20,14,8,.4)!important}
       #tvShot${DN}{background-image:url("${u('btn_round_dn')}")!important}`);
@@ -1846,7 +1905,7 @@
     $('#gcX').onclick = () => { A.pop(); closeModal(); };
     $('#gcGear').onclick = () => { A.pop(); gearFrom = () => gearCheck(id); openGear(); };   // 看完裝備「← 返回」回到這張檢查卡
     gearTeamBind(() => gearCheck(id));
-    $('#gcGo').onclick = () => { A.pop(); gearChecked = id; closeModal(); startClimb(id); };
+    $('#gcGo').onclick = () => { A.pop(); if (goWait) return; gearChecked = id; if (!startClimb(id)) closeModal(); };   // 檢查卡留到登山畫面切好才收（startClimb），不會先露出底下的路線卡；不能出發才在這裡收
   }
 
   // ───────── 寶物放大卡（背包裡點寶物）─────────
@@ -2218,7 +2277,7 @@
     let pic = null, duoPic = null; topWait = m;   // pic、duoPic：這次的登頂照、合照（相簿裡的那一筆）
     afterCheer(shoot, () => {
       if (M !== m) { topWait = null; return; }
-      if (seen && SX.art.has('summit_' + m.id)) topView(m, card); else card();
+      if (screen === 'climb' && seen && SX.art.has('summit_' + m.id)) topView(m, card); else card();
     });
     const duoF = amates.filter(f => SX.affHas(f.lv, 'duo')).sort((a, b) => b.lv - a.lv)[0];   // 好感 Lv5：多一張兩人合照（等級最高的那位好友站在旁邊）；Lv10：兩人名字刻在山頂石頭上
     // 登頂照先拍好存好，不等歡呼和登頂畫面：等的時候離開這座山，照片也已經在相簿裡
@@ -2233,7 +2292,7 @@
       topWait = null;
       if (M !== m) return;
       const me = (SX.social && SX.social.acct && SX.social.acct.name) || '我', carved = amates.filter(f => SX.affHas(f.lv, 'life')).map(f => f.name);
-      const r = $('#app').getBoundingClientRect(); MO.sparks(r.left + r.width/2, r.top + r.height*0.4, 24); MO.petals(MO.petalKind(M), 40);
+      const r = $('#app').getBoundingClientRect(); MO.sparks(r.left + r.width/2, r.top + r.height*0.4, 24); if (screen === 'climb') MO.petals(MO.petalKind(M), 40);
       const wall = SV.userPhotos.filter(p => p.mountainId === M.id && bandOf(p.m) >= M.dist);
       const nx = recommendNext(), nxt = nx && nx.id !== M.id ? nx : null;   // 登頂後推薦下一座
       modal(`${SX.art.img(groupArt('summit_', M.id), '', 'artImg summitArt')}<h3>抵達終點！</h3>
@@ -2251,7 +2310,7 @@
         ${coinGot ? `<p class="summitBig">${SX.art.img('icon_coin', '')}${SX.COIN.NAME} +${coinGot}</p>` : ''}
         ${fitUp ? `<p class="summitBig fitUp">${fitUp}</p>` : ''}
         ${tq ? '<p class="summitBig">先在山頂等隊友，全員登頂後隊長會選下一座山。</p>' : nxt ? `<p class="summitBig">下一座推薦：${nxt.name}（難度 ${'★'.repeat(nxt.diff)}）</p>` : ''}
-        <div class="mBtns stick">${tq ? '' : '<button class="cbtn" id="aStay">留在山頂</button>'}<button class="cbtn go" id="aMap">${tq ? '好' : nxt ? '看下一座' : '回地圖'}</button></div>`, true);
+        <div class="mBtns stick">${tq || screen !== 'climb' ? '' : '<button class="cbtn" id="aStay">留在山頂</button>'}<button class="cbtn go" id="aMap">${tq ? '好' : nxt ? '看下一座' : '回地圖'}</button></div>`, true);
       // 好友跟隨：看登頂卡片的時候隊長已經帶大家出發了（SV.cur 換成新的那座），按了就接著走新的那座
       // 好友跟隨：按「好」就留在山頂等隊友（登山畫面上看得到隊友走到哪）；隊長已經選了下一座的話，closeModal 會換過去（followSwitch）
       $('#aMap').onclick = () => { closeModal(); if (SV.cur === m.id && !tq) SV.cur = null; save();
@@ -2265,15 +2324,18 @@
   }
   // 登頂畫面什麼時候出來：3D 登山客在歡呼就等他做完（還剩幾秒由 js/full3d.js 說），點一下畫面就不等；手繪的登山客照舊 1.4 秒。登頂次數、獎勵在這之前都已經算好存好
   let topWait = null;   // 剛登頂、登頂卡片還沒出來的那座山：隊長這時帶隊出發，先看完登頂卡片再換過去（followSwitch），卡片不會漏掉
+  // 歡呼到一半就離開登山畫面（leave 叫 cheerEnd）：登頂照馬上拍好、歡呼停掉，山頂風景不看了，登頂卡片在新的畫面給玩家看
+  let cheerEnd = null;
   function afterCheer(shoot, show){
-    const sc = $('#scrClimb'), F3 = SX.full3d; let down = false, skip = false;
+    const sc = $('#scrClimb'), F3 = SX.full3d; let down = false, skip = false, shot = false, T = 0;
+    const snap = () => { if (!shot) { shot = true; shoot(); } }, end = () => { clearTimeout(T); cheerEnd = null; snap(); sc.removeEventListener('pointerdown', press, true); sc.removeEventListener('click', tap, true); return show; };
     const press = () => { down = true; }, tap = e => { if (down && !e.target.closest('button')) skip = true; };   // 到山頂那一刻還按著快走，放開不算點
     sc.addEventListener('pointerdown', press, true); sc.addEventListener('click', tap, true);
     const look = () => {
-      if (!skip && F3 && F3.cheerLeft && F3.cheerLeft() > 0) { setTimeout(look, 50); return; }
-      sc.removeEventListener('pointerdown', press, true); sc.removeEventListener('click', tap, true); show();
+      if (!skip && F3 && F3.cheerLeft && F3.cheerLeft() > 0) { T = setTimeout(look, 50); return; }
+      end()();
     };
-    setTimeout(() => { shoot(); look(); }, 1400);
+    T = setTimeout(() => { snap(); look(); }, 1400); cheerEnd = end;
   }
   // 登頂紀錄卡：這趟花多久、爬升、天氣、遇到幾次奇遇、這座山的一句話（舊存檔沒有出發時間就不寫花多久）
   function topRecord(m, p, w){
@@ -2455,7 +2517,7 @@
         etaText: arrived ? '到了！' : st.sleep ? '打瞌睡中…' : st.rest ? '休息中' : `還要約 ${fmtMin(left)}`,
         mood: st.sleep ? 'sleep' : st.temp < 25 ? 'cold' : st.stam < 25 ? 'tired' : st.stam < 55 ? 'ok' : 'happy', wx });
     } catch(e){}
-    const rs = $('#restSheet'), on = !!st.rest && !arrived;
+    const rs = $('#restSheet'), on = !!st.rest && !arrived && st === SV.prog[M.id];   // 按了「下山」：這一趟已經結束，木牌不再打開
     if (on && !rs.classList.contains('on')) { $('#rsTitle').textContent = restTitle(); restHint(); }
     rs.classList.toggle('on', on);
     $('#restBtn').classList.toggle('off', !!(st.rest || st.sleep || arrived));
@@ -2631,8 +2693,8 @@
     requestAnimationFrame(loop);
     if (SX.maintOn) return;   // 山屋整修中（js/maint.js）：整個遊戲停住；整修完重新打開時照離開的時間補走（跟關掉遊戲一樣）
     fpsNow = (!st || paused || arrived || st.rest || st.sleep ? FPS.idle : FPS.walk) * (SV.set.eco ? ECO_K : 1);
-    if (now - lastT < 1000 / fpsNow - 3) return;   // 還沒到下一格：這次跳過（差 3 毫秒內就畫，螢幕每格的時間本來就有一點誤差）
-    ftNow = now - lastT;
+    if (!drawNow && now - lastT < 1000 / fpsNow - 3) return;   // 還沒到下一格：這次跳過（差 3 毫秒內就畫，螢幕每格的時間本來就有一點誤差）
+    drawNow = false; ftNow = now - lastT;
     const dt = Math.min(0.05, Math.max(0, ftNow / 1000)); lastT = now;
     frame(dt);
   }
@@ -2644,13 +2706,23 @@
   // 預估幾分鐘到：照坡度倍率一段一段算（SX.walkSec），再除以「實際走得是基本步速的幾成」（etaV：最近約一分鐘實際速度 ÷ 當下那段的步速，取平均；還沒平均就照體溫）
   const etaK = () => etaT >= ETA_WARM && etaV > 0 ? Math.max(0.2, etaV) : (st.temp < 25 ? 0.7 : 1);
   const etaMin = to => Math.max(1, Math.round(SX.walkSec(M, st.dist, to) / devX() / etaK() / 60));
+  // 走路（3D 的人）跟坐下、睡覺（手繪的人）之間、坐長椅時鏡頭換位置：上一格的樣子蓋在上面淡掉，不會一格硬切
+  const POSE_FADE_MS = 250;   // 主人 2027-01-01。中間那段淡得快，兩個人同時看得到的時間才短
+  let poseS = null, poseEl = null;   // poseS：上一格畫的樣子（剛進登山畫面是 null，不淡）
+  function poseFade(s){
+    const o = poseS; poseS = s; if (!o || (o.rest === s.rest && o.sleep === s.sleep) || document.hidden) return;
+    SC.render(Object.assign({}, o, { dt:0 }));   // 畫布送出去以後就空了：上一格先重畫一次再抄下來
+    const g = $('#scrClimb .cvgl'), cv = g && g.style.display !== 'none' ? g : $('#cv'), c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.className = 'poseFade'; c.getContext('2d').drawImage(cv, 0, 0);
+    if (poseEl) poseEl.remove(); poseEl = c; cv.after(c);
+    MO.run(c, [{ opacity:1 }, { opacity:0 }], { duration:POSE_FADE_MS, easing:'cubic-bezier(.8,0,.2,1)', fill:'forwards' }).then(() => { c.remove(); c.width = c.height = 0; if (poseEl === c) poseEl = null; });
+  }
   function frame(dt){
     if (screen !== 'climb' || !st || !M) return;
     t += dt;
     let d = 0;
     const boost = (ptrHold || keyHold) && !paused && !arrived && !st.sleep && !st.rest;
     spotTick(dt);
-    if (!paused && !arrived) {
+    if (!paused && !arrived && !hold) {
       const wasSleep = st.sleep, wasRest = st.rest;
       d = simulate(st, M, dt, boost, false, false, SC.pace());
       if (boost) st.fast = true;
@@ -2679,9 +2751,11 @@
     if (lineT <= 0 && moving && !paused && SC.calm() <= 0) { lineT = rndR(PACE.line); SC.calm(true);
       say(pick(wx.time === 'night' ? SX.LINES.night : wx.kind === 'snow' ? SX.LINES.snow : wx.kind === 'rain' ? SX.LINES.rain : wx.kind === 'fog' ? SX.LINES.fog : SX.LINES.walk)); }
     wxT += dt; if (wxT > 60) { wxT = 0; if (!wxOverride) { const n = wxHere(); if (n.kind !== wx.kind || n.time !== wx.time) { wx = n; moodNow(); } } artRefresh(); }   // 每分鐘看一次之後會不會下雨：會的話先把雨衣版解開
-    SC.render({ dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest, sleep:!!st.sleep, wake:st.sleep && !st.camp ? Math.max((WAKE.stam - st.stam) / NAP, (WAKE.temp - st.temp) / NAPT) : null, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow });   // ft、fps：給自動畫質量真正每格花多久
+    const S1 = { dist:st.dist, total:M.dist, t, dt, speed: dt > 0 ? Math.min(6, d / dt) : 0, vBase: baseSpeed(M) * SX.slopeK(M, st.dist) * devX(), boost, rest:!!st.rest && !hold, sleep:!!st.sleep && !hold, wake:st.sleep && !st.camp ? Math.max((WAKE.stam - st.stam) / NAP, (WAKE.temp - st.temp) / NAPT) : null, wx, pet:SV.pet || null, frac:st.dist / M.dist, stam:st.stam, ft:ftNow, fps:fpsNow };   // ft、fps：給自動畫質量真正每格花多久
+    if (!hold) poseFade(S1);
+    SC.render(S1);
     if ($('#bubble').classList.contains('on')) placeBubble();
-    if (st.away && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
+    if (st.away && !hold && !paused && !arrived && !$('#cover').classList.contains('on') && SX.altReady(M)) showAway();   // 有地形檔的山等地形檔讀好（日記寫的海拔才是真實的）。離開時的日記：畫面畫好了、封面的迷霧也撥開了才打開（補拍照片要用到畫面）
     updTag();
     hudT -= dt; if (hudT <= 0) { hudT = 0.2; hudTick(); }
   }
@@ -3275,7 +3349,7 @@
     const tap = e => {
       if (tapped || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
       tapped = true;
-      MO.mist(c, enter).then(() => { c.classList.remove('on', 'veil'); pumpNotice(); });   // 雲霧散開、看到曙光才收起封面
+      MO.mist(c, () => { enter(); return whenIn(); }).then(coverOff);   // 雲霧散開、看到曙光才收起封面
     };
     c.addEventListener('click', tap); c.addEventListener('keydown', tap);
     c.classList.add('on'); c.focus({ preventScroll:true });

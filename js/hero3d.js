@@ -1,4 +1,4 @@
-// 3D 登山客的入口（小檔，開場就載）：登山畫面第一次要畫人、開場的圖都載好了，才去下載 js/full3d.js（畫人的程式），再由它下載 three.js 和模型。
+// 3D 登山客的入口（小檔，開場就載）：準備登山畫面（js/game.js heroLoad：打開遊戲時正在爬山、打開路線卡）或第一次要畫人、而且開場的圖都載好了，才去下載 js/full3d.js（畫人的程式），再由它下載 three.js 和模型。
 // 還沒載好或載不到：F3.hero 回 null，trail.js 照舊畫手繪的登山客。js/full3d.js 載好後會換掉這裡的 hero、draw、stats。
 (function(){
 'use strict';
