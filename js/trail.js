@@ -189,6 +189,7 @@ const GAIT = {
   cadence:'C', minStep:{ A:0, B:0.45, C:0.38 },
   walkHz:1.1 * SX.PACE,                 // 平路每秒走幾步（每秒 2.2 步；總倍率在 data.js 的 SX.PACE，步速也乘同一個）：每座山都一樣（山友紀錄的速度從每秒 0.24 到 0.83 公尺都有，步數固定、步子大小跟著速度變，走路的樣子才不會一座山快、一座山像慢動作）
   stairHz:1.15 * SX.PACE,               // 爬階梯每秒踩幾階（每秒 2.3 階）：每座山都一樣（但不會比平路走得快：慢的山照原本速度）
+  farK:1.15,                            // 長按走平路：步子放大幾倍；剩下的靠步頻（SX.BOOST ÷ farK 倍，見 fastFlat），兩個乘起來剛好是 SX.BOOST。全靠步子放大腿不夠長，身體每一步會沉 25 公分
   stairMax:1.5 * SX.PACE,               // 長按時階梯每秒最多踩幾階（每秒 3 階）：一步只能踩一階，步子不能變大，只好踩快一點（最多快 SX.BOOST 倍）；再快就像用跑的
   stairPace:0.85,                       // 爬階梯：前進速度只剩這麼多（背大背包一階一階往上，約一秒一步多一點）
   tiredOut:4,                           // 累了以後體力要回到 tired + 4 % 才換回一般走路圖
@@ -2243,7 +2244,8 @@ function flatCycle(){ return strideOf() * GAIT.stride[gait.lvl] * (1 - (1 - GAIT
 // 腳下這一段和往前三段各自一個循環走幾公尺（階梯段＝兩步，其他＝flatCycle）；at：那一段的起點離現在幾公尺。只交給 3D 登山客看
 function cycAhead(){ const si = Math.floor(hero.pd / SEG), a = []; for (let k = 0; k <= 3; k++) { const r = sAt(si + k) === 1 ? eAt(si + k + 1) - eAt(si + k) : 0, n = r > 0 ? stepsOf(r) : 0; a.push({ at:(si + k) * SEG - hero.pd, stair:n > 0, cycle:n ? 2 * stairStepOf(n) : flatCycle() }); } return a; }
 function strideOf(){ return vRef > 0 ? 2 * Math.max(GAIT.minStep[GAIT.cadence] || 0, vRef / GAIT.walkHz) : STRIDE; }
-S.stride = () => ({ cycle:strideOf(), flat:flatCycle(), now:hero.stepL > 0 ? 2 * hero.stepL : flatCycle(), ahead:cycAhead(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；step：一步幾公尺；hz：現在每秒幾步
+function fastFlat(){ return SX.BOOST / GAIT.farK; }   // 長按走平路每秒步數是平常的幾倍
+S.stride = () => ({ cycle:strideOf(), flat:flatCycle(), far:hero.far1, now:hero.stepL > 0 ? 2 * hero.stepL : flatCycle(), ahead:cycAhead(), step:strideOf() / 2, hz:vRef > 0 ? vRef / (strideOf() / 2) : GAIT.walkHz, stairHz:GAIT.stairHz });   // cycle：hero.ph 走 2π 前進幾公尺；far：長按現在把平路的步子放大幾倍；step：一步幾公尺；hz：現在每秒幾步
 // 階梯上前進速度倍率：每秒踩 stairHz 階 → 速度 = stairHz × 一階的長度，換成這座山平常速度的倍數；最多 1（不會比平路快）
 function stairK(stepL){ return vRef > 0 ? Math.min(1, GAIT.stairHz * stepL / vRef) : GAIT.stairPace; }
 // 腳步聲（js/audio.js）：腳踩到地的那一格播一步。3D 登山客照他真的落地的那一格，手繪的（和看不到自己的第一視角）照步伐相位
@@ -2258,7 +2260,7 @@ function updHero(s, t, dt, dist, sp){
   const si = Math.floor(dist / SEG), rise = sAt(si) === 1 ? eAt(si + 1) - eAt(si) : 0, nSt = rise > 0 ? stepsOf(rise) : 0;
   const sm = stairSteps(nSt), stepL = nSt ? stairStepOf(nSt) : 0, dd = dist - hero.pd;
   hero.stepL = stepL;
-  if (!stepL && gait.fast > 1) gait.fast = 1;   // 長按走下階梯：先回到平常的步子，再慢慢把步子放大（每秒步數不變）；踩快的那一份不帶到平路，才不會有幾步特別急
+  if (!stepL) gait.fast = Math.min(gait.fast, fastFlat());   // 長按走下階梯：階梯上踩得比平路快的那一份不帶到平路，才不會有幾步特別急
   // 上坡多陡（0～1）：看腳下往前三段的平均坡度，階梯段不算（階梯有自己的節奏）；慢慢變
   const gr = nSt ? 0 : (eAt(si + 3) - eAt(si)) / (3 * SEG);
   hero.up += (clamp(gr / GAIT.upFull, 0, 1) - hero.up) * Math.min(1, dw * 2);
@@ -2369,9 +2371,9 @@ function updGait(s, dt, dist){
   const up = 1 - (1 - G.upPace) * hero.up;   // 上坡越陡走越慢
   const tg = gait.act ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up;
   gait.pace += (tg - gait.pace) * Math.min(1, dt * 6);
-  // 長按：多出來的速度平路靠步子變大（flatCycle 乘 far1），前進速度和步子用同一個數字一起慢慢變，每秒步數不變；階梯靠踩快一點（最多每秒 stairMax 階）
-  hero.far1 += ((s.boost && !gait.act && !hero.stepL ? SX.BOOST : 1) - hero.far1) * Math.min(1, dt * 6);
-  gait.fast += ((s.boost && hero.stepL && vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
+  // 長按：平路一部分靠步子變大（far1，flatCycle 也乘它），一部分靠踩快一點（gait.fast）；階梯只靠踩快一點（最多每秒 stairMax 階）。前進速度乘同樣這兩個數字，一起慢慢變
+  hero.far1 += ((s.boost && !gait.act && !hero.stepL ? GAIT.farK : 1) - hero.far1) * Math.min(1, dt * 6);
+  gait.fast += ((!s.boost ? 1 : !hero.stepL ? (gait.act ? 1 : fastFlat()) : vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
   if (gait.k < 1) gait.k = Math.min(1, gait.k + dt / G.fade);
   gaitMode(dt, dist, stam);
 }
