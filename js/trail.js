@@ -2832,12 +2832,21 @@ const p3G = {
   edge(x){ const s = p3G.step(x), i = Math.floor(x / SEG); if (s) { const k = Math.floor(s.f * s.n); return [(s.i + k / s.n) * SEG, (s.i + (k + 1) / s.n) * SEG]; } return [p3G.stair((i - 0.5) * SEG) ? i * SEG : -1e9, p3G.stair((i + 1.5) * SEG) ? (i + 1) * SEG : 1e9]; },
 };
 const p3Lvl = s => s.sleep ? 2 : s.rest ? 1 : 0;   // 0 站著走著、1 坐下休息、2 睡覺
-// 坐下的地方：石頭對面、登山客前面一點，離他的背包 gap 公尺，整隻才不會被休息面板蓋住、被背包擋住。回 { x 離路中心幾公尺, z 在登山客前面幾公尺, ok 放得下 }，路太窄、下坡太陡就放不下
+// 坐下的地方：石頭對面、登山客前面一點，離他的背包 gap 公尺，整隻才不會被休息面板蓋住、被背包擋住。回 { x 離路中心幾公尺, z 在登山客前面幾公尺, fit 路夠寬, ok 放得下 }，路太窄、下坡太陡就放不下
 // sit 的 z：最近、最遠幾公尺（下坡時路面往下掉，要遠一點才高過面板）；low：腳底最多在地平線下面多少（畫面高的幾成，照面板最高的那種算）；a：身體往登山客轉幾弧度；bag：背包外緣離石頭中心幾公尺；half：牠坐著斜斜的從中間到外緣幾公尺；edge：可以超出路緣幾公尺
 function p3SitX(s){
   const q = s.dist / SEG, i = Math.floor(q), rw = rwF(i, q - i), P = P3R.sit, x = rw - REST.in - P.bag - P.gap - P.half, g = p3G.lin(s.dist);
   let z = P.z[0], low; while ((low = (CAMH + g - p3G.lin(s.dist + z)) * F / (HZ + z) > P.low * H) && z < P.z[1]) z += 0.1;
-  return { x:REST.side * x, z, ok:!low && x - P.half >= -rw - P.edge };
+  const fit = x - P.half >= -rw - P.edge; return { x:REST.side * x, z, fit, ok:fit && !low };
+}
+// 手繪的寵物（腳邊有階梯、下雨）休息、睡覺時的位置跟 3D 的用同一組數字；坐下時站在前面那一階的中間，不會懸空。回 { x, y, k 每公尺幾像素 }（畫面上）；路太窄就回 null（留在原來的地方）
+function petRestAt(s, gy){
+  const q = s.dist / SEG, i = Math.floor(q), P = P3R.sit;
+  if (s.sleep) { const x = P3R.sleep[0]; return x + P.half <= rwF(i, q - i) + P.edge ? { x:gx + x * gs, y:gy, k:gs } : null; }
+  const at = p3SitX(s); if (!at.fit) return null;
+  let d = s.dist + at.z; if (p3G.stair(d)) { const e = p3G.edge(d); if (e[0] > d - SEG && e[1] < d + SEG) d = (e[0] + e[1]) / 2; }
+  const z = HZ + d - s.dist, j = clamp(d / SEG - bG, 0, DRAW), a = Math.floor(j), bend = lerp(pW[a], pW[a + 1], j - a) - p3G.lin(d), k = F / z;
+  return { x:W / 2 + (p3Mid(z) + at.x - camX) * k, y:HOR - (p3G.lvl(d) + bend - camY) * k, k };
 }
 // 這一格的寵物可不可以用 3D（畫之前、轉視角、算牠擋住誰，三個地方都問這裡）：走路站著都可以；坐著、睡覺要 js/pet3d.js 說這隻有那個動作，而且腳邊沒有階梯；坐長椅還沒有
 function p3Can(s){
@@ -3004,7 +3013,7 @@ function drawHeroBody(s, t, bx, by, bs, bart){
   let late = false;
   if (s.pet === 'redgirl' && !onB && !rock && !sit) { const g = girlPos(t, hero.mv > 0.3); if (g[3] > 0.01) { const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * g[3]; drawPet(s, X + g[0] * u, Y + g[1] * u - 6 * u, u * g[2], t, hero.pph); ctx.globalAlpha = a0; } }   // 紅衣小女孩：跟在後面、偶爾一閃不見從前面冒出來（girlPos）
   else if (!ORB.on && p3Can(s) && pet3dGo(s)) { if (!(late = P3D.free && SX.pet3d.state.W.s < s.dist - 0.25)) pet3dDraw(s, X + 68 * u, Y, u, t); }   // 牠比登山客靠鏡頭：等登山客畫好再畫，才不會被蓋住
-  else if (!ORB.on) drawPet(s, bart ? X + REST.petBench * u : rock ? X - REST.side * 70 * u : X + 68 * u, (onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * u, u, t, hero.pph);   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側
+  else if (!ORB.on) { const r = sit && !onB ? petRestAt(s, Y) : null, pu = r ? r.k / 100 : u; drawPet(s, bart ? X + REST.petBench * u : r ? r.x : rock ? X - REST.side * 70 * u : X + 68 * u, (r ? r.y : onB && !bart ? Y + SCALE.benchSeat * 100 * u : Y) - 6 * pu, pu, t, hero.pph); }   // 坐長椅：寵物在長椅旁邊；坐石頭：在靠路中間那一側、背包外面
   // 腳底影子：跨步時兩腳前後張開，影子前後拉長一點、左右縮一點；再疊一個貼著鞋底的小深影（坐在長椅上就只有椅面上一小片）
   const sd = sit ? 0 : Math.abs(Math.sin(hero.ph)) * hero.mv, sw = 86 * (1 - 0.06 * sd), sh = 34 * (1 + 0.3 * sd);
   const h3 = (!sit && !onB) || (bart && SX.full3d && SX.full3d.sits && SX.full3d.sits()) ? SX.full3d && SX.full3d.hero && SX.full3d.hero(s) : null;   // 3D 登山客（js/full3d.js）：畫好的人和他的影子；沒有就畫手繪的
