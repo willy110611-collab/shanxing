@@ -146,10 +146,13 @@
     if (name === 'map') return { pets, rain: wx.kind === 'rain' };
     if (name !== 'climb') return {};
     if (p && SX.pet3d && SC.gl().ok) SX.pet3d.want(p);   // 3D 寵物跟登山畫面的圖一起先載（載過就不再載；還沒好不用等，先畫手繪的）
+    if (mm) heroMt = mm.id;
     heroLoad();   // 3D 登山客也一起先載
     const f = st && M === mm ? st.dist / mm.dist : 0, now = M === mm ? wx : wxOverride || (mm ? calcWx(mm.id, 0, f) : wx);   // 登山畫面畫的就是 wx
     const soon = !wxOverride && mm ? [calcWx(mm.id, 0, f), calcWx(mm.id, Date.now() + RAIN_AHEAD_MS, f)] : [];
-    return { pets, rain: now.kind === 'rain' || soon.some(w => w.kind === 'rain'), mt: mm };
+    const rain = now.kind === 'rain' || soon.some(w => w.kind === 'rain');
+    SX.gearSoon = rain ? 'rain' : null;   // 快下雨：3D 的雨衣、雨衣版背包也先備好（js/full3d.js gearWant）
+    return { pets, rain, mt: mm };
   }
   // 天氣、寵物換了：現在這個畫面要的圖重新算（下雨了／快下雨了先解開雨衣版，雨停一分鐘後放掉）
   const artRefresh = () => { if (!goWait && (screen === 'climb' || screen === 'map')) SX.art.want(screen, artOpts(screen)); };
@@ -161,7 +164,11 @@
   const heroNone = () => { const F3 = SX.full3d; return !F3 || F3.on === false || (F3.stats && F3.stats().off) || !SC.gl().ok || /[?&](hero2d|g3d=full)\b/.test(location.search); };   // 這支手機不用 3D 的人
   const heroIn = () => { const h = hero3(); return heroGive || heroNone() || !!(h && h.H3 && h.H3.ok); };
   const petIn = () => { const E = SX.pet3d, p = SV.pet; return !p || !E || !E.cfg.on || !E.cfg.ids.includes(p) || wx.kind === 'rain' || E.has(p); };   // 3D 寵物（下雨本來就畫手繪的）
-  function heroLoad(){ if (heroT) return; const f = () => { const h = hero3(); heroT = 0; if (heroNone() || (h && h.GLB)) return; SX.full3d.hero({}); heroT = setTimeout(f, 200); }; f(); }   // 先下載畫人的程式，再下載模型
+  function heroLoad(){ heroEarly(true); if (heroT) return; const f = () => { const h = hero3(); heroT = 0; if (heroNone() || (h && h.GLB)) return; SX.full3d.hero({}); heroT = setTimeout(f, 200); }; f(); }   // 先下載畫人的程式，再下載模型
+  // 封面一出現就在背景備好 3D 的人（js/hero3d.js F3.early）。會卡一下的那幾件只在封面、雲、路線卡、出發前檢查蓋著時做，看地圖時不做
+  let heroMt = null;   // 打開了哪座山的路線卡：天氣照那座山算（下雨先穿好雨衣、晚上先戴好頭燈）
+  const heroAt = () => heroMt || SV.cur || (recommendNext() || {}).id;   // 還沒開路線卡：先當作接著爬、或爬推薦的那座
+  function heroEarly(now){ if (!heroNone() && !heroIn()) SX.full3d.early({ ok:() => coverOn() || $('#routeCard').classList.contains('on') || !!$('#modal.on #gcGo'), stop:() => screen === 'climb', urls:() => SX.art.ids('climb', { pets:SV.pet ? [SV.pet] : [], rain:false, mt:SX.M[heroAt()] }).map(SX.art.fileUrl).filter(Boolean), wx:() => wxOverride || calcWx(heroAt() || null, 0, 0) }, now); }
   const until = (ok, fn) => { if (ok()) fn(); else setTimeout(() => until(ok, fn), 30); };
   // 圖都好了、只差 3D 的人：先用雲（或讀取畫面）蓋住，在底下切到登山畫面畫起來，人和寵物都接上了才掀開。掀開以前不走路、不跳通知
   let hold = null, swNow = null, drawNow = false;   // hold：登山畫面還蓋著；swNow：正在切去哪個畫面；drawNow：下一格一定要畫
@@ -730,6 +737,10 @@
   // 再走幾秒會碰到下一件照距離算的大事（小目標、500 公尺拍立得、山頂）
   const bigIn = () => { const nx = Math.min(st.seg ? st.seg.m : Infinity, (Math.floor(st.dist / 500) + 1) * 500, M.dist); return SX.walkSec(M, st.dist, nx) / devX() / (etaV > 0 ? etaK() : 1); };
   let lineT = 8, coldT = 0, lastEnc = null, switchTo = null;   // switchTo：「下山，改爬」{ from 正在爬的, to 要改爬的 }
+  const sceneSet = m => SC.setMountain(m, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(nowMonth()), month: nowMonth() });
+  // 出發前檢查開著時先把那座山蓋好（要半秒），按「出發」就不用等。只在這次開遊戲還沒進過登山畫面時做（進過的話那座山還要留著）
+  const SCENE_AHEAD_MS = 400;   // 等檢查卡彈出來的動畫播完
+  const sceneAhead = m => setTimeout(() => SX.art.prefetch('climb', artOpts('climb', undefined, m)).then(() => { if (!M && !goWait && $('#modal.on #gcGo')) sceneSet(m); }), SCENE_AHEAD_MS);
   // quotaOk：入園名額已經登記好了（quotaGate 登記完再叫回來）
   function startClimb(id, force, quotaOk, artOk){
     const m = SX.M[id]; if (!m) return;
@@ -752,7 +763,7 @@
     segDoneT = 0; segEl.classList.remove('done');   // 小目標：新的一趟沒有；離開一分鐘以上回來，catchUp 會清掉重新定
     $('#routeCard').classList.remove('on'); $('#modal').classList.remove('on');
     wx = wxOverride || wxHere();
-    SC.setMountain(M, { rhodo: seasonNow().some(s => s.id === 'rhodo'), season: SX.qseasonOfMonth(nowMonth()), month: nowMonth() }); SC.setCairns(SV.cairns[id] || []);
+    sceneSet(M); SC.setCairns(SV.cairns[id] || []);
     try { HUD.setRoute(M.route, M.routeM); } catch(e){ console.error('hud', e); }
     if (screen === 'climb') catchUp(); else go('climb');
     SC.view.start(); SC.resize(); A.nextDay();   // 每次出發都從背後看
@@ -1902,6 +1913,7 @@
       ${li(!low.length && !broken.length, '裝備', low.length ? `${low.map(it => it.name).join('、')}快要修理了，這趟還撐得住` : broken.length ? `${broken.join('、')}待修理，這趟先用舊的` : '都沒問題')}
       ${gearTeamHtml()}
       <div class="mBtns" style="margin-top:12px"><button class="cbtn" id="gcGear">看裝備</button><button class="cbtn go" id="gcGo">出發</button></div>`);
+    sceneAhead(m);
     $('#gcX').onclick = () => { A.pop(); closeModal(); };
     $('#gcGear').onclick = () => { A.pop(); gearFrom = () => gearCheck(id); openGear(); };   // 看完裝備「← 返回」回到這張檢查卡
     gearTeamBind(() => gearCheck(id));
@@ -3353,6 +3365,7 @@
     };
     c.addEventListener('click', tap); c.addEventListener('keydown', tap);
     c.classList.add('on'); c.focus({ preventScroll:true });
+    heroEarly();
   }
   // 網路太慢：讀取超過 LOAD_TIMEOUT_MS 還沒好，在讀取畫面告訴玩家，讓他選「再試一次」或「先進去看看」（小柴犬繼續跑）
   const LOAD_TIMEOUT_MS = 30000;

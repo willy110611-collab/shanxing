@@ -1938,7 +1938,8 @@ function gearWant(){
   const g = SX.gearSave ? SX.gearSave() : null, w = {};
   for (const sl of GEAR3D.slots) { const it = g && SX.gearOn && SX.gearWorn ? SX.gearWorn(g, sl) : SX.gearBase ? SX.gearBase(sl) : null; if (it) w[sl] = it.id; }
   if (w.lamp && !(G && G.night)) delete w.lamp;
-  const wk = SX.gearWx && SX.gearWx.kind; if (wk !== 'rain') delete w.rain; else if (!w.rain) w.rain = RAIN_FREE; if (wk !== 'snow') delete w.extra;   // 雨衣下雨才穿、冰爪下雪才套（跟耐久掉的時候一樣）
+  const wk = SX.gearWx && SX.gearWx.kind; if (SX.gearSoon === 'rain' && wk !== 'rain') { const c = w.rain || RAIN_FREE; if (!GEARC[c]) gearLoad(c); const p = w.pack && packFile(w.pack, c); if (p && !GEARC[p]) gearLoad(p); }   // 快下雨了（js/game.js 先看幾分鐘後的天氣）：雨衣、雨衣版背包先下載解開，下雨那一刻就能換上
+  if (wk !== 'rain') delete w.rain; else if (!w.rain) w.rain = RAIN_FREE; if (wk !== 'snow') delete w.extra;   // 雨衣下雨才穿、冰爪下雪才套（跟耐久掉的時候一樣）
   return w;
 }
 const gearOff = e => { e.objs.forEach(o => o.parent && o.parent.remove(o)); if (e.undo) e.undo(); };
