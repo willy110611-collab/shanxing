@@ -30,6 +30,8 @@
     if (!L) { L = document.createElement('div'); L.id = 'fxLayer'; app().appendChild(L); }
     return L;
   }
+  // 換畫面：上一個畫面飄著的花瓣、星星全部收掉
+  function clear(){ const L = document.getElementById('fxLayer'); if (L) L.textContent = ''; }
   const local = (x, y) => { const r = app().getBoundingClientRect(); return [x - r.left, y - r.top]; };
 
   // ───── 按下去：沉下去、換成凹下去的圖、木頭「叩」一聲，放開彈回來 ─────
@@ -387,12 +389,12 @@
       (function f(now){ ok = now - last < SMOOTH_GAP ? ok + 1 : 0; last = now; if (ok >= 3 || now - t0 > SMOOTH_MAX || (stop && stop())) res(); else requestAnimationFrame(f); })(last); });
   }
   function mist(cover, enter){
-    let entered = false, fast = false; const go = () => { if (!entered) { entered = true; enter(); } };
+    let entered = false, fast = false; const go = () => { if (!entered) { entered = true; return enter(); } };   // enter 回傳的 promise：要去的畫面真的切好了
     const t = ms => fast ? 1 : ms;   // 點第二下之後每一段都一下子播完
     const skip = () => { fast = true; cover.getAnimations({ subtree:true }).forEach(a => { if (a.effect && a.effect.getComputedTiming().endTime !== Infinity) a.finish(); }); };   // 一直呼吸的那行字不能「播完」，跳過它
     cover.addEventListener('click', skip);
     const end = () => cover.removeEventListener('click', skip);
-    if (calm()) { go(); return run(cover, [{ opacity:1 }, { opacity:0 }], { duration:400, fill:'forwards' }).then(end); }
+    if (calm()) return Promise.resolve(go()).then(() => run(cover, [{ opacity:1 }, { opacity:0 }], { duration:400, fill:'forwards' })).then(end);
     const D = cover.querySelector('.cvDawn'), B = cover.querySelector('.cvBase');   // B：四團雲底下共用的霧，合攏時補滿縫、散開時淡掉
     const clouds = [['tl', -1, -1], ['tr', 1, -1], ['bl', -1, 1], ['br', 1, 1]].map(([k, sx, sy]) => [cover.querySelector('.m-' + k), sx, sy]).filter(c => c[0]);
     const at = (sx, sy, k, s) => `translate(${sx * k}%,${sy * k}%) scale(${s})`;
@@ -400,11 +402,14 @@
     return Promise.all(clouds.map(([el, sx, sy]) => run(el, [{ transform:at(sx, sy, 45, 1.25), opacity:0 }, { transform:at(sx, sy, 0, 1), opacity:1 }], inOpt)).concat(run(B, [{ opacity:0 }, { opacity:1 }], inOpt))).then(() => {
       // 2026-11-25 上線後玩家看到「雲進來了但沒有散開、遊戲畫面沒有慢慢出現」：換到遊戲畫面那一下手機會卡住一兩秒（解開美術圖、畫第一格），
       // 散開的動畫跟它同時開始，播的時候畫面是卡的，等於沒播。改成：換完畫面後先等畫面順了（smooth）才開始散開，散開放慢、從一開始就慢慢透出遊戲畫面
-      go(); cover.classList.add('veil');
-      return smooth(() => fast);
+      const inP = go(); cover.classList.add('veil');
+      // 還在等（第一次要接上 3D 登山客）：雲輕輕飄著，不會像當機；等好了從飄到的地方散開
+      clouds.forEach(([el, sx, sy]) => { if (el.animate) el._sway = el.animate([{ transform:at(sx, sy, 0, 1) }, { transform:at(sx, sy, 5, 1.06) }], { duration:1600, easing:'ease-in-out', direction:'alternate', iterations:Infinity }); });
+      return Promise.resolve(inP).then(() => smooth(() => fast));
     }).then(() => {
+      const from = clouds.map(([el]) => { const m = getComputedStyle(el).transform; if (el._sway) el._sway.cancel(); return m; });
       const outOpt = { duration:t(1700), easing:'cubic-bezier(.4,0,.3,1)', fill:'forwards' };
-      return Promise.all(clouds.map(([el, sx, sy]) => run(el, [{ transform:at(sx, sy, 0, 1), opacity:1 }, { transform:at(sx, sy, 30, 1.18), opacity:.85, offset:.5 }, { transform:at(sx, sy, 62, 1.36), opacity:0 }], outOpt))
+      return Promise.all(clouds.map(([el, sx, sy], i) => run(el, [{ transform:from[i], opacity:1 }, { transform:at(sx, sy, 30, 1.18), opacity:.85, offset:.5 }, { transform:at(sx, sy, 62, 1.36), opacity:0 }], outOpt))
         .concat(run(B, [{ opacity:1 }, { opacity:.35, offset:.5 }, { opacity:0 }], outOpt), run(D, [{ opacity:0, transform:'scale(.85)' }, { opacity:.9, transform:'scale(1)', offset:.45 }, { opacity:0, transform:'scale(1.08)' }], { duration:t(1700), easing:'ease-out', fill:'forwards' })));
     }).then(() => run(cover, [{ opacity:1 }, { opacity:0 }], { duration:t(200), easing:'ease-out', fill:'forwards' })).then(end);
   }
@@ -419,5 +424,5 @@
   }
   // 拍照的白光：閃一下自己收掉
   function flash(host){ const d = document.createElement('i'); d.className = 'mFlash'; host.appendChild(d); run(d, [{ opacity:calm() ? 0.4 : 0.85 }, { opacity:0 }], { duration:500, easing:'ease-out' }).then(() => d.remove()); }
-  SX.motion = { EASE, mist, veil, drift, flash, SPRING, get calm(){ return calm(); }, run, busy, idle, done, beat, progress, toast, toastOff, stagger, shake, rise, fadeIn, slideIn, flip, swipe, pull, skeleton, skeletonGrid, sparks, like, petals, petalKind, burst, pop, morph, toggle, viewOpen, viewClose, viewSwap, settle, pager, fan };
+  SX.motion = { EASE, clear, mist, veil, drift, flash, SPRING, get calm(){ return calm(); }, run, busy, idle, done, beat, progress, toast, toastOff, stagger, shake, rise, fadeIn, slideIn, flip, swipe, pull, skeleton, skeletonGrid, sparks, like, petals, petalKind, burst, pop, morph, toggle, viewOpen, viewClose, viewSwap, settle, pager, fan };
 })();

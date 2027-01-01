@@ -13,7 +13,7 @@ DT = np.dtype([('p', '<u2', 4), ('n', 'i1', 4), ('j', 'u1', 4), ('w', 'u1', 4), 
 STRIP = 128                                                  # 貼圖右邊多接幾點寬
 # at：包身中間（左右、上下、前後，公尺）；half：半寬、半高；deep：多厚；gap：包身離皮膚（背帶從底下過）；r：圓角；grid：切幾格；bump：口袋鼓起來 [哪一面, 左右從到, 上下從到, 高]
 BAG = {
-    'bear': dict(axis=2, at=(0, .334), half=(.070, .082), deep=.052, gap=.0058, r=.018, grid=(10, 12, 5), sides=(1,), bump=[('front', -.66, .66, -.72, -.02, .008), ('side', -.62, .62, -.80, .0, .007)], strap=(.0085, .0020, .0026), limb=('humerus', 'forearm', 'hand', 'finger', 'femur', 'tibia', 'foot', 'toe')),
+    'bear': dict(axis=2, at=(0, .334), half=(.070, .082), deep=.052, gap=.0058, r=.018, grid=(10, 12, 5), sides=(1,), bump=[('front', -.66, .66, -.72, -.02, .008), ('side', -.62, .62, -.80, .0, .007)], strap=(.0085, .0020, .0026), path=[(.034, .388, .205), (.052, .43, .15), (.062, .385, .085), (.075, .345, .08), (.09, .345, .13), (.042, .285, .205)], limb=('humerus', 'forearm', 'hand', 'finger', 'femur', 'tibia', 'foot', 'toe')),
     'shiba': dict(axis=0, at=(.317, .293), half=(.044, .048), deep=.050, gap=.0058, r=.016, grid=(8, 9, 4), sides=(-1, 1), bump=[], strap=(.0065, .0020, .0026), limb=('hum', 'fore', 'hand', 'fing', 'fem', 'tib', 'foot', 'toe')),
 }
 ATLAS = {'front': (2, 2, 124, 150), 'side': (2, 156, 124, 150), 'cloth': (2, 310, 60, 60), 'strap': (70, 310, 28, 198)}   # 右邊那條裡面：左、上、寬、高
@@ -48,6 +48,9 @@ class Rest:
                 p, c, n = I[a] if a in I else I[a + x], I[b + x], I[H + x]; q = np.array([R[p].as_quat(), R[c].as_quat()]); q[1] *= -1 if q[0] @ q[1] < 0 else 1; R[n] = Rotation.from_quat(q.sum(0)); O[n] = (O[p] + R[p].apply(rest[n] - rest[p]) + O[c] + R[c].apply(rest[n] - rest[c])) / 2
         Q = np.array([r.as_matrix() for r in R]); return np.concatenate([Q, (O - np.einsum('bij,bj->bi', Q, rest))[:, :, None]], 2)
     def go(s, A, P, W): M = np.einsum('vb,bij->vij', W, A); return np.einsum('vij,vj->vi', M[:, :, :3], P) + M[:, :, 3]
+    def walk(s, h, d, S):
+        """走路、起步、停步那幾段也一起比"""
+        for c in h['clips'].values(): N, ch = c['n'], len(h['main']) * 7; t = N * ch; a = np.frombuffer(d, 'u1', t * 2, c['at']).astype(np.int32); F = np.cumsum((a[:t] | a[t:] << 8).reshape(ch, N), 1).astype(np.int16).T.reshape(N, -1, 7); s.f += [(A, np.zeros_like(S.P), s.go(A, S.P, four(S.W))) for A in (s.bones(h, F[i]) for i in range(0, N, 3))]
     def poses(s, P, W, on):
         """這件東西和身體在每一格的位置"""
         for A, u, Q in s.f: yield s.go(A, P, four(W)) + (u[on[:, :3].astype(int)] * on[:, 3:, None]).sum(1), Q
@@ -109,7 +112,20 @@ def box(S, C, sg):
     X = base.copy(); X[:, ax] = sg * ((H + air) * (1 - w) + (plane + over * .5 + C['gap'] + D) * w); W = W * ~S.limb
     d = np.linalg.norm(P[:, None, :2] - P[None, :, :2], axis=2); G = np.exp(-(d / .016) ** 2 / 2); W = G @ W; W /= W.sum(1, keepdims=True)   # 相鄰的平均一下：包身是一整塊，不會照著每塊皮扭
     if sg * (1 if ax == 2 else 1) * np.linalg.det(np.array([np.eye(3)[along] * flip, [0, 1, 0], out])) < 0: T = T[:, ::-1]
+    if S.rest: X = tuck(S, X, T, W, on, out, w)
     return X, T, np.array(UV), W, on, key
+
+def tuck(S, X, T, W, on, out, w):
+    """包身貼背的那一面：坐睡時碰到皮的地方往包裡縮，外面看不出來"""
+    e, k = edges(T), edges(S.T) + len(X); t = S.T + len(X); up = np.zeros(len(X)); d = np.linalg.norm(X[:, None] - X[None], axis=2); G = np.maximum(1 - d / .03, 0); best = (1e9, X)
+    for r in range(24):
+        Y = X + out * (up * np.clip(1 - w, 0, 1))[:, None]; z = np.zeros(len(X)); c = 0
+        for p, s in [(Y, S.P), *S.rest.poses(Y, W, on)]: q = np.r_[p, s]; a = cross(q, t, e)[0]; b = cross(q, T, k)[1]; z[e[a].ravel()] = 1; z[T[b].ravel()] = 1; c += len(a) + len(b)
+        print('包身', r, '還碰到', c, '最多縮', round(up.max() * 100, 2), flush=True)
+        if c < best[0]: best = (c, Y)
+        if not c: break
+        up = np.minimum(up + (G * z).max(1) * .0012, .03)
+    return best[1]
 
 def tape(S, C, path, closed, wide=None):
     """一條背帶：path 是大概經過的點，貼到皮上、順一順，再照寬和厚長出來"""
@@ -137,20 +153,74 @@ def tape(S, C, path, closed, wide=None):
     else: raise SystemExit('背帶還是碰到皮')
     return P, T, UV, W, on
 
+def line(S, C, pts, keep, wide, sg):
+    """黑熊的肩帶中線：沿著軀幹走；右邊照左邊鏡射，貼圖才對得上（熊的皮左右共用同一塊貼圖）"""
+    def even(X, n): l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(X, axis=0), axis=1))]; t = np.linspace(0, l[-1], n); return np.c_[[np.interp(t, l, X[:, i]) for i in range(3)]].T, l[-1]
+    S.use(keep); X = shortest(S, pts, keep); L = even(X, 50)[1]; n = int(round(L / .01)); X = even(X, n)[0]
+    for k in range(40):
+        Y = X.copy(); Y[1:-1] = X[1:-1] * .5 + (X[2:] + X[:-2]) * .25; X = S.near(Y)[0]
+        if k % 8 == 7: X = even(X, n)[0]
+    X, L = even(X, n); X, N, _, _ = S.near(X * [sg, 1, 1]); t = np.gradient(X, axis=0)
+    for _ in range(3): N = np.r_[N[:1], N[:-2] + N[1:-1] + N[2:], N[-1:]]; N /= np.linalg.norm(N, axis=1)[:, None]
+    B = np.cross(t, N) * sg; B /= np.linalg.norm(B, axis=1)[:, None]; return X, N, B, L, n
+
+def straps(S, C, two, wide):
+    """立體的肩帶只做坐、睡、走路都碰不到皮的那幾排；夾緊的那幾排印在皮上。兩頭慢慢變薄，接到印的那段"""
+    S.use(wide); hw, off, th = C['strap']; n = two[0][4]; cut = np.zeros(n, bool); up = np.zeros(n)
+    for r in range(24):
+        ends = np.array([min([abs(i - j) for j in np.nonzero(cut)[0]] or [9]) for i in range(n)]); flat = np.where(ends <= 1, .55, np.where(ends == 2, .8, 1.)); z = np.zeros(n); lift = np.convolve(np.r_[up[:1], up, up[-1:]], [.25, .5, .25], 'valid'); out = []
+        for (X, N, B, L, _), sg in zip(two, (1, -1)):
+            P, T, UV, W, on = grow(S, X, N, B, L, n, lift, np.ones(n), (hw, off, th, flat, cut), False); 
+            if sg < 0: UV[:, 0] = 2 * ATLAS['strap'][0] + ATLAS['strap'][2] - UV[:, 0]
+            t = S.T + len(P); e, k = edges(T), edges(t); hit = np.zeros(n)
+            for p, s in [(P, S.P), *(S.rest.poses(P, W, on) if S.rest else [])]: q = np.r_[p, s]; hit[np.unique(np.r_[e[cross(q, t, e)[0]].ravel(), T[cross(q, T, k)[1]].ravel()] // 6 % n)] += 1
+            z += hit; u = np.unique(T); m = np.zeros(len(P), int); m[u] = np.arange(len(u)); out.append((P[u], m[T], UV[u], W[u], on[u]))
+        print('肩帶', r, {int(i): int(z[i]) for i in np.nonzero(z)[0]}, '印在皮上', np.nonzero(cut)[0].tolist(), flush=True)
+        if not z.any(): return out, (two, cut)
+        if r < 7: up += (z > 0) * .0005
+        else:
+            cut |= z > 0
+            for i in range(n):   # 太短的立體段不留
+                if not cut[i]: a = i; b = i
+                while not cut[i] and a > 0 and not cut[a - 1]: a -= 1
+                while not cut[i] and b < n - 1 and not cut[b + 1]: b += 1
+                if not cut[i] and a > 0 and b < n - 1 and b - a < 14: cut[a:b + 1] = 1
+    raise SystemExit('肩帶還是碰到皮')
+
+def printed(S, v, ti, im, art, paint, size):
+    """把夾緊的那幾排印到皮的貼圖上：貼圖每一點換回身體上的位置，看它在肩帶的第幾公分、離中線多遠"""
+    two, cut = paint; X, N, B, L, n = two[0]; hw = C_HW = BAG['bear']['strap'][0]; H, w0 = im.shape[:2]; K = 4; big = np.zeros((H * K, w0 * K, 4), 'f4'); uv = v['t'] / 65535. * [w0 * K, H * K]; x0, y0, sw, sh = ATLAS['strap']; ds = L / (n - 1); own = np.zeros((H * K, w0 * K), 'u1'); [cv2.fillConvexPoly(own, np.round(uv[t] - .5).astype(np.int32), 1) for t in ti.reshape(-1, 3)]   # 有皮在用的地方
+    for t in ti.reshape(-1, 3):
+        q = S.P[t]
+        if np.linalg.norm(X[:, None] - q[None], axis=2).min() > .03 or q[:, 0].mean() < 0: continue
+        a = uv[t]; lo = np.maximum(np.floor(a.min(0)).astype(int) - 6, 0); hi = np.minimum(np.ceil(a.max(0)).astype(int) + 7, [w0 * K, H * K]); gx, gy = np.meshgrid(np.arange(lo[0], hi[0]) + .5, np.arange(lo[1], hi[1]) + .5); d = (a[1, 0] - a[0, 0]) * (a[2, 1] - a[0, 1]) - (a[2, 0] - a[0, 0]) * (a[1, 1] - a[0, 1])
+        if abs(d) < 1e-6: continue
+        b1 = ((gx - a[0, 0]) * (a[2, 1] - a[0, 1]) - (a[2, 0] - a[0, 0]) * (gy - a[0, 1])) / d; b2 = ((a[1, 0] - a[0, 0]) * (gy - a[0, 1]) - (gx - a[0, 0]) * (a[1, 1] - a[0, 1])) / d; ba = np.stack([1 - b1 - b2, b1, b2], -1); inside = ba.min(-1) >= 0; near = np.clip(ba, 0, 1); near /= near.sum(-1, keepdims=True); dist = np.hypot(*(np.einsum('ijk,kl->ijl', near, a) - np.stack([gx, gy], -1)).transpose(2, 0, 1)); ok = inside | ((dist < 6) & (own[lo[1]:hi[1], lo[0]:hi[0]] == 0))   # 接縫外面多塗一點點，只塗沒有皮在用的空白
+        p = np.einsum('ijk,kl->ijl', ba, q)[ok]; best = np.full(len(p), 9.); s = np.zeros(len(p)); c = np.zeros(len(p))
+        for i in range(n - 1):
+            e = X[i + 1] - X[i]; u = np.clip(((p - X[i]) @ e) / (e @ e), 0, 1); r = p - X[i] - u[:, None] * e; l = np.linalg.norm(r, axis=1); m = l < best; b = B[i] * (1 - u)[:, None] + B[i + 1] * u[:, None]; best[m] = l[m]; s[m] = (i + u[m]) * ds; c[m] = (r[m] * b[m]).sum(1)
+        row = s / ds; ri = np.clip(np.round(row).astype(int), 0, n - 1); on = (abs(c) <= hw) & (best < hw * 1.3) & (cut[ri] | cut[np.maximum(ri - 1, 0)] | cut[np.minimum(ri + 1, n - 1)]); y = s * n / (n - 1) / .09 % 2; y = np.where(y < 1, y, 2 - y); tx = np.clip((c / hw + 1) / 2 * sw, 0, sw - 1.01); ty = np.clip(y * sh, 0, sh - 1.01); ix, iy = tx.astype(int), ty.astype(int); col = art[y0 + iy, x0 + ix]
+        yy, xx = np.nonzero(ok); yy, xx = yy[on] + lo[1], xx[on] + lo[0]; ins = inside[ok][on]; w = np.where(ins, 1., .5); m = big[yy, xx, 3] < w; big[yy[m], xx[m], :3] = col[on][m]; big[yy[m], xx[m], 3] = w[m]
+    al = (big[..., 3] > 0).astype('f4'); A = al.reshape(H, K, w0, K).mean((1, 3)); Cc = (big[..., :3] * al[..., None]).reshape(H, K, w0, K, 3).sum((1, 3)) / np.maximum(al.reshape(H, K, w0, K).sum((1, 3)), 1)[..., None]
+    want = im * (1 - A[..., None]) + Cc * A[..., None]; o = want.copy()
+    for _ in range(4): o += (want - (o * .55 + cv2.blur(o, (6, 6)) * .45)) * .5 * (A > .5)[..., None]   # 畫的時候毛會糊掉一點，先補回一半
+    return np.clip(np.where(A[..., None] > 0, o, im), 0, 255).round().astype('u1')
+
 def grow(S, X, N, B, L, n, up, wd, size, closed):
-    hw, off, th = size; P, UV, W, on, T, cols = [], [], [], [], [], []; x0, y0, w, h = ATLAS['strap']
+    hw, off, th = size[:3]; flat = size[3] if len(size) > 3 else np.ones(n); cut = size[4] if len(size) > 4 else np.zeros(n, bool); P, UV, W, on, T, cols = [], [], [], [], [], []; x0, y0, w, h = ATLAS['strap']
     for c in (-1, 0, 1): cols.append(S.near(X + B * hw * c * wd[:, None]))
     prof = [(0, off, 0), (1, off, .5), (2, off, 1), (2, off + th * .75, 1), (1, off + th, .5), (0, off + th * .75, 0)]; rows = n + 1 if closed else n; dist = np.arange(rows) * L / n
     for i in range(rows):
-        for c, o, a in prof: q, qn, qw, qo = (k[i % n] for k in cols[c]); nn = qn * .5 + N[i % n] * .5; nn /= np.linalg.norm(nn); P.append(q + nn * (o + up[i % n]) / max(.8, nn @ qn)); W.append(qw); on.append(qo); y = dist[i] / .09 % 2; UV.append((x0 + a * w, y0 + (y if y < 1 else 2 - y) * h))
+        for c, o, a in prof: q, qn, qw, qo = (k[i % n] for k in cols[c]); nn = qn * .5 + N[i % n] * .5; nn /= np.linalg.norm(nn); P.append(q + nn * (o * flat[i % n] + up[i % n]) / max(.8, nn @ qn)); W.append(qw); on.append(qo); y = dist[i] / .09 % 2; UV.append((x0 + a * w, y0 + (y if y < 1 else 2 - y) * h))
     k = len(prof)
     for i in range(rows - 1):
+        if cut[i % n] or cut[(i + 1) % n]: continue
         for a in range(k): b = (a + 1) % k; p, q, r, s = i * k + a, i * k + b, (i + 1) * k + b, (i + 1) * k + a; T += [(p, q, r), (p, r, s)]
     if not closed:
-        for o, f in ((0, 1), ((rows - 1) * k, -1)): T += [(o, o + 5, o + 1)[::f], (o + 1, o + 5, o + 4)[::f], (o + 1, o + 4, o + 2)[::f], (o + 2, o + 4, o + 3)[::f]]
+        for o, f in [(i * k, 1) for i in range(rows) if not cut[i] and (i == 0 or cut[i - 1])] + [(i * k, -1) for i in range(rows) if not cut[i] and (i == rows - 1 or cut[i + 1])]: T += [(o, o + 5, o + 1)[::f], (o + 1, o + 5, o + 4)[::f], (o + 1, o + 4, o + 2)[::f], (o + 2, o + 4, o + 3)[::f]]
     P, T = np.array(P), np.array(T); f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
     # 朝外：外側那一面的法線要跟皮同方向
-    if sum(f[i * 2 * k + 6] @ N[i] for i in range(rows - 1)) < 0: T = T[:, ::-1]
+    if sum(f[i * 2 * k + 6] @ N[i] for i in range(rows - 1 if closed or not cut.any() else np.nonzero(cut)[0].min() - 1)) < 0: T = T[:, ::-1]
     return P, T, np.array(UV), np.array(W), np.array(on)
 
 def shortest(S, pts, keep):
@@ -209,18 +279,19 @@ def strip(id_, raw, H):
     return s.astype('u1')
 
 def pack(id_, raw, src, rest=None):
-    C = BAG[id_]; h, d, v, ti, to = load(f'{src}/{id_}.bin'); m = h['mesh']; S = Skin(h, v, ti, C['limb']); S.rest = Rest(h, S, rest) if rest else None; parts = []
+    C = BAG[id_]; h, d, v, ti, to = load(f'{src}/{id_}.bin'); m = h['mesh']; S = Skin(h, v, ti, C['limb']); S.rest = Rest(h, S, rest) if rest else None; parts = []; paint = None
     for sg in C['sides']: parts.append(box(S, C, sg)[:5])
     dom = np.array(h['bones'])[S.W.argmax(1)]
     if id_ == 'bear':
-        arm = np.array([x.startswith(C['limb'][:4]) for x in dom]); keep = ~arm[S.T].any(1)
-        for s in (-1, 1): S.use(keep); parts.append(tape(S, C, shortest(S, [(s * .034, .388, .205), (s * .052, .43, .15), (s * .062, .385, .085), (s * .075, .345, .08), (s * .09, .345, .13), (s * .042, .285, .205)], keep), False, ~arm[S.T].all(1)))
+        arm = np.array([x.startswith(C['limb'][:4]) for x in dom]); keep = ~arm[S.T].any(1); wide = ~arm[S.T].all(1); two = [line(S, C, C['path'], keep, wide, s) for s in (1, -1)]
+        if S.rest: S.rest.walk(h, d, S)
+        st, paint = straps(S, C, two, wide); parts += st
     else:
         parts.append(tape(S, C, loop(S, np.array([0, .3, .318]), np.array([0, 0, 1.]), np.array([0, .355, .318])), True))
         a, b = np.array([0, .362, .283]), np.array([0, .215, .10]); e = np.cross([1., 0, 0], b - a); parts.append(tape(S, C, loop(S, a, e / np.linalg.norm(e), a), True))
     P, T, UV, W, on = [], [], [], [], []; n = 0
     for p, t, u, w, o in parts: P.append(p); T.append(t + n); UV.append(u); W.append(w); on.append(o); n += len(p)
-    P, T, UV, W, on = map(np.concatenate, (P, T, UV, W, on)); _, inv = np.unique(np.round(P, 6), axis=0, return_inverse=True); inv = inv.ravel(); f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = T[np.linalg.norm(f, axis=1) > 1e-10]; f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); N = np.zeros((inv.max() + 1, 3)); [np.add.at(N, inv[T[:, i]], f) for i in range(3)]; N = N[inv]; N /= np.linalg.norm(N, axis=1)[:, None]
+    P, T, UV, W, on = map(np.concatenate, (P, T, UV, W, on)); _, inv = np.unique(np.round(P, 6), axis=0, return_inverse=True); inv = inv.ravel(); f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); T = T[np.linalg.norm(f, axis=1) > 1e-10]; f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); N = np.zeros((inv.max() + 1, 3)); [np.add.at(N, inv[T[:, i]], f) for i in range(3)]; N = N[inv]; N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
     # 身體的位置換成包得住背包的大小重記一次（差不到 0.01 公分）；貼圖左右位置照新寬度縮
     lo, hi = np.minimum(P.min(0), m['lo']), np.maximum(P.max(0), np.add(m['lo'], m['size'])); im = Image.open(f'{src}/{id_}.webp').convert('RGB'); w0, H = im.size; w1 = w0 + STRIP; o = np.zeros(m['nv'] + len(P), DT); o[:m['nv']] = v; q = m['nv']
     o['p'][:, :3] = np.round((np.r_[S.P, P] - lo) / (hi - lo) * 65535); o['t'][:q, 0] = np.round(v['t'][:, 0] * (w0 / w1)); o['n'][q:, :3] = np.round(N * 127); o['n'][q:, 3] = -127; J = np.argsort(-W, 1)[:, :4]; g = np.take_along_axis(W, J, 1); g = np.round(g / g.sum(1, keepdims=True) * 255).astype(int); g[:, 0] += 255 - g.sum(1); o['j'][q:] = J; o['w'][q:] = g
@@ -228,7 +299,7 @@ def pack(id_, raw, src, rest=None):
     old = {k: (c['at'], c['n'] * len(h['main']) * 14) for k, c in h['clips'].items()}; m.update(ni=len(ti) + len(T), no=len(to) + len(T), i=len(out)); out += np.r_[ti, T, to, T].astype('<u2').tobytes(); out += b'\0' * (-len(out) % 4)   # bag：從第幾個點、身體第幾個三角形數、外框第幾個以後是背包；on、by：每個背包點底下那塊皮的三個身體點、各佔幾成（255 分）
     for k, (a, l) in sorted(old.items(), key=lambda x: x[1]): h['clips'][k]['at'] = len(out); out += d[a:a + l]; out += b'\0' * (-len(out) % 4)
     j = json.dumps(h, ensure_ascii=False, separators=(',', ':')).encode(); j += b' ' * (-(len(j) + 4) % 4); open(f'{OUT}/{id_}.bin', 'wb').write(gzip.compress(struct.pack('<I', len(j)) + j + out, 9, mtime=0))
-    a = np.hstack([np.asarray(im), strip(id_, raw, H)]); Image.fromarray(a).save(f'{OUT}/{id_}.webp', quality=90, method=6)
+    art = strip(id_, raw, H); body = np.asarray(im); body = printed(S, v, ti, body, art, paint, (w0, H)) if paint else body; a = np.hstack([body, art]); Image.fromarray(a).save(f'{OUT}/{id_}.webp', quality=90, method=6)
     sz = lambda p: sum(os.path.getsize(f'{p}/{id_}.{e}') for e in ('bin', 'webp')); print(id_, '背包', len(P), '點', len(T) // 3, '面；檔案', sz(src) // 1024, '→', sz(OUT) // 1024, 'KB')
 
 if __name__ == '__main__':

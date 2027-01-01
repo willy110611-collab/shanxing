@@ -67,7 +67,7 @@ ML.show = function(m, prog, pre){
   const S = { lv:0, want:0, t0:performance.now(), last:performance.now(), fin:null, flagT:0, raf:0, petA:0, dead:false };
   const petId = (() => { const p = SX.game && SX.game.pet ? SX.game.pet() : null, id = p && 'pet_' + p + '_sit'; return !p ? null : SX.art.has(id) ? id : p === 'shiba' ? 'shiba_sit' : null; })();   // 柴犬第一批的坐姿叫 shiba_sit
   const MO = SX.motion, fade = (a, b) => MO ? MO.run(el, [{ opacity:a }, { opacity:b }], { duration:300, fill:'forwards' }) : Promise.resolve();
-  fade(0, 1);
+  const shown = fade(0, 1);   // 整片蓋好了（底下可以開始換畫面）
   function frame(now){
     if (S.dead) return;
     const dt = Math.min(0.1, (now - S.last) / 1000); S.last = now;
@@ -94,7 +94,7 @@ ML.show = function(m, prog, pre){
     fade(1, 0).then(() => { el.remove(); cv.width = cv.height = 0; if (art) art.free(); if (pre) pre.cancel(); });
   }
   S.raf = requestAnimationFrame(frame);
-  return { done(fn){ S.fin = fn; }, cancel(){ close(); } };
+  return { shown, done(fn){ S.fin = fn; }, cancel(){ close(); } };
 };
 
 const BASE = BOX_H - 10, PAD = 14;   // 山腳在哪（像素）、左右留白
