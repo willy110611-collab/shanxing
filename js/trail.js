@@ -168,6 +168,7 @@ S.quality = function(l){ if (l != null) { qualSet(l, performance.now() / 1000); 
 // 自己這個登山客走路的樣子（隊友、廣場的山友照舊）：門檻和頻率只寫在這張表。秒數都是「真的在走路」的時間（停下來、長按快走不算）
 const GAIT = {
   tired:50, veryTired:20,               // 體力低於幾 % 換累的走路圖；再低更慢
+  stopAt:0.001,                         // 離停點不到幾公尺就算到了（直接停住）
   stopW:6,                              // 停下、起步時速度每秒收多快
   pace:[1, 0.8, 0.66],                  // 前進速度倍率：正常／累／很累（步伐頻率跟著慢，腳不會在地上滑）
   stride:[1, 0.92, 0.86],               // 步幅倍率：累的時候步子小一點、拖著走
@@ -2351,7 +2352,7 @@ function gaitReset(){ gait.fast = hero.far1 = 1; gait.boost = false; gait.act = 
 // 單張動作（看風景、喘氣、擦汗、喝水、開心跳、休息、睡覺、登頂、戴頭盔）的雨衣版：名字一律是 hiker_rain_＋原本的後半段，有圖就用
 // 下雨天沒有雨衣版的路上小動作先不做（不會走一走突然換回沒穿雨衣的樣子）
 const rainAct = id => isRain ? id.replace(/^hiker_/, 'hiker_rain_') : id;
-function gaitStart(id, dur, flip){ id = rainAct(id); if (!ART.get(id)) return; gait.act = id; gait.at = 0; gait.dur = dur; gait.aflip = !!flip; }
+function gaitStart(id, dur, flip){ id = rainAct(id); if (!ART.get(id)) return; gait.act = id; gait.at = 0; gait.hx = null; gait.ask = gait.hold = false; gait.dur = dur; gait.aflip = !!flip; }
 // 前面幾公尺內有沒有觀景台或路線地標（登山口、終點不算）；每個只看一次
 function lookAhead(dist){
   for (let i = 0; i < AP.length; i++) { const o = AP[i]; if (o.m > dist + GAIT.look) break; if (o.type === 'view' && o.m > dist && o.m > gait.lookM) { gait.lookM = o.m; return o.side; } }
@@ -2363,7 +2364,6 @@ function lookAhead(dist){
 let calmT = 0;
 S.calm = function(on){ if (on) calmT = Math.max(calmT, GAIT.gap); return calmT; };
 S.CALM = GAIT.gap;
-const haltFar = (v, dist) => gait.hx != null && (gait.hx - dist) * gait.hw > v * 1.02;   // 決定停下來做動作了，但還在走向停點、沒開始減速
 function updGait(s, dt, dist){
   const v = dt > 0 ? (dist - gait.pd) / dt : 0; gait.pd = dist;   // v：這一格一秒走幾公尺
   if (calmT > 0) calmT -= dt;
@@ -2371,7 +2371,6 @@ function updGait(s, dt, dist){
   if (lvl !== gait.lvl) { gait.tB = lvl ? Math.min(gait.tB, rnd(G.breath[lvl])) : rnd(G.breath[1]); gait.lvl = lvl; }
   // 長按快走、休息、睡覺、快到山頂、東峰岩溝（戴頭盔那段）都不停下來做動作
   const free = !s.boost && !s.rest && !s.sleep && (s.frac == null || s.frac < 0.985) && !(helmetFrom != null && dist >= helmetFrom) && dist > 15;
-  gait.hold = haltFar(v, dist);   // 還沒開始減速（正走向停點）：動作的時間先不算
   if (gait.act) { if (!gait.hold) gait.at += dt; if (!free || gait.at >= gait.dur) { gait.act = null; S.calm(true); } }
   else if (free && hero.mv > 0.6) {
     gait.tB -= dt; gait.tH -= dt; gait.tI -= dt;
@@ -2385,10 +2384,11 @@ function updGait(s, dt, dist){
   const cad = hero.stepL ? stairK(hero.stepL) : 1;   // 階梯：每秒踩 stairHz 階（每座山一樣），一步踩一階
   const up = 1 - (1 - G.upPace) * hero.up;   // 上坡越陡走越慢
   // 停下來做動作：剛開始那一格問 3D 登山客停在哪裡兩腳剛好靠在一起（hx，沿路公尺；沒有就照原本的減速），先照常走，到了再用一樣的快慢減速，剛好停在那裡
-  if (!gait.act) { gait.hx = null; gait.ask = false; } else if (!gait.ask) { gait.ask = true; const F = SX.full3d, x = F && F.haltAt && v > 0.05 && v < 6 ? F.haltAt(dist, v, G.stopW) : null; gait.hx = x; if (x != null) gait.hw = Math.max(G.stopW, v / (x - dist)); }
+  if (!gait.act) { gait.hx = null; gait.ask = gait.hold = false; } else if (!gait.ask) { gait.ask = true; const F = SX.full3d, x = F && F.haltAt && v > 0.05 && v < 6 ? F.haltAt(dist, v, G.stopW) : null; gait.hx = x; gait.hold = x != null; if (x != null) gait.hw = Math.max(G.stopW, v / (x - dist)); }   // hold：還在走向停點、沒開始減速，動作的時間先不算；一開始減速就放掉，之後不再回頭（不拿「走多快」去猜到了沒：停住以後會永遠猜成還沒到）
+  if (v < 0) { gait.hx = null; gait.hold = false; }   // 位置被往回拉：原本的停點不算了，直接就地停下
   const tg = gait.act && gait.hx == null ? 0 : (s.boost ? 1 : G.pace[lvl]) * cad * up, p0 = gait.pace;
   gait.pace += (tg - gait.pace) * Math.min(1, dt * G.stopW);
-  if (gait.hx != null) { if (v > 0.02 && p0 > 0.02) gait.vf = v / p0; gait.pace = Math.min(gait.pace, Math.max(0, gait.hx - dist) * gait.hw / gait.vf); }   // vf：pace 是 1 的時候一秒走幾公尺
+  if (gait.hx != null) { if (v > 0.02 && p0 > 0.02) gait.vf = v / p0; const left = gait.hx - dist, top = left > G.stopAt ? left * gait.hw / gait.vf : 0; if (top <= gait.pace) { gait.hold = false; gait.pace = top; } }   // vf：pace 是 1 的時候一秒走幾公尺
   // 長按：平路一部分靠步子變大（far1，flatCycle 也乘它），一部分靠踩快一點（gait.fast）；階梯只靠踩快一點（最多每秒 stairMax 階）。前進速度乘同樣這兩個數字，一起慢慢變
   hero.far1 += ((s.boost && !gait.act && !hero.stepL ? GAIT.farK : 1) - hero.far1) * Math.min(1, dt * 6);
   gait.fast += ((!s.boost ? 1 : !hero.stepL ? (gait.act ? 1 : fastFlat()) : vRef > 0 ? clamp(G.stairMax * hero.stepL / (vRef * cad), 1, SX.BOOST) : 1) - gait.fast) * Math.min(1, dt * 6); gait.boost = !!s.boost;
@@ -2921,7 +2921,7 @@ function p3Spot(s, w, lvl, go){
 }
 // 休息、睡覺：走到要待的地方 → 停好 → 坐下（趴下）。起來：一邊起來一邊轉正 → 跟登山客同時往前走；在他左邊的話，先跑到前面再換到右邊 → 回到平常
 // 登山客在走：要停下來做動作時，他走到開始減速的地方，寵物才一起停；牠離自己的停點還超過 halt 就再走一點
-const p3Go = (s, w, home) => s.speed > 0.05 && (!gait.act || haltFar(s.speed, s.dist) || gait.hx != null && w.k !== 'idle' && gait.hx + home - s.dist - w.s > P3R.halt);
+const p3Go = (s, w, home) => s.speed > 0.05 && (!gait.act || gait.hold || gait.hx != null && w.k !== 'idle' && gait.hx + home - s.dist - w.s > P3R.halt);
 const p3Turn = (w, a) => { const c = SX.pet3d.state.D.span / 2, p = P3D.psi; P3D.x += c * (Math.sin(p) - Math.sin(a)); w.s += c * (Math.cos(p) - Math.cos(a)); P3D.psi = a; };   // 繞著身體中間轉
 // 在左邊、登山客在走：能不能現在就從他前面走到右邊。回身體朝右轉幾弧度（階梯上橫著走，留在同一階；平路、斜坡斜著走，往前的速度跟登山客一樣），來不及就回 0（再往前跑一點）
 function p3Cross(s, w){
